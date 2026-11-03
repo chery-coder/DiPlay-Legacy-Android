@@ -772,4 +772,10 @@
     <string name="aa_desktop_leave">العودة إلى DiPlay</string>
     <string name="aa_desktop_show_log">السجل</string>
     <string name="aa_desktop_open">فتح سطح مكتب Android Auto</string>
+    <string name="settings_android_receiver_status">مستقبل Android Auto</string>
+    <string name="aa_receiver_state_off">متوقف</string>
+    <string name="aa_receiver_state_idle">خامل</string>
+    <string name="aa_receiver_state_starting">جارٍ الاتصال</string>
+    <string name="aa_receiver_state_projecting">قيد العرض</string>
+    <string name="aa_receiver_state_error">خطأ</string>
 </resources>
