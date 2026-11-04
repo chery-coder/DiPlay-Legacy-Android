@@ -124,7 +124,8 @@ adb shell getprop | grep -iE "wfd|miracast|sink"
 | `common/.../WfdProjectionActivity.kt` | SurfaceView + 触摸映射 | 需真机 |
 
 **模拟器不能验证整链**：`WifiP2pManager` 在模拟器上不可用，也没有第二台设备能当 source。这是与
-AAP 那条链路最大的区别——那条能在两台模拟器上跑穿，这条不能，只能在真车上试。
+AAP 那条链路最大的区别——那条能在两台模拟器上跑穿**协议层**（2026-11-04 实测，视频首帧仍未闭环，
+见 `AA_M5_EMULATOR_VALIDATION.md`），这条不能，只能在真车上试。
 
 ---
 
@@ -133,6 +134,6 @@ AAP 那条链路最大的区别——那条能在两台模拟器上跑穿，这�
 | 方案 | 手机装 | 独立桌面 | 状态 |
 |---|---|---|---|
 | CarPlay | 不装 | 是 | 已实现 |
-| AAP + AARE | 装一次 | 是 | 已实现并双模拟器验证 |
+| AAP + AARE | 装一次 | 是 | 已实现（DiAuto 接收器）；双模拟器只跑通协议层，视频首帧未闭环，见 `AA_M5_EMULATOR_VALIDATION.md` |
 | **WFD sink + UIBC** | **不装** | **否（镜像）** | 协议层待实现，门槛见 §3 |
 | adbd | 不装（开调试） | 否（镜像） | 已实现，非主打 |

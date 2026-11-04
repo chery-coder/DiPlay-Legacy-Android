@@ -319,3 +319,121 @@ API 19 的接收器界面顶部会有一条系统自带的 `Swipe down from the 
 **仍未闭环**：正常「USB 插入 → AOA 握手 → AapService → 首帧」没有真机视频流，
 `hideLoadingOverlay()` 隐藏按钮 / 取消超时回调这条路径只做了代码审查，没有端到端实测（M5 真机矩阵）。
 
+---
+
+## 追加：AARE 双模拟器互联验证（2026-11-04，第四次）
+
+### 要回答的问题
+
+> 「按现在的实现，发送端 AARE 相关代码还需要保留吗？构建对应 APK 后是否就能像 CarPlay 一样
+> 手机与车机互联？如果是，那就构建 AARE 的 APK，在安卓模拟器上模拟一个手机、一个车机来做真实
+> 测试场景的互联。」
+
+**结论先说**：
+
+1. **本仓库没有 AARE 发送端源码可「保留」**。全仓 grep `AARE|aare` 只命中 README、docs、
+   strings、协议说明与验证文档，没有任何 AARE 源码目录。AARE 是外部开源项目
+   `prototux/AARE`（GPL-3.0-or-later）发布的**手机侧 APK**，不是本仓库模块。当前仓库保留的是
+   **接收端**：`:autoreceiver` 里合并进来的 DiAuto（AAP 车机实现）。
+2. **不是「插线即用的 CarPlay」**。手机端要装一次 AARE（`minSdk 26` / Android 8+，无需 GMS），
+   首次连接要在 AARE 里点一次 `Trust`（TOFU 信任车机自签证书），车机要开启安卓模式；
+   纯血鸿蒙 NEXT 不支持 APK，走不了这条路。真 USB AOA 端到端仍需真机。
+3. **两个 Android 模拟器不能复现真实 USB AOA / 蓝牙 bootstrap / Wi-Fi Direct**，但通过 host 侧
+   `adb forward` 可以跑通 **LAN/adb-forward TCP 5277 的 AAP 协议链路**。本次把协议层跑穿了，
+   **视频首帧没有闭环**（原因在 AARE 手机侧，见下）。
+
+### 环境
+
+| 角色 | 模拟器 | API | 安装 |
+| --- | --- | --- | --- |
+| 手机 | `emulator-5554` | 30 (Android 11) | `net.prototux.aare` v1.2.0（versionCode 10200，minSdk 26，targetSdk 37） |
+| 车机 | `emulator-5556` | 19 (Android 4.4.2) | `com.shihab.diplay.hudtest`（DiPlay debug，含 DiAuto 接收器） |
+
+AARE v1.2.0 Release（tag `v1.2.0`，published 2026-11-01），官方资产已下载并校验：
+
+- `aare-1.2.0.apk` → SHA-256 `fd675cee4d1bcb0d6e3a6535d87b3b69a3dbd4ab4962c2fe707e8d380c34a41a`
+- `aare-headunit-1.2.0.zip` → SHA-256 `d07663d5f2ce5cf7292d16fe49fa31da3644809a2fadfcae4bd88bf82f4535af`
+
+### 桥接与配置
+
+关键命令（**在手机模拟器上**建立 adb forward，host 的 5277 → 手机的 `@aare_hu`）：
+
+```bash
+adb -s emulator-5554 forward tcp:5277 localabstract:aare_hu
+```
+
+AARE 手机侧 `Advanced`：`Head unit server = ON`、`Accept from the network = ON`、
+`Turn off network mode after a session = OFF`、`Phone screen on the server = OFF`。
+车机侧 `NetworkDiscovery` 在模拟器上会额外探测 `10.0.2.2`，因此能发现 `10.0.2.2:5277`。
+
+注入车机调试 prefs（仅本地验证，不入库）：
+
+```xml
+<!-- diplay.xml -->   <boolean name="android_mode_enabled" value="true" />
+<!-- settings.xml --> <int name="wifi-connection-mode" value="1" />
+```
+
+`wifi-connection-mode` 默认是 3（Native AA，`DiscoveryModePolicy` 判定不走 `NetworkDiscovery`），
+必须改成 1（Auto / Headunit Server）才会扫 TCP 5277。车机服务由 shell 直接拉起：
+
+```bash
+adb -s emulator-5556 shell am startservice \
+  -n com.shihab.diplay.hudtest/com.andrerinas.openheadunit.aap.AapService \
+  -a com.andrerinas.openheadunit.ACTION_START_WIRELESS
+```
+
+**错误桥接（已踩坑）**：`adb -s emulator-5554 forward tcp:5277 tcp:5277` 会让 AARE 认为连接
+来自手机本机并拒绝 `head unit server: refused a TCP connection from this phone`，表现为车机
+`Handshake: No VERSION_RESPONSE within 2s`。必须用 `localabstract:aare_hu`。
+
+### 跑通的部分（协议层）
+
+| 阶段 | 证据 |
+| --- | --- |
+| 网络发现 | `NetworkDiscovery: Found Headunit Server on 10.0.2.2:5277` → `Auto-connecting ... (reusing socket)` |
+| 版本 / TLS | `Handshake: Version response received (ret=12, attempt=1)`；AARE 手机是 TLS server，DiAuto 车机是 client |
+| TOFU | AARE 首次报 `head unit certificate for tcp not trusted`（SHA-256 `e323cc6d…`），首页点 `Trust this head unit` 后 `trusted head unit certificate for tcp`，AARE 显示 `Projecting to Google Desktop Head Unit 2025 1` |
+| 服务发现 | 车机回 `ServiceDiscoveryResponse`（1080x1920 / H.264 BP）；AARE 侧 `session running: 9/9 channels open` |
+| 媒体通道 | VIDEO / AUDIO / AUDIO1 / AUDIO2 / MIC 五个 `Media Sink Setup Request` 全部回 `Config response: status: HEADUNIT`；`Media Start Request VIDEO: session=1, config_index=0` |
+| 视频焦点 | `RX: Video Focus Request ... VIDEO_FOCUS_PROJECTED` → 车机 `Video focus granted on request` |
+| 投影界面 | `AapProjectionActivity` 拉起，日志 `Link is up but no first frame yet; keeping starting overlay.` —— 12 秒无连接提示**没有误报**，因为 `commManager.isConnected == true` |
+| 手机侧编码 | 重连后 `AareVideoEnc: encoder OMX.google.h264.encoder 1080x1920@60 8000 kb/s`；`Display device added: "AARE car" ... VIRTUAL FLAG_PRIVATE`；降档后 `720x1280@30 3317 kb/s` |
+
+### 未闭环：视频首帧
+
+车机持续 `Watchdog: No video received yet. Requesting Keyframe (Unsolicited Focus)...`，
+投影界面停在「Android Auto 启动中…」（+ 常驻「返回」）。**车机一个视频包都没收到**。
+
+**纠正上一轮的误判**：上一轮把
+`[ServiceDiscovery] No decoder capability available for video/avc at 1080x1920` 当成根因。
+实际 `ServiceDiscoveryResponse.logNegotiatedCodecCapability()` 的注释明确写着
+"Nothing acts on the answer" —— 那只是一条诊断日志，`availableType` 与 `addVideoConfigs`
+照常构造，AARE 也确实按协商结果创建了编码器。该日志出现只是因为
+`DecoderCapabilityReport.query()` 在 `SDK_INT < LOLLIPOP` 直接返回 `null`，**不参与协商、
+也不影响推流**。
+
+本轮逐项排除：
+
+| 假设 | 结果 |
+| --- | --- |
+| 车机 API19 无 H.264 解码能力 | 否。车机根本没收到视频包；AARE 已按协商分辨率成功创建编码器 |
+| 车机 12 秒超时逻辑误触发 | 否。日志明确 `Link is up but no first frame yet; keeping starting overlay.` |
+| AARE 编码器初始化失败 | 否。首次配置确实被 `OMX.google.h264.encoder` 拒绝（`prepend-sps-pps-to-idr-frames` / `latency` 参数），**重连后降级配置成功**；降到 720x1280@30 也成功 |
+| 分辨率 / 帧率过高 | 否。`resolutionId=1` + `fps-limit=30` 降到 720x1280@30 后仍无帧 |
+| AARE 权限 / `Finish setting up` 未完成 | 否。剩余 Set up 项均为权限 / 通知 / 音频类；`Car screen` 已完成，`CarPreviewActivity` 能渲染 car screen |
+| AARE 前台 / 后台状态 | 否。按 HOME 退到后台后仍无帧 |
+| 官方 desktop head unit 对照 | 无法进行。`aare-headunit-1.2.0.zip` 内 jar 为 Java 17 bytecode（class version 61），本机只有 JRE 11（class version 55），报 `UnsupportedClassVersionError` |
+
+结论：**AARE v1.2.0 在 Android 模拟器（软件 H.264 编码器 + virtual display）环境下，完成
+全部 AAP 协商并启动编码器后，没有把编码帧投递到视频通道**。这是手机侧 / 模拟器环境的问题，
+不是 DiAuto 车机侧问题。真机 USB AOA 端到端仍未验证。
+
+### 边界与遗留
+
+- 双模拟器验证的是 **TCP 5277 / adb-forward 协议链路**，不是 USB AOA、蓝牙 bootstrap 或 Wi-Fi Direct。
+- 未起 API21+ 车机做对照（车机未收到视频包，换车机 API 不改变 AARE 侧不推流这一事实）。
+- 未运行 `./headunit.sh`（需 JDK 17-21 + ffmpeg）、`:aap:runPhoneSim` 注入测试 H.264 流。
+- 需真机验证：`AapProjectionActivity.hideLoadingOverlay()` 首帧到达时取消超时 / 隐藏按钮的完整路径。
+
+本地产物在 `.workbuddy/aare_test/`（APK、SHA-256 校验、UI dump、截图、日志摘录），不入库。
+

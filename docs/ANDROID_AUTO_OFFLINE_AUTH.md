@@ -201,14 +201,22 @@ HU  → 手机   WifiInfoResponse            （ssid / 口令 / bssid / security
 `SoftApConfiguration` 指定 WPA2）、`HostapdHotspotManager`、`WirelessHotspotManager`、
 `BluetoothRfcommDuplexStream`。
 
-已实现：`shared/.../aap/AawWpp.kt`（帧与消息编解码）、`aap/AawBootstrap.kt`（车机侧状态机）。
+历史实现（已删除）：`shared/.../aap/AawWpp.kt`（帧与消息编解码）、`aap/AawBootstrap.kt`
+（车机侧状态机）曾属于第 7 节那套自研 AAP 栈，已随 `ca16bb5` 删除；当前无线 / 有线会话由
+`:autoreceiver` 里合并进来的 DiAuto 接收器提供。
 
 > **这一节的前提仍然是第 2.5 节的结论：手机端必须是 AARE。** 安卓没有系统级的 AA 接收端，
 > 而 Google 官方 AA 只认可 Google 签发的车机证书。无线链路本身不改变这个前提。
 
-## 7. 已落地代码
+## 7. 历史设计记录：自研 AAP 栈（已删除）
 
-`shared/src/main/java/com/shilapi/xcertplay/aap/`（纯 JVM，可单测）：
+> **以下目录 `shared/src/main/java/com/shilapi/xcertplay/aap/` 已不存在**（2026-11-04 核对：
+> `ls` 返回 No such file or directory）。自研 AAP 协议栈随 `ca16bb5`「只保留 DiAuto + CarPlay」
+> 一起删除。本节保留的是当时的设计与踩坑笔记，用于解释协议边界，**不是当前仓库的实现清单**。
+> 当前安卓侧的 AAP 实现在 `:autoreceiver`（合并进来的 DiAuto 接收器），见 `AA_MERGE_M0.md`
+> 与 `AA_M5_EMULATOR_VALIDATION.md`。
+
+当时的目录 `shared/src/main/java/com/shilapi/xcertplay/aap/`（纯 JVM，可单测）：
 
 | 文件 | 内容 |
 |---|---|
@@ -236,7 +244,11 @@ HU  → 手机   WifiInfoResponse            （ssid / 口令 / bssid / security
 
 ---
 
-## 8. 后续
+## 8. 历史待办（自研 AAP 栈时期，已由 DiAuto 取代）
+
+> 以下是 2026-11-04 删除自研 AAP 栈之前的待办清单，仅作技术脉络记录，**不是当前仓库的 roadmap**。
+> 其中第 1、3、5 项（会话、投影界面、音频）已由 `:autoreceiver` 的 DiAuto 接收器覆盖，
+> 实际验证状态见 `AA_M5_EMULATOR_VALIDATION.md`。
 
 1. `TcpTransport` + `AapSession`：接上无线引导之后的会话（版本协商 → TLS → AuthComplete → 服务发现 → 通道打开）。
 2. `UsbAccessoryTransport`（AOA bulk 端点），对齐 CarPlay 的有线路径。
