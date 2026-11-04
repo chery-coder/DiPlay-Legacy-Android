@@ -93,6 +93,29 @@ object LocaleHelper {
     private const val KEY = "app-language"
     private const val MIGRATED = "app-language-platform-migrated"
 
+    /**
+     * DiPlay keeps the app language in its own preferences ([com.shilapi.xcertplay.AppLocale]), and
+     * once DiAuto is merged into it that picker is the only one a driver can reach: DiAuto's
+     * settings screen is not exposed. Before Android 13 the two used to disagree, so the receiver
+     * stayed in the system language while the rest of DiPlay was already translated.
+     */
+    private const val DIPLAY_PREFS = "diplay"
+    private const val DIPLAY_KEY = "app_language"
+
+    /** The language DiPlay selected, mapped onto this module's resource qualifiers. */
+    private fun diplayLanguage(context: Context): String? = try {
+        when (val picked = context.getSharedPreferences(DIPLAY_PREFS, Context.MODE_PRIVATE)
+            .getString(DIPLAY_KEY, null)) {
+            // DiPlay stores "system" explicitly; an empty string means the same here.
+            null, "system" -> null
+            // DiPlay's "zh" is simplified Chinese; Locale("zh") alone would match either script.
+            "zh" -> "zh-CN"
+            else -> picked
+        }
+    } catch (e: Exception) {
+        null
+    }
+
     private fun preferences(context: Context) =
         context.getSharedPreferences(Settings.PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -130,7 +153,7 @@ object LocaleHelper {
     }
 
     fun applyLocale(context: Context, settings: Settings): Context {
-        val selected = settings.appLanguage
+        val selected = diplayLanguage(context) ?: settings.appLanguage
         if (Build.VERSION.SDK_INT >= 33) return context
         // Do not mutate Locale.getDefault(): returning to System default must restore the system locale.
         @Suppress("DEPRECATION")
