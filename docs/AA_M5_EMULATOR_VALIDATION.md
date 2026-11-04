@@ -158,7 +158,7 @@ API 30（Android 11，对应 DiLink 类车机）、API 34（Android 14，对应�
   以及 `ui30_*.xml` / `ui30_fresh.xml`（`uiautomator` 控件树，API 17 的主要证据来源）。
 - 采集脚本 `m5_shots/u.sh`：对指定设备做一次 `uiautomator dump` 并打印所有带文字节点的中心坐标，用于精确定位与断言。
 
-## 评审加固（2026-11-04，提交 ae5cc72）
+## 评审加固（2026-11-04）
 
 评审指出两个 AA 界面 `exported="true"`，其中 `AapProjectionActivity` 会按 intent 里的 host 直接拨号。
 处理与证据：
@@ -176,3 +176,14 @@ API 30（Android 11，对应 DiLink 类车机）、API 34（Android 14，对应�
 注释改为 AOA；`shared/…/mirror/` 与 `mirroring/` 重复，前者零引用，整包删除。
 
 `:shared:testDebugUnitTest` 与 `:common:testDebugUnitTest` 全绿；`:mobile:assembleDebug` 通过。
+
+同轮后续（评审方向确认后）：
+
+- 安卓模式开关连状态行从 Connection setup 移到 **Advanced → Advanced connection**（AGENTS.md：实验性开关归
+  Advanced）。API 30 复验：该卡片内为「Android mode (experimental)」+ 说明 +「Android Auto receiver / Off」，
+  与相邻开关同一版式；手机类型选择、ADB 投屏、AAP 桌面入口仍留在 Connection（ADB 是零安装主线）。
+- `AapProjectionActivity`（335 行，全仓零引用）连同 manifest 声明删除，`am start` 复验返回
+  `Activity class … does not exist`；`AndroidAutoActivity` 仍可 `am start`（debug 构建）。
+- 分支已 rebase 到 `origin/main`（原 26 ahead / 26 behind → 0 / 25），唯一冲突 `CarPlayHostActivity.onNewIntent`
+  按「保留 main 的 `clearStartupRetryStop()` 与 `requestStartupPrerequisites()`，叠加本分支的
+  `mirrorRuntime.stopAndroidOnly()`」合并；rebase 后 `:mobile:assembleDebug`、`:shared` 与 `:common` 单测全绿。
