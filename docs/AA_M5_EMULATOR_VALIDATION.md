@@ -264,3 +264,24 @@ API 30（Android 11，对应 DiLink 类车机）、API 34（Android 14，对应�
 API 19 的接收器界面顶部会有一条系统自带的 `Swipe down from the top to exit full screen.` 提示，
 那是 Android 4.4 全屏模式的框架文案，跟随系统语言（该模拟器是 en-US），不属于应用字符串。
 
+### 已知现象：直接拉起投影界面会一直停在「Android Auto 启动中…」
+
+`am start …openheadunit.aap.AapProjectionActivity` 只是 debug 调试入口，**跳过了**
+`DiAutoReceiver` → `AapService` 的正常启动链。API 19 上复现的日志与状态：
+
+| 检查 | 结果 |
+| --- | --- |
+| `dumpsys activity services` | 无 `AapService` 在运行 |
+| `AapProjectionActivity` 日志 | `Ignoring initial Disconnected state from StateFlow replay.`，`connectionState` 始终 `Disconnected` |
+| 首帧与加载层 | `hideLoadingOverlay()` 只在 `videoDecoder.onFirstFrameListener` 里调用；没有手机经 USB AOA 送来视频帧就永不消失 |
+| 崩溃 | 无，`FATAL EXCEPTION` 计数 0；不是死循环也不是卡死 |
+
+结论：这是**在等手机的视频流**，模拟器没有真实手机与 USB AOA 设备，转圈属预期。正常产品路径不会
+直接进这个界面——安卓模式开关只让接收器待命，USB 插入并完成 AOA 握手后由 `AapService` 拉起投影界面。
+「有手机就能出画」仍缺真机端到端证据（M5 真机矩阵未做）。
+
+退出方式：BACK 第一次被沉浸式全屏吃掉（只退出全屏），**再按一次**弹「退出 Android Auto」对话框
+（已截图确认）；也可 `am force-stop`。初始 loading 态本身没有退出按钮——`disconnect_button`
+只在 `showReconnectingOverlay()` 时设为 VISIBLE。若用户插了线却没装 AARE、或握手失败，真机上同样
+会看到这个无限转圈且没有明确提示，**待改进项：加无连接超时提示 + 可见的返回按钮**。
+
