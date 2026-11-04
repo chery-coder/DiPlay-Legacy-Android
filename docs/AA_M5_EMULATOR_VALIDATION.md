@@ -340,7 +340,8 @@ API 19 的接收器界面顶部会有一条系统自带的 `Swipe down from the 
    纯血鸿蒙 NEXT 不支持 APK，走不了这条路。真 USB AOA 端到端仍需真机。
 3. **两个 Android 模拟器不能复现真实 USB AOA / 蓝牙 bootstrap / Wi-Fi Direct**，但通过 host 侧
    `adb forward` 可以跑通 **LAN/adb-forward TCP 5277 的 AAP 协议链路**。本次把协议层跑穿了，
-   **视频首帧没有闭环**（原因在 AARE 手机侧，见下）。
+   **视频首帧没有闭环**。原因已定位并经官方参考 headunit 交叉验证：AARE 在模拟器上自己的车内 UI
+   从未真正上屏，编码器输入 surface 拿不到 buffer，**一个编码字节都没发出**，与车机侧无关（见下）。
 
 ### 环境
 
@@ -422,18 +423,79 @@ adb -s emulator-5556 shell am startservice \
 | 分辨率 / 帧率过高 | 否。`resolutionId=1` + `fps-limit=30` 降到 720x1280@30 后仍无帧 |
 | AARE 权限 / `Finish setting up` 未完成 | 否。剩余 Set up 项均为权限 / 通知 / 音频类；`Car screen` 已完成，`CarPreviewActivity` 能渲染 car screen |
 | AARE 前台 / 后台状态 | 否。按 HOME 退到后台后仍无帧 |
-| 官方 desktop head unit 对照 | 无法进行。`aare-headunit-1.2.0.zip` 内 jar 为 Java 17 bytecode（class version 61），本机只有 JRE 11（class version 55），报 `UnsupportedClassVersionError` |
+| 官方 desktop head unit 对照 | **已执行**，见下一节。上一轮判定「无法进行」是错的 |
 
-结论：**AARE v1.2.0 在 Android 模拟器（软件 H.264 编码器 + virtual display）环境下，完成
-全部 AAP 协商并启动编码器后，没有把编码帧投递到视频通道**。这是手机侧 / 模拟器环境的问题，
-不是 DiAuto 车机侧问题。真机 USB AOA 端到端仍未验证。
+### 控制实验：官方 desktop head unit（2026-11-04 复跑，推翻上一条否定结论）
+
+上一轮判定「官方 headunit 跑不起来」的依据是本机只有 JRE 11。实际本机有 Android Studio JBR
+（OpenJDK 25），`class file version 61.0` 完全可运行，`--headless DIR` 还能把车屏按 3 秒节流
+存成 PNG。因此可以拿**已知良好的参考车机**做控制实验，判定「不推流」到底在 AARE 侧还是
+DiAuto 车机侧。
+
+**仪器陷阱（必须记住）**：headunit 用 `ProcessBuilder("ffmpeg", ...)` 在 PATH 上找 ffmpeg 解码车屏，
+参数为 `-probesize 4096 -analyzeduration 0 -f h264 -i pipe:0 ... -f rawvideo -pix_fmt bgr24 pipe:1`。
+两个本机构建的行为完全不同：
+
+| ffmpeg | 空 stdin 行为 | 能否作为判据 |
+| --- | --- | --- |
+| `Android_Dex_Windows\ffmpeg.exe`（N-126574, 2026-09-15） | **立刻**退出：`[out#0/rawvideo] Output file does not contain any stream` / `Error opening output file pipe:1. Invalid argument` | **不能**。解码器在首字节到达前就死了，会把「还没发」误判成「不发」 |
+| `JianyingPro\11.6.0.14552\ffmpeg.exe` | 阻塞等待，写端关闭（5s）后才报同样的错 | **能**。有帧就解，没帧就一直等 |
+
+两个构建把自造的 `test.h264`（1280x720@30, 2s）都能解出 **60 帧 = 165,888,000 字节**，
+`-fps_mode passthrough` 与 `-vsync passthrough` 两条分支都成立 —— 解码管线自身没问题。
+
+用有效仪器（剪映 ffmpeg）复跑，headunit 侧：
+
+```text
+head unit certificate: C:\Users\A\AppData\Roaming\aare\headunit\cert.pem   ← 已信任，免 TOFU
+status: Connected to Google sdk_gphone_x86_64
+video started 1280x720
+phone: signal 3/4  ·  电池 100%                                            ← 控制通道/telemetry 正常
+```
+
+之后 ffmpeg **持续阻塞约 2 分钟、收到 0 字节、`headunit_shots/` 零快照**，直到手动结束会话。
+
+同期在手机侧现场取证（`emulator-5554`）：
+
+```text
+I AareAap     : channel 1 (video) open
+I AareSession : video focus: projected
+I AareVideoEnc: encoder OMX.google.h264.encoder 1280x720@30 3317 kb/s
+I DisplayManagerService: Display device added: DisplayDeviceInfo{"AARE car" ... 1280 x 720 ... type VIRTUAL ... FLAG_PRIVATE}
+```
+
+SurfaceFlinger 侧（会话进行中）：
+
+```text
+isVirtual=true                                  ← AARE car 虚拟屏确实存在
+#0 net.prototux.aare#0  activeBuffer=[1280x720:1280,RGBA_8888]  queued-frames=0
+   VisibleRegion (this=0 count=0)               ← 可见区域为空，只有未合成的初始 buffer
+```
+
+**排除模拟器 GPU/编码通路**：同一台模拟器上 `adb shell screenrecord --time-limit 5 --size 640x360`
+能正常产出 mp4 —— 它走的就是「虚拟屏 + MediaCodec 输入 surface」同一条通路，说明该通路本身可用。
+所以问题不在 `-gpu swiftshader_indirect`，而在 AARE 自己的车内 UI 没有真正上屏。
+
+**结论（定案）**：AARE v1.2.0 在 Android 模拟器上会完成全部 AAP 协商、打开视频通道、拿到
+`video focus`、创建 H.264 编码器与 `AARE car` 虚拟屏，但它的车内 UI 图层可见区域为空、
+不产生合成帧，编码器输入 surface 始终拿不到 buffer，因此**一个编码字节都没发出**。
+两个车机（DiAuto API19、官方参考 headunit）表现完全一致 —— 与车机实现、车机 API 级别、
+DiAuto 的媒体协商都无关。这是 AARE 在模拟器环境下的问题，DiPlay 侧无可修项。
+真机 USB AOA 端到端仍未验证。
 
 ### 边界与遗留
 
 - 双模拟器验证的是 **TCP 5277 / adb-forward 协议链路**，不是 USB AOA、蓝牙 bootstrap 或 Wi-Fi Direct。
-- 未起 API21+ 车机做对照（车机未收到视频包，换车机 API 不改变 AARE 侧不推流这一事实）。
-- 未运行 `./headunit.sh`（需 JDK 17-21 + ffmpeg）、`:aap:runPhoneSim` 注入测试 H.264 流。
-- 需真机验证：`AapProjectionActivity.hideLoadingOverlay()` 首帧到达时取消超时 / 隐藏按钮的完整路径。
+- **「未起 API21+ 车机做对照」这一项以控制实验替代**，不打算再补：`ServiceDiscoveryResponse`
+  的视频配置与解码能力分支在 API19 / API21+ 载荷一致（`DecoderCapabilityReport` 在
+  `SDK_INT < LOLLIPOP` 返回 `null` 只影响一条诊断日志），而更严格的对照（官方参考 headunit）
+  同样收到 0 字节。再换一台车机的 API 只会重复同一结果，不增加判别力。
+- 未运行 `:aap:runPhoneSim`（AARE 仓库自带、注入测试 H.264 流的手机侧模拟器）。
+- 官方 headunit 已跑通（JDK 25 + 阻塞式 ffmpeg），`./headunit.sh` 未用是因为 Windows 上直接
+  `java -cp` 更可控；`--headless` 快照是判定「是否收到帧」的可靠判据。
+- 需真机验证：真机 USB AOA 下 AARE 能否真正上屏并推流，以及
+  `AapProjectionActivity.hideLoadingOverlay()` 首帧到达时取消超时 / 隐藏按钮的完整路径。
 
-本地产物在 `.workbuddy/aare_test/`（APK、SHA-256 校验、UI dump、截图、日志摘录），不入库。
+本地产物在 `.workbuddy/aare_test/`（APK、SHA-256 校验、UI dump、截图、`headunit_run*.log`、
+`test.h264` 自检码流），不入库。
 
