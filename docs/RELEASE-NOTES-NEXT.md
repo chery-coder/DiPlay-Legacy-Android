@@ -16,6 +16,13 @@ Changes through DiPlay 0.2.14 are documented in [0.2.14 release notes](RELEASE-N
 - **Root hostapd hotspot:** a failed or cancelled start now stops what it started, and restores Wi-Fi if the backend had switched it on. Closing a hotspot that never started no longer kills the unit's own processes or takes `wlan0` down.
 - **Bluetooth reset:** the adapter is always switched back on after the reset turned it off, including when the start is cancelled or interrupted while waiting. Before, it could stay off.
 
+### Android mode
+
+- **One implementation instead of four:** CarLife, the in-house AAP stack, the ADB mirroring path and the old `aa` fallback are gone, leaving the merged DiAuto receiver as the only Android mode. The protocol table drops from five entries to four, and `PhoneLinkProtocol` now separates `available`, `wired` and `exposed` so a protocol cannot be listed while its code is missing. Design records stay in [phone link protocols](PHONE_LINK_PROTOCOLS.md).
+- **The update check no longer covers the settings page:** a release found by the automatic check appears as one row inside About ("v0.3.16 is available · Tap to view") instead of a dialog over the page a driver just opened. The dialog is still there for a manual check and for someone who taps the row. [Emulator log](AA_M5_EMULATOR_VALIDATION.md).
+- **The receiver follows DiPlay's language:** below Android 13, DiPlay's language lives in `diplay/app_language` while the receiver read DiAuto's own `settings/app-language`, so the settings page could be Chinese while the projection screen stayed in the system language. It now reads DiPlay's choice first.
+- **The experimental switch moved to Advanced:** the Android mode toggle and its status line left the connection flow for Advanced → Advanced connection, where AGENTS.md puts experimental controls. With the toggle off nothing from the receiver initialises.
+
 ### Documentation
 
 - [Auto-update](AUTO_UPDATE.md#testing-a-build-before-everyone-gets-it--先给测试用户的预发布): how to publish a pre-release so neither update path offers it.

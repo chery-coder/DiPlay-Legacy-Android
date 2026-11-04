@@ -13,10 +13,13 @@ Select `mobile` to build the main DiPlay app.
 | `:mobile` | Main DiPlay app for Android head units | `mobile/build/outputs/apk/debug/mobile-debug.apk` |
 | `:maphost` | Sample application that displays a map from DiPlay | `samples/maphost/build/outputs/apk/debug/maphost-debug.apk` |
 | `:home` | Optional DiPlay Home launcher | `samples/home/build/outputs/apk/debug/home-debug.apk` |
-| `:automotive` | Separate Android Automotive application inherited from xcertplay | `automotive/build/outputs/apk/debug/automotive-debug.apk` |
 
-The `:common` and `:shared` modules are libraries.
+The `:common`, `:shared` and `:autoreceiver` modules are libraries.
+`:autoreceiver` is the merged DiAuto Android Auto receiver; it ships inside `:mobile`, not as an app.
 The applications use these libraries.
+
+`:automotive` still sits in the tree but is not part of the build — `settings.gradle.kts` keeps its
+`include` commented out.
 
 If the installed app is **DiPlay map host**, you selected `:maphost` or its APK.
 Build `:mobile` and select `mobile-debug.apk` to install the main app.

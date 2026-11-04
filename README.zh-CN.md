@@ -10,7 +10,7 @@
 >
 > 上游原项目地址：https://github.com/shihabal3amri/DiPlay
 
-为兼容的比亚迪及老旧 Android 车机提供有线（USB）及无线 CarPlay 互联支持，内置熟悉的 DiAuto 风格界面。独立应用包名：`com.shihab.diplay`。
+为兼容的比亚迪及老旧 Android 车机提供有线（USB）及无线 CarPlay 互联支持，并内置实验性的 Android Auto 接收器（安卓模式，默认关闭），两者共用一套 DiAuto 风格界面。独立应用包名：`com.shihab.diplay`。
 
 **验证边界：最低安装版本不等于真机连接保证。** 当前 T3 / Android 4.4 适配基于 API 19 软件检查和模拟器专项测试；尚未完成该 T3 车机与 iPhone 15 Pro / iOS 26.6 的 USB、蓝牙、热点、画面、声音和触控全链路验证。内置实验性附件身份的本地签名成功，也不等于 iPhone 必然认可它。专项结果见 [T3 验证记录](docs/T3-ANDROID44-VALIDATION.md)。
 
@@ -49,6 +49,15 @@
 - **混合蓝牙适配架构 (Hybrid Bluetooth Adapter)**：运行时动态探测航盛服务，在非日产设备上 100% 干净回退至标准 Android 蓝牙，做到对所有平台透明无感。
 - **Linux 4.9 内核热点 IPv6 路由黑洞修复**：解决日产定制 Android 9 内核下 link-local IPv6 导致 iPhone 热点连接“正在搜索设备”卡死的问题，优先采用稳定 IPv4 握手。
 - **AudioTrack 兼容防护**：针对定制系统 `AudioTrack.getAudioAttributes()` 调用异常添加保护，防止音频通道初始化崩溃。
+
+### 7. 内置安卓模式（Android Auto，实验性）
+
+- **一套应用同时接 iPhone 与安卓手机**：安卓侧由开源 DiAuto 接收器（`:autoreceiver`）合并而来，与 CarPlay 共用同一个 APK、同一套界面。
+- **默认关闭**：开关在【设置】→【高级】→【高级连接】→「安卓模式（实验性）」，关闭时 CarPlay 的行为与现在完全一致。
+- **与 CarPlay 互斥**：两者不会同时运行；开着安卓模式时插入 iPhone 不会自动抢会话。
+- **手机端需要装一次 AARE**（无需 GMS）。这不是 Google 认证的 Android Auto 实现，能否连上取决于手机、系统上的 Android Auto 应用与车机，不做兼容性保证。
+- **只保留这一个安卓实现**：早期分支里的 CarLife、自研 AAP 协议栈与 ADB 零安装投屏已全部删除（`ca16bb5`），协议调研留在 [手机互联协议](docs/PHONE_LINK_PROTOCOLS.md)。
+- 合并过程与模块边界见 [DiAuto 合并记录](docs/AA_MERGE_M0.md)，模拟器逐项验证见 [安卓模式验证记录](docs/AA_M5_EMULATOR_VALIDATION.md)。
 
 ---
 

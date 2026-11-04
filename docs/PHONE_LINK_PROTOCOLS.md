@@ -32,17 +32,17 @@ Android Auto 投影协议（AAP）本身是**协议**，不是 Google 独占的�
 | 手机 | 走哪条 | 手机端要做什么 | 本项目状态 |
 |---|---|---|---|
 | iPhone | CarPlay | 什么都不装 | 已实现，`shared/transport` |
-| 国产安卓（小米 / OPPO / vivo / 荣耀 / 一加，GMS 与否都行） | AAP + AARE | 装一次 AARE | 协议已跑通（双模拟器） |
-| 国产安卓（同上） | 百度 CarLife | 装百度 CarLife App | 协议层 + 会话已实现，缺 Activity |
-| 老安卓（无车机协议、不愿装 app） | ADB 投屏 | 开 USB 调试 | 已实现（本项目不作为主打） |
-| 华为鸿蒙 4.x（AOSP 内核，可装 APK） | AAP + AARE / CarLife | 装一次 | 同上 |
+| 国产安卓（小米 / OPPO / vivo / 荣耀 / 一加，GMS 与否都行） | AAP + AARE | 装一次 AARE | 已实现：DiAuto 接收器（实验性，默认关闭） |
+| 国产安卓（同上） | 百度 CarLife | 装百度 CarLife App | 已移除（`ca16bb5`），只留调研记录 |
+| 老安卓（无车机协议、不愿装 app） | ADB 投屏 | 开 USB 调试 | 已移除（`ca16bb5`） |
+| 华为鸿蒙 4.x（AOSP 内核，可装 APK） | AAP + AARE / CarLife | 装一次 | AAP 可用；CarLife 已移除 |
 | **纯血鸿蒙 NEXT（不支持 APK）** | HiCar（手机自带） | 装不了任何 APK | **做不了**，需 HiCar 认证 |
 
 最后一行是唯一真正无解的情况：纯血鸿蒙不跑 APK，AARE 与 CarLife 都装不上，而 HiCar 车机端要准入。
 这不是技术问题，见第一节。
 
 > 待验证的加分项：小米 CarWith / OPPO、vivo 的"车机互联"若兼容 CarLife 通道，那几款手机可能
-> **零安装**就能连上本项目的 CarLife 实现。这一点没有实测证据，不做承诺，但值得在真机上试一次。
+> **零安装**连上。本项目当前的 CarLife 实现已删除，这条只剩调研价值；真要试，得先按第四节把实现补回来。
 
 ---
 
@@ -50,12 +50,12 @@ Android Auto 投影协议（AAP）本身是**协议**，不是 Google 独占的�
 
 | 协议 | 车机端能否自行实现 | 依据 | 手机构建要求 |
 |---|---|---|---|
-| **百度 CarLife** | **能** | 车机端协议库与 Android 车机端 App 由百度以 Apache-2.0 开源 | 手机装"百度 CarLife"App（普通安装） |
-| **Android Auto 投影（AAP）** | **能** | 沿用 CarPlay 同一套自签证书 + TOFU，协议已用 AARE 源码核实 | 手机装 AARE（APK，无需 GMS） |
+| **百度 CarLife** | **能**（本仓库已移除实现） | 车机端协议库与 Android 车机端 App 由百度以 Apache-2.0 开源 | 手机装"百度 CarLife"App（普通安装） |
+| **Android Auto 投影（AAP）** | **能**（已实现，由 DiAuto 提供） | 沿用 CarPlay 同一套自签证书 + TOFU，协议已用 AARE 源码核实 | 手机装 AARE（APK，无需 GMS） |
 | **华为 HiCar** | 不能 | 设备 SDK 官方未公开，需合作申请 → 准入函 → 签使用协议 → 认证验收 | 华为/荣耀手机自带 |
 | **ICCOA Carlink** | 不能 | 车端 SDK 由联盟发放，且**未通过认证的车机手机端不识别** | 小米/OPPO/vivo 系统内置 |
 | CarPlay（对照） | 能（已实现） | DiPlay 现有 `shared/transport` 9000+ 行 | 零安装，iOS 系统内置 |
-| ADB 投屏（补充） | 能（已实现） | 手机自带 `screenrecord` / `input` | 零安装，只需开 USB 调试 |
+| ADB 投屏（补充） | 能（已移除） | 手机自带 `screenrecord` / `input` | 零安装，只需开 USB 调试 |
 
 
 ### 为什么无法自研 HiCar

@@ -18,7 +18,7 @@
 
 ![DiPlay home](site/assets/home.png)
 
-## Current release — 0.2.88
+## Current release — 0.3.16
 
 Install on the **car**, not the iPhone. No jailbreak, dongle, Mac, account or authentication server is required for use. Core CarPlay does not require ADB; optional dashboard, battery, wheel-speed and parked-video features do. Your head unit must permit APK installation. The APK installs on Android 4.2+ (API 17); the tested legacy baseline is Android 4.4 through 6.0, and it also runs on current Android versions. Wireless supports Wi-Fi Direct, the car's own hotspot, Existing Wi-Fi / Same LAN, and — on rooted units whose framework cannot open a hotspot at all — an experimental root hostapd mode (Settings → Advanced). Android 9 Wi-Fi Direct uses a firmware-dependent legacy path with generated group credentials and unverified requested frequency; see [Android 9 Wi-Fi Direct](docs/ANDROID9_WIFI_DIRECT.md). Android 10+ verifies its negotiated group frequency. See [Releases](https://github.com/programmerguohuajing/DiPlay-Legacy-Android/releases) for the current version and its notes.
 
@@ -63,6 +63,9 @@ BYD DiLink 4.0 / Android 10 clean-install validation result.
 - [Smooth wireless CarPlay](docs/SMOOTH_WIRELESS.md)
 - [Privacy and diagnostic reports](docs/PRIVACY.md)
 - [Build from source](docs/BUILD.md) — select `mobile` for the main DiPlay app; `maphost` is a map sample.
+- [Android mode design record](docs/ANDROID_MODE.md) and [DiAuto merge notes](docs/AA_MERGE_M0.md)
+- [What the protocol table means](docs/PHONE_LINK_PROTOCOLS.md) — CarPlay and Android Auto are the two shipped link types
+- [Emulator validation log](docs/AA_M5_EMULATOR_VALIDATION.md)
 - [Validation](docs/VALIDATION.md)
 - [Release notes](CHANGELOG.md)
 - [Credits and licenses](docs/THIRD_PARTY_NOTICES.md)

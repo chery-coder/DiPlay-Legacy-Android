@@ -2,6 +2,10 @@
 
 日期：2026-11-03（首轮）/ 2026-11-04（功能验证轮） · 分支 `feature/android-mirroring` · 构建 `mobile-debug.apk`（versionName `0.3.11-hud-test`，minSdk 17 / targetSdk 37）
 
+> **阅读顺序**：本文按时间顺序追加，越往下越新。前面几节记录的是**已经删除的界面与端口**
+> （`AndroidAutoActivity`、5277 监听、ADB 投屏入口），保留为历史证据，不代表当前实现；
+> **当前状态与最新一轮验证见文末「只保留 DiAuto 之后的回归」。**
+
 ## 范围说明
 
 M5 计划的完整矩阵是「车机 × 手机 × 有线/无线」。本环境没有真机，按“使用本机的模拟器进行测试”执行：
@@ -205,3 +209,58 @@ API 30（Android 11，对应 DiLink 类车机）、API 34（Android 14，对应�
 
 注：DiAuto 的桌面界面本身不监听 TCP 端口（AAP 走 USB/AOA，无线路径由 `AapService.ACTION_START_WIRELESS`
 启动），所以这一轮 `ss -ltn` 没有 5277——之前的 5277 是自研 AAP 的监听端口，随实现一起删除了。
+
+## 只保留 DiAuto 之后的回归（2026-11-04，第二次）
+
+按 AGENTS.md 的门禁范围（`:shared/:common/:home` 单测、`:mobile/:home/:maphost` 的 lint 与 debug 构建）
+重跑一遍，确认删掉四套实现后仍然可跑通：
+
+| 项 | 结果 |
+| --- | --- |
+| CI 等价任务 | `BUILD SUCCESSFUL`；`:shared` 1413 用例、`:common` 1006 用例，失败 0 错误 0（`:home` 无测试源） |
+| `:shared:lintDebug` | 205 errors（174 NewApi / 48 InlinedApi 等），**既有历史问题**，CI 不含该任务，不是本轮回归 |
+
+### 冷启动不再被更新对话框盖住
+
+要真正走到“有新版本”的分支，模拟器装了临时降到 `0.3.15` 的 debug 包（验完已还原 `0.3.16` / 136）。
+模拟器本身没有默认路由，`svc wifi enable` 后 ping 通，但直连 GitHub 仍 `Read timed out`；
+给模拟器设 `settings put global http_proxy 10.0.2.2:7890` 借用主机代理后 `last_success` 写入成功。
+
+| 项 | 结果 |
+| --- | --- |
+| 冷启动 | `LaunchState: COLD`，1671 / 2251 ms |
+| 20 秒后焦点 | `mCurrentFocus=…DiPlayActivity`，**没有对话框** |
+| 更新提示落位 | 设置页底部 About 卡片内一行：`v0.3.16 is available · Tap to view` |
+| 主动点击该行 | 弹 `Update available` 面板（含 What's new），BACK 可关闭 |
+
+### 语言一致
+
+设置页在 en-US 与 zh-CN 下各自全篇一致（`iPhone` / `CarPlay` 是品牌名，不算混排）。
+
+发现并修掉一个真实缺口：DiPlay 的语言存在 `diplay/app_language`，DiAuto 的 `LocaleHelper` 读的是
+`settings/app-language`，两套键在 Android 13 以下互不相通，于是设置页已是中文、接收器界面仍是系统语言。
+修法是 `LocaleHelper.applyLocale` 先取 DiPlay 的选择（`zh` 显式映射到 `zh-CN`，避免 `Locale("zh")`
+落不到 `values-zh-rCN`），取不到再退回 DiAuto 自己的设置。Android 13+ 两边都走 `LocaleManager`，
+本来就一致，不需要改。
+
+| 项 | 结果 |
+| --- | --- |
+| API 30，App 语言 = 简体中文 | 接收器界面 `Android Auto 启动中…` |
+| API 30，App 语言 = English | 冷启动接收器界面 `Android Auto is starting…` |
+| API 19，`app_language=zh` | 主界面 `一切就绪 / 连接手机 / 通过 USB 连接 / 设置`；接收器界面 `Android Auto 启动中…` |
+
+已知边界：语言切换只 `recreate` 当前 Activity，已停在栈里的接收器界面要等下次进入才换语言。
+
+### 其余初始需求项
+
+| 项 | 结果 |
+| --- | --- |
+| 安卓模式默认关闭 | Advanced → Advanced connection：`安卓模式（实验性）` + 状态 `已关闭` |
+| 开关循环 | `已关闭 → 待机 → 已关闭`，无 `FATAL EXCEPTION` / `Bad notification for startForeground` |
+| 旧入口 | `AndroidAutoActivity` / `AdbMirrorActivity` / 旧 `AapProjectionActivity` 均 `Error type 3 … does not exist` |
+| DiAuto 入口（debug） | `am start …openheadunit.aap.AapProjectionActivity` → 焦点在该界面 |
+| 老车机（API 19 / minSdk 17） | 安装 `Success`，冷启动 5084 ms，主界面与接收器界面均正常，无崩溃 |
+
+API 19 的接收器界面顶部会有一条系统自带的 `Swipe down from the top to exit full screen.` 提示，
+那是 Android 4.4 全屏模式的框架文案，跟随系统语言（该模拟器是 en-US），不属于应用字符串。
+

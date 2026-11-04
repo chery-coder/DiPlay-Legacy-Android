@@ -154,7 +154,7 @@ AARE（开源手机侧 AA 实现）用 **TOFU（Trust On First Use）**：
 
 ## 4. 三条路径对照
 
-| | A. ADB 投屏（已实现） | B. AA 协议 + AARE 手机端（本轮） | C. AA 协议 + 官方 AA |
+| | A. ADB 投屏（已移除） | B. AA 协议 + AARE 手机端（已落地） | C. AA 协议 + 官方 AA |
 |---|---|---|---|
 | 手机端 | 零安装，开一次 USB 调试 | 装 AARE（开源，无 GMS） | 系统自带 |
 | 覆盖机型 | 所有 Android | Android 8+，含国产机 | 有 GMS + AA 的手机 |
@@ -164,7 +164,8 @@ AARE（开源手机侧 AA 实现）用 **TOFU（Trust On First Use）**：
 | 触摸延迟 | 100–300 ms（`input` 进程） | 低（USB bulk + InputReport） | 低 |
 | 授权 | 无 | 无（自签 + 首次信任） | 需 Google 授权 ❌ |
 
-**C 不可行**（见 2.4）。**A 已跑通**，但本质是投屏。**B 是唯一能做到"跟 CarPlay 一致"的**，代价是手机装一次 App、首次点一次信任。
+**C 不可行**（见 2.4）。**A 曾跑通**，但本质是投屏，代码已于 `ca16bb5` 随其他非 DiAuto 实现一起删除。
+**B 是唯一能做到"跟 CarPlay 一致"的**，代价是手机装一次 App、首次点一次信任；落地形态是合并进来的 DiAuto 接收器。
 
 ---
 
