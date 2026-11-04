@@ -1347,6 +1347,9 @@ class DiPlayActivity : ComponentActivity() {
                     DiAutoReceiver.stop(this)
                 }
                 DiPlayPreferences.saveAndroidModeEnabled(this, enabled)
+                // The status line only refreshes on receiver state events; flipping the master
+                // switch fires none, so refresh it here or it keeps showing the stale Off state.
+                updateAndroidReceiverStatus(DiAutoReceiver.state(this), null)
                 markReconnectNeeded()
             }
             // Live status of the merged receiver: Idle / Connecting / Projecting / Error, or Off

@@ -22,6 +22,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import com.shilapi.xcertplay.AskEnableUsbDebugging
 import java.security.KeyPair
 
 /**
@@ -108,8 +109,9 @@ class AdbMirrorActivity : Activity(), AdbMirrorSession.Listener {
         hintView.text = getString(com.shilapi.xcertplay.host.R.string.aa_receiver_waiting, title)
         if (UsbAdbTransport.adbInterfaceIndex(device) < 0) {
             // The one thing the driver has to do once: turn on USB debugging, so the phone exposes the
-            // interface adbd lives behind. Nothing is installed.
-            showHint(getString(com.shilapi.xcertplay.host.R.string.settings_usb_debugging_required_message))
+            // interface adbd lives behind. Nothing is installed. The dialog also jumps straight to the
+            // developer options where the switch lives, instead of just showing a line of text.
+            AskEnableUsbDebugging.show(this)
             return
         }
         if (!manager.hasPermission(device)) {

@@ -28,10 +28,12 @@ Install on the **car**, not the iPhone. No jailbreak, dongle, Mac, account or au
 - Automatic address discovery, fixed-channel Wi-Fi fallbacks and successful-configuration memory.
 - Icon/text size, resolution and frame rate; applying a display change reconnects CarPlay.
 - Local diagnostic export. Reports are sent only if you choose to share them.
-- Separate installation alongside DiAuto. Run one projection app at a time.
+- Android Auto receiver built in (merged from DiAuto): one app serves both an iPhone (CarPlay) and an Android phone (Android Auto). Experimental, off by default; CarPlay and Android Auto never run at the same time.
 - Legacy Android fallbacks for media keys, notification/services, USB configuration and requests, audio/video codecs, multidex and Java library APIs.
 
 This is **not an Apple-certified product**. The APK bundles an experimental accessory identity recovered from public Carlinkit firmware, not a newly provisioned MFi identity for DiPlay. A bundled private key is extractable. Acceptance after future iOS updates, reliability across head units and suitability of that identity for general distribution are unresolved. This release invites community testing; it is not a guarantee of universal compatibility.
+
+Android Auto support is built from the open-source DiAuto / Open Headunit receiver merged into this app. It is **not an official Google-certified Android Auto implementation**; whether a given phone connects depends on the phone, its Android Auto app and the vehicle, and compatibility is not guaranteed.
 
 Earlier releases were tested on the development DiLink5.1 car: live windshield guidance and street names work, Car hotspot now starts CarPlay, and Wi-Fi Direct performance is substantially improved. Occasional audio cutouts remain and are deferred to a later update. The floating-map test build was installed on the development DiLink 5.1 car; feedback led to the pinch corrections in 0.2.9. Earlier wheel-speed and video contributions were tested on a BYD Tang with DiLink 5.0 and an iPhone 15 Pro on iOS 27; wheel-speed dead reckoning in tunnels remains unverified. Broader head-unit and iOS compatibility is not guaranteed. The HUD firmware scope and cleanup limits are documented in [BYD navigation](docs/BYD_NAVIGATION.md).
 
@@ -69,7 +71,7 @@ The app and release website are available in English, Arabic, Russian, Ukrainian
 
 ## Source and credits
 
-Based on [xcertplay](https://github.com/shilapi/xcertplay), GPL-3.0. The home/settings UI and website adapt [DiAuto](https://github.com/shihabal3amri/DiAuto), AGPL-3.0; that license is included in `docs/licenses`. Preserve those notices when distributing modifications. CarPlay and its icon belong to Apple Inc.; no Apple or BYD affiliation or endorsement is implied.
+Based on [xcertplay](https://github.com/shilapi/xcertplay), GPL-3.0. The home/settings UI and website adapt [DiAuto](https://github.com/shihabal3amri/DiAuto), AGPL-3.0; that license is included in `docs/licenses`. Preserve those notices when distributing modifications. CarPlay and its icon belong to Apple Inc., and Android Auto to Google LLC; no Apple, Google or BYD affiliation or endorsement is implied.
 
 This repository starts with a clean public source snapshot. Local research, tester reports and release-signing secrets are excluded. The source corresponding to the APK is provided with every release, with one explicit exception: the two experimental runtime identity files bundled in the APK are provisioned locally at release time and are not part of the source archive, so a source-only build does not reproduce the release APK's authentication function. Those assets are described in the build instructions and notices.
 

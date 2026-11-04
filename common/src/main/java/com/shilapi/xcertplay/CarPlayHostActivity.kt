@@ -586,7 +586,16 @@ class CarPlayHostActivity : ComponentActivity() {
     private var sink: AndroidMediaSink? = null
     private var controller: CarPlayController? = null
     /** Enforces the one-owner rule: CarPlay and the Android receiver never run the screen together. */
-    private lateinit var mirrorRuntime: MirrorRuntime
+    // Lazy so it is also available in tests that build the Activity without running onCreate.
+    private val mirrorRuntime: MirrorRuntime by lazy {
+        MirrorRuntime(object : MirrorRuntime.Actions {
+            override fun stopCarPlay() = stopCarPlaySession()
+            override fun startAndroid(device: UsbDevice): Boolean =
+                com.shilapi.xcertplay.autoreceiver.DiAutoReceiver.start(this@CarPlayHostActivity, device)
+            override fun stopAndroid() =
+                com.shilapi.xcertplay.autoreceiver.DiAutoReceiver.stop(this@CarPlayHostActivity)
+        })
+    }
     private val videoSurfaceOwner = CarPlayVideoSurfaceOwner<Surface>(
         detach = { surface ->
             sink?.clearSurface(SCREEN_TYPE_MAIN, surface)
@@ -872,13 +881,6 @@ class CarPlayHostActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        mirrorRuntime = MirrorRuntime(object : MirrorRuntime.Actions {
-            override fun stopCarPlay() = stopCarPlaySession()
-            override fun startAndroid(device: UsbDevice): Boolean =
-                com.shilapi.xcertplay.autoreceiver.DiAutoReceiver.start(this@CarPlayHostActivity, device)
-            override fun stopAndroid() =
-                com.shilapi.xcertplay.autoreceiver.DiAutoReceiver.stop(this@CarPlayHostActivity)
-        })
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         NavigationWidgetUpdater.attach(applicationContext)
         CarPlayCallKeys.install(applicationContext)
