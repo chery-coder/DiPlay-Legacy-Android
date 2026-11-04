@@ -66,7 +66,8 @@ publicly released. Please follow the partnership process to apply to Huawei"*。
 发起连接，没有可调试的对象。
 
 > 这两条不是技术难度问题，是授权问题。若后续拿到 SDK，落在 `PhoneLinkProtocol` 里把
-> `available` 翻成 true 并实现对应会话即可，适配缝已经留好。
+> `available` 翻成 true、实现对应会话后 `wired` 再翻成 true，最后接上界面把 `exposed` 翻成 true
+> （三者是链式的，见 2.7），适配缝已经留好。
 
 ## 二、CarLife 落地（已完成部分）
 
@@ -134,11 +135,26 @@ HU → MD  VIDEO_ENCODER_START
 | `shared/.../carlife/CarLifeMessage.kt` | 消息类型码、手势→消息类型映射 |
 | `shared/.../carlife/CarLifeFrames.kt` | 帧头编解码（8/12 字节，小端）、流式读取、写入 |
 | `shared/.../carlife/CarLifeProto.kt` | 手写 protobuf wire 编解码 + 四条消息 + 触摸结构体 + 触摸坐标映射 |
-| `shared/.../link/PhoneLinkProtocol.kt` | 五个协议的可用性表（HiCar/ICCOA 标注阻断原因） |
+| `shared/.../link/PhoneLinkProtocol.kt` | 五个协议的状态表（`available` / `wired` / `exposed`，见下） |
 | `common/.../carlife/CarLifeAdbSession.kt` | 会话：开通道、握手、拉视频 NAL、发触摸 |
 
 视频复用 `shared/.../adb/AnnexB.kt` 的流式 NAL 切分与 `common/.../adb/AnnexBDecoder.kt` 的
 `MediaCodec` 解码——CarLife 与 `screenrecord` 一样给的是 Annex-B 裸流。
+
+### 2.7 状态表的三个字段
+
+`PhoneLinkProtocol` 把"能不能做"拆成三个独立判断，避免一个布尔把三件事混在一起：
+
+| 字段 | 含义 | CarLife 的取值 |
+|---|---|---|
+| `available` | 外部条件（licence / SDK / 认证）是否允许 DiPlay 说这个协议 | `true` |
+| `wired` | 本仓库是否有可用实现，而不是只有计划 | `true` |
+| `exposed` | 驱动能否从界面启动它 | **`false`**（无设置页入口） |
+
+枚举的 `init` 块钉住三条不变量：`exposed ⇒ wired ⇒ available`、`hiddenReason` 恰在
+`wired && !exposed` 时非空、任何驱动触达不到的协议都必须写出理由。因此 `offered()`（= `exposed`）
+才是设置页能承诺的集合，CarLife 落在 `wiredButHidden()` 里，等第四节第 1 项的 `CarLifeActivity`
+做出来、`exposed` 翻成 `true` 之后才会进入 `offered()`。
 
 ## 三、验证状态
 
