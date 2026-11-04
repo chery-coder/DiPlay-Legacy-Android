@@ -66,7 +66,7 @@ import kotlin.math.abs
 
 class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, VideoDimensionsListener {
 
-    private enum class OverlayState { STARTING, RECONNECTING, HIDDEN }
+    private enum class OverlayState { STARTING, NO_CONNECTION, RECONNECTING, HIDDEN }
 
     private lateinit var projectionView: IProjectionView
     private val videoDecoder: VideoDecoder by lazy { App.provide(this).videoDecoder }
@@ -375,6 +375,23 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
         AppLog.w("AapProjectionActivity: connected but no frames - requesting video focus (unsolicited)")
         commManager.send(VideoFocusEvent(gain = true, unsolicited = true))
     }
+    /**
+     * The starting overlay is otherwise modal: with no phone attached the first frame never
+     * arrives, so [hideLoadingOverlay] is never called and the user is left with an endless
+     * spinner and (on API 19) no visible way out. After [NO_CONNECTION_TIMEOUT_MS] without a
+     * frame or a live connection, replace the spinner with actionable guidance and a Back button.
+     */
+    private val noConnectionRunnable = object : Runnable {
+        override fun run() {
+            if (overlayState != OverlayState.STARTING || videoDecoder.lastFrameRenderedMs > 0L) return
+            if (commManager.isConnected) {
+                AppLog.i("AapProjectionActivity: Link is up but no first frame yet; keeping starting overlay.")
+                return
+            }
+            showNoConnectionOverlay()
+        }
+    }
+
     private val exitRunnable = Runnable {
         if (commManager.connectionState.value is CommManager.ConnectionState.Disconnected) {
             AppLog.i("AapProjectionActivity: Reconnect timed out (20s). Finishing activity.")
@@ -828,6 +845,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
                         }
                         is CommManager.ConnectionState.HandshakeComplete -> {
                             watchdogHandler.removeCallbacks(exitRunnable)
+                            dismissNoConnectionOverlay()
 
                             // Restart the video watchdog so it can request keyframes for the new session
                             watchdogHandler.removeCallbacks(videoWatchdogRunnable)
@@ -846,6 +864,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
                         }
                         is CommManager.ConnectionState.TransportStarted -> {
                             watchdogHandler.removeCallbacks(exitRunnable)
+                            dismissNoConnectionOverlay()
                         }
                         else -> {}
                     }
@@ -962,6 +981,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
         watchdogHandler.removeCallbacks(videoWatchdogRunnable)
         watchdogHandler.removeCallbacks(reconnectingWatchdog)
         watchdogHandler.removeCallbacks(exitRunnable)
+        watchdogHandler.removeCallbacks(noConnectionRunnable)
         if (isOrientationReceiverRegistered) {
             unregisterReceiver(orientationReceiver)
             isOrientationReceiverRegistered = false
@@ -990,6 +1010,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
         watchdogHandler.postDelayed(watchdogRunnable, 2000)
         watchdogHandler.postDelayed(videoWatchdogRunnable, 3000)
         watchdogHandler.postDelayed(reconnectingWatchdog, 5000)
+        armNoConnectionTimeout()
 
 
         if (!isKeyEventReceiverRegistered) {
@@ -1032,6 +1053,49 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
         }
     }
 
+    /** Arm the no-connection timeout while the starting overlay is still up. Called on every
+     *  resume; re-arming is harmless because [hideLoadingOverlay] cancels the callback. */
+    private fun armNoConnectionTimeout() {
+        watchdogHandler.removeCallbacks(noConnectionRunnable)
+        if (overlayState != OverlayState.STARTING || videoDecoder.lastFrameRenderedMs > 0L) return
+        watchdogHandler.postDelayed(noConnectionRunnable, NO_CONNECTION_TIMEOUT_MS)
+    }
+
+    /** No first frame and no live link after the timeout: stop spinning and tell the user what
+     *  to check. The Back button is already visible from the initial layout. */
+    private fun showNoConnectionOverlay() {
+        if (overlayState != OverlayState.STARTING) return
+        AppLog.w(
+            "AapProjectionActivity: No first frame after ${NO_CONNECTION_TIMEOUT_MS / 1000}s " +
+                "and no live connection; showing no-connection guidance."
+        )
+        overlayState = OverlayState.NO_CONNECTION
+        // Custom media would cover the text; fall back to the default content first.
+        fallbackToDefaultOverlay()
+        val overlay = findViewById<View>(R.id.loading_overlay) ?: return
+        overlay.visibility = View.VISIBLE
+        if (settings.hudMirroring) {
+            overlay.scaleX = -1.0f
+        }
+        findViewById<View>(R.id.loading_spinner)?.visibility = View.GONE
+        findViewById<TextView>(R.id.overlay_text)?.text = getString(R.string.no_connection_title)
+        val detail = findViewById<TextView>(R.id.overlay_detail)
+        detail?.text = getString(R.string.no_connection_detail)
+        detail?.visibility = View.VISIBLE
+        findViewById<Button>(R.id.disconnect_button)?.visibility = View.VISIBLE
+    }
+
+    /** The link came back after we had shown the guidance: return to the plain starting state
+     *  and let the first frame hide the overlay normally. */
+    private fun dismissNoConnectionOverlay() {
+        if (overlayState != OverlayState.NO_CONNECTION) return
+        overlayState = OverlayState.STARTING
+        watchdogHandler.removeCallbacks(noConnectionRunnable)
+        findViewById<View>(R.id.loading_spinner)?.visibility = View.VISIBLE
+        findViewById<TextView>(R.id.overlay_text)?.text = getString(R.string.android_auto_starting)
+        findViewById<TextView>(R.id.overlay_detail)?.visibility = View.GONE
+    }
+
     private fun showReconnectingOverlay() {
         AppLog.i("Showing reconnecting overlay")
         overlayState = OverlayState.RECONNECTING
@@ -1055,6 +1119,8 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
         title?.text = getString(R.string.connection_interrupted)
         detail?.text = getString(R.string.connection_interrupted_detail)
         detail?.visibility = View.VISIBLE
+        // The button starts out as "Back" for the no-connection case; here it means disconnect.
+        button?.setText(R.string.shortcut_disconnect_title)
         button?.visibility = View.VISIBLE
     }
 
@@ -1251,6 +1317,8 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
 
     private fun hideLoadingOverlay(loadingOverlay: View?) {
         overlayState = OverlayState.HIDDEN
+        watchdogHandler.removeCallbacks(noConnectionRunnable)
+        findViewById<Button>(R.id.disconnect_button)?.visibility = View.GONE
         AppLog.i("Hiding loading overlay after first video frame")
 
         // CRITICAL: Stop custom video FIRST — VideoView/SurfaceView has its own
@@ -1826,6 +1894,9 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
 
     companion object {
         const val EXTRA_FOCUS = "focus"
+
+        /** Time the starting overlay waits for a first frame before showing no-connection guidance. */
+        private const val NO_CONNECTION_TIMEOUT_MS = 12_000L
         @Volatile var isForeground = false
 
         /**

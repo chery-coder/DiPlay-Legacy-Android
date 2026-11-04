@@ -999,4 +999,8 @@
     <string name="turn_card_info_km">%1$.1f公里</string>
     <string name="cluster_usage_access_hint">在“场景”主题下，侧边小地图会出现在仪表的每个卡片上。为 DiAuto 开启“使用情况访问权限”后，地图只在地图卡片上显示。如果按钮无法打开设置，可通过 ADB 授权：appops set com.andrerinas.headunitrevived GET_USAGE_STATS allow</string>
     <string name="cluster_usage_access_grant">开启使用情况访问权限</string>
+    <!-- 启动界面一直等不到首帧：没插手机，或 AOA/AAP 握手失败。 -->
+    <string name="no_connection_title">未检测到手机连接</string>
+    <string name="no_connection_detail">请检查 USB 连接，确认手机已安装并信任 AARE，且车机已开启安卓模式；也可返回后重试。</string>
+    <string name="no_connection_exit">返回</string>
 </resources>

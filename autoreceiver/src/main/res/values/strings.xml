@@ -1052,4 +1052,8 @@
     <string name="turn_card_info_km">%1$.1f km</string>
     <string name="cluster_usage_access_hint">In Scenario the side map shows on every cluster card. Allow Usage access for DiAuto so it shows only on the map card. If the button opens nothing, it can be granted over ADB: appops set com.andrerinas.headunitrevived GET_USAGE_STATS allow</string>
     <string name="cluster_usage_access_grant">Allow Usage access</string>
+    <!-- Starting overlay never saw a first frame: no phone, or the AOA/AAP handshake failed. -->
+    <string name="no_connection_title">No phone connected</string>
+    <string name="no_connection_detail">Check the USB cable, make sure the phone has AARE installed and trusted, and that Android mode is enabled on this head unit. You can go back and try again.</string>
+    <string name="no_connection_exit">Back</string>
 </resources>

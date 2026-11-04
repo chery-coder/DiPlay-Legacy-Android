@@ -43,6 +43,7 @@
                 android:gravity="center_vertical">
 
                 <ProgressBar
+                    android:id="@+id/loading_spinner"
                     android:layout_width="32dp"
                     android:layout_height="32dp"
                     android:indeterminate="true"
@@ -69,6 +70,8 @@
                 android:textSize="14sp"
                 android:visibility="gone" />
 
+            <!-- Visible from the start: without a phone the first frame never arrives, so the
+                 user needs a way out that does not depend on the immersive fullscreen BACK key. -->
             <Button
                 android:id="@+id/disconnect_button"
                 android:layout_width="wrap_content"
@@ -77,10 +80,10 @@
                 android:background="?android:attr/selectableItemBackground"
                 android:paddingStart="24dp"
                 android:paddingEnd="24dp"
-                android:text="@string/shortcut_disconnect_title"
+                android:text="@string/no_connection_exit"
                 android:textColor="@android:color/white"
                 android:textSize="16sp"
-                android:visibility="gone" />
+                android:visibility="visible" />
         </LinearLayout>
 
         <!-- Layer 3: Custom media status text (drawn last = on top of everything) -->

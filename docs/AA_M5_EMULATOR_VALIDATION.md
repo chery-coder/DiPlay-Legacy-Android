@@ -283,5 +283,39 @@ API 19 的接收器界面顶部会有一条系统自带的 `Swipe down from the 
 退出方式：BACK 第一次被沉浸式全屏吃掉（只退出全屏），**再按一次**弹「退出 Android Auto」对话框
 （已截图确认）；也可 `am force-stop`。初始 loading 态本身没有退出按钮——`disconnect_button`
 只在 `showReconnectingOverlay()` 时设为 VISIBLE。若用户插了线却没装 AARE、或握手失败，真机上同样
-会看到这个无限转圈且没有明确提示，**待改进项：加无连接超时提示 + 可见的返回按钮**。
+会看到这个无限转圈且没有明确提示，**该待改进项已实现，见文末「无连接超时提示 + 可见返回按钮」。**
+
+> 注：本节是修复前的观察；初始 loading 态现已常驻「返回」按钮。
+
+## 追加：无连接超时提示 + 可见返回按钮已实现（2026-11-04，第三次）
+
+上面「已知现象」里的待改进项已落地，改动只在 `:autoreceiver` 的 DiAuto 投影界面，不碰正常产品链路：
+
+- `AapProjectionActivity` 新增 `OverlayState.NO_CONNECTION` 与 12 秒 `noConnectionRunnable`：
+  STARTING 态且没有首帧、且 `commManager.isConnected == false` 时，把转圈换成明确提示。
+- `activity_headunit.xml`：进度条加 `loading_spinner` id；`disconnect_button` 由 `gone` 改为初始
+  `visible`，文案用新增的 `no_connection_exit`（「返回」/ "Back"），点击仍走原有
+  `commManager.disconnect() + finish()`（已断开时 `disconnect()` 直接 return，安全）。
+  超时态复用这个按钮；`showReconnectingOverlay()` 仍把它改回「断开连接」。
+- 新增 3 条字符串，放 `values` / `values-zh-rCN` / `values-zh-rTW`，其余语言 fallback 英文。
+- 首帧到达时 `hideLoadingOverlay()` 取消超时回调并隐藏按钮；握手恢复时
+  `dismissNoConnectionOverlay()` 还原「启动中」；`onPause` 清理回调。超时态先
+  `fallbackToDefaultOverlay()`，自定义启动图/视频不会盖住提示。
+
+### 验证（API 19 / Android 4.4 模拟器，中文）
+
+| 检查 | 结果 |
+| --- | --- |
+| 构建 | `:autoreceiver:assembleDebug` + `:mobile:assembleDebug` + `:mobile:lintDebug` `BUILD SUCCESSFUL`（2m48s），lint 无新增 error |
+| 初始态 | 控件树：`loading_spinner` 可见、`overlay_text=Android Auto 启动中…`、`disconnect_button=返回` 且 `clickable=true` |
+| 12 秒后 | 日志 `No first frame after 12s and no live connection; showing no-connection guidance.`；截图显示「未检测到手机连接」+ 排查说明 +「返回」，进度条消失 |
+| 中文 | 未检测到手机连接 / 请检查 USB 连接，确认手机已安装并信任 AARE，且车机已开启安卓模式；也可返回后重试。 / 返回 |
+| 英文 | No phone connected / Check the USB cable… / Back（临时切 `app_language=en` 验证，验完恢复 `zh`） |
+| 退出 | 初始态与超时态各点一次「返回」，焦点都从 `AapProjectionActivity` 回到 `DiPlayActivity` |
+| 崩溃 | `FATAL EXCEPTION` 计数 0 |
+
+截图：`m5_shots/api19_initial2.png`（初始态）、`m5_shots/api19_timeout.png`（超时态）。
+
+**仍未闭环**：正常「USB 插入 → AOA 握手 → AapService → 首帧」没有真机视频流，
+`hideLoadingOverlay()` 隐藏按钮 / 取消超时回调这条路径只做了代码审查，没有端到端实测（M5 真机矩阵）。
 

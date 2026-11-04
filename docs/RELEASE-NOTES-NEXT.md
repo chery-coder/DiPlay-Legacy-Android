@@ -22,6 +22,7 @@ Changes through DiPlay 0.2.14 are documented in [0.2.14 release notes](RELEASE-N
 - **The update check no longer covers the settings page:** a release found by the automatic check appears as one row inside About ("v0.3.16 is available · Tap to view") instead of a dialog over the page a driver just opened. The dialog is still there for a manual check and for someone who taps the row. [Emulator log](AA_M5_EMULATOR_VALIDATION.md).
 - **The receiver follows DiPlay's language:** below Android 13, DiPlay's language lives in `diplay/app_language` while the receiver read DiAuto's own `settings/app-language`, so the settings page could be Chinese while the projection screen stayed in the system language. It now reads DiPlay's choice first.
 - **The experimental switch moved to Advanced:** the Android mode toggle and its status line left the connection flow for Advanced → Advanced connection, where AGENTS.md puts experimental controls. With the toggle off nothing from the receiver initialises.
+- **The starting screen no longer spins forever:** with no phone connected, the projection screen replaces the endless "Android Auto is starting…" spinner after 12 seconds with a "No phone connected" hint, the checks to make (USB cable, AARE installed and trusted, Android mode on) and a Back button that is visible from the start. A real first frame cancels the timeout and hides the button as before. [Emulator log](AA_M5_EMULATOR_VALIDATION.md).
 
 ### Documentation
 
