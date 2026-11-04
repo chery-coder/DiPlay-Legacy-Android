@@ -108,12 +108,13 @@
 
         <!-- The Android side of the same idea: the car gives the screen to the phone's own car UI
              (AARE or Google's Android Auto over the AAP link) instead of mirroring it. Separate
-             affinity so it does not replace the CarPlay screen in the recents stack. -->
+             affinity so it does not replace the CarPlay screen in the recents stack. Only DiPlay
+             starts it, so it stays internal; debug builds re-export it for `am start`. -->
         <activity
             android:name="com.shilapi.xcertplay.AndroidAutoActivity"
             android:taskAffinity="${applicationId}.androidauto"
             android:configChanges="density|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
-            android:exported="true"
+            android:exported="false"
             android:launchMode="singleTop"
             android:resizeableActivity="true"
             android:screenOrientation="fullSensor"
@@ -182,12 +183,15 @@
 
         <!-- Android mode over the real Android Auto protocol (AAP): an Android phone installs the
              open source sender, this head unit is the receiver, and the driver gets a projected
-             home screen rather than a captured one. Exported so development can start it from the
-             command line with a host extra, which is how the emulator pair is driven. -->
+             home screen rather than a captured one.
+             Not exported: the activity dials whatever host its intent names, so anything outside
+             DiPlay that could start it would be a way to point the head unit at an arbitrary
+             server. Debug builds re-export it for the emulator pair
+             (see mobile/src/debug/AndroidManifest.xml). -->
         <activity
             android:name="com.shilapi.xcertplay.AapProjectionActivity"
             android:configChanges="density|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
-            android:exported="true"
+            android:exported="false"
             android:launchMode="singleTask"
             android:resizeableActivity="true"
             android:screenOrientation="fullSensor"

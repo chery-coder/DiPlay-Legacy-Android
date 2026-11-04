@@ -10,4 +10,9 @@
     <activity android:name="com.shilapi.xcertplay.aa.AaSenderActivity" android:exported="true" tools:replace="android:exported" />
     <!-- The ADB-backed Android mode, same reasoning: a workstation points it at a phone over `am start`. -->
     <activity android:name="com.shilapi.xcertplay.adb.AdbMirrorActivity" android:exported="true" tools:replace="android:exported" />
+    <!-- Android Auto over AAP, same reasoning: the emulator pair is driven with "am start" plus a
+         host extra, which a release build must not allow (the activity dials whatever host it is
+         given). -->
+    <activity android:name="com.shilapi.xcertplay.AndroidAutoActivity" android:exported="true" tools:replace="android:exported" />
+    <activity android:name="com.shilapi.xcertplay.AapProjectionActivity" android:exported="true" tools:replace="android:exported" />
     </application></manifest>

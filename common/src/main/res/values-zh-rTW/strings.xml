@@ -801,7 +801,7 @@
     <string name="settings_phone_type_option_carplay">僅 CarPlay</string>
     <string name="settings_phone_type_option_android">僅安卓（實驗性）</string>
         <string name="settings_phone_type_hint">自動模式會服務插入的那支手機。安卓手機需要先開啟安卓模式；接收端會把手機切到 USB 配件模式，手機上不需要開啟偵錯。</string>
-    <string name="settings_phone_type_android_unavailable">本版本尚未包含安卓模式。</string>
+    <string name="settings_phone_type_android_mode_off">安卓模式已關閉，請在設定中開啟。</string>
     <string name="settings_usb_debugging_required_title">開啟 USB 偵錯</string>
     <string name="settings_usb_debugging_required_message">安卓模式需要透過車機存取手機，所以要開啟 USB 偵錯。請在「開發人員選項」中開啟後重新插入手機。</string>
     <string name="settings_usb_debugging_open_settings">開啟開發人員選項</string>

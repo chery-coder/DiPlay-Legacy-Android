@@ -1227,8 +1227,8 @@ class CarPlayHostActivity : ComponentActivity() {
                     requestStartupPrerequisites()
                 }
             }
-            // An Android phone is driven through its own adbd: nothing is installed on it, and the
-            // phone-side binaries (screenrecord, input) do the work.
+            // An Android phone is served over Android Auto: the merged receiver switches it into
+            // AOA accessory mode and speaks AAP to it, so nothing is installed on the phone.
             MirrorDecision.START_ANDROID_AUTO -> onAndroidPhoneAttached(attachedPhone(intent), startReceiver = true)
             MirrorDecision.ANDROID_RECEIVER_MISSING -> onAndroidPhoneAttached(attachedPhone(intent), startReceiver = false)
             MirrorDecision.IGNORE_BY_SETTING -> appendLog("USB device ignored by the phone type setting")
@@ -1246,9 +1246,12 @@ class CarPlayHostActivity : ComponentActivity() {
 
     private fun onAndroidPhoneAttached(device: UsbDevice?, startReceiver: Boolean) {
         if (!startReceiver) {
-            appendLog("Android phone attached; this build has no Android Auto receiver yet")
+            // Android mode is off, which is the default: the receiver stays dormant and the phone
+            // is ignored exactly as before it was merged in. Only a driver who picked "Android
+            // phone" is told why nothing happened.
+            appendLog("Android phone attached; Android mode is off, so the receiver stays dormant")
             if (DiPlayPreferences.phoneType(this) != PhoneTypePreference.ANDROID_ONLY) return
-            Toast.makeText(this, getString(R.string.settings_phone_type_android_unavailable), Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.settings_phone_type_android_mode_off), Toast.LENGTH_LONG).show()
             return
         }
         if (device == null) return

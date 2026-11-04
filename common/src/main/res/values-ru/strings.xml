@@ -735,7 +735,7 @@
     <string name="settings_phone_type_option_carplay">Только CarPlay</string>
     <string name="settings_phone_type_option_android">Только Android (экспериментально)</string>
         <string name="settings_phone_type_hint">Автоматический режим обслуживает подключённый телефон. Телефонам Android нужен включённый режим Android: приёмник переводит телефон в режим USB-аксессуара, поэтому отладку на телефоне включать не требуется.</string>
-    <string name="settings_phone_type_android_unavailable">Режим Android пока не входит в эту сборку.</string>
+    <string name="settings_phone_type_android_mode_off">Режим Android выключен. Включите его в настройках.</string>
     <string name="settings_usb_debugging_required_title">Включите отладку по USB</string>
     <string name="settings_usb_debugging_required_message">Режим Android обращается к телефону через это головное устройство, поэтому отладка по USB должна быть включена. Включите её в параметрах разработчика и подключите телефон заново.</string>
     <string name="settings_usb_debugging_open_settings">Открыть параметры разработчика</string>
