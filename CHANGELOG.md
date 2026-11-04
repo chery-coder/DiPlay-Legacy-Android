@@ -1,3 +1,15 @@
+# DiPlay 0.3.17 (Pre-release) — 2026-11-04
+
+- One Android mode instead of four: CarLife, the in-house AAP stack, the ADB mirroring path and the old `aa` fallback are gone, leaving the merged DiAuto receiver as the only implementation. The protocol table drops from five entries to four, and `PhoneLinkProtocol` separates `available`, `wired` and `exposed` so a protocol cannot be listed while its code is missing.
+- The update check no longer covers the settings page: a release found automatically appears as one row inside About instead of a dialog over the page a driver just opened.
+- The receiver follows DiPlay's language: below Android 13 it read DiAuto's own preference key, so the projection screen could stay in the system language while the settings page was Chinese.
+- The experimental Android mode switch moved to Advanced → Advanced connection; with it off nothing from the receiver initialises.
+- The projection screen no longer spins forever: with no phone connected it shows "No phone connected", the checks to make and a Back button visible from the start after 12 seconds, and a real first frame restores the previous behaviour.
+- Fix the foreground-service crash when Android mode is switched off (the receiver's notification channels were never created on that path).
+- Measure stage and reverse-gate ages on the monotonic clock (#373).
+
+See [v0.3.17-pre1 release notes](docs/RELEASE-NOTES-0.3.17-pre1.md) for details.
+
 # DiPlay 0.3.16 — 2026-11-04
 
 - Re-front via launcher activity and pin squeeze guard to baseline (#363): start DiPlayActivity with NEW_TASK to genuinely drop stubborn launcher dock bars, and check squeeze aspect against the established baseline to eliminate latched borders.
