@@ -23,6 +23,8 @@ class WifiAutoStartReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != WifiManager.NETWORK_STATE_CHANGED_ACTION) return
+        // Merged into DiPlay: Android mode off means no Wi-Fi event may wake the receiver up.
+        if (!App.androidModeEnabled) return
 
         val networkInfo = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
             intent.getParcelableExtra(WifiManager.EXTRA_NETWORK_INFO, NetworkInfo::class.java)

@@ -1,6 +1,6 @@
 # Android Auto 合并 — M5 收尾：本机模拟器验证记录
 
-日期：2026-11-03 · 分支 `feature/android-mirroring` · 构建 `mobile-debug.apk`（versionName `0.3.11-hud-test`，minSdk 17 / targetSdk 37）
+日期：2026-11-03（首轮）/ 2026-11-04（功能验证轮） · 分支 `feature/android-mirroring` · 构建 `mobile-debug.apk`（versionName `0.3.11-hud-test`，minSdk 17 / targetSdk 37）
 
 ## 范围说明
 
@@ -13,7 +13,7 @@ API 30（Android 11，对应 DiLink 类车机）、API 34（Android 14，对应�
 
 | 车机替代（AVD） | 安装 | 启动 | 前台运行 | 崩溃 | 设置页渲染 | 安卓模式开关交互 |
 | --- | --- | --- | --- | --- | --- | --- |
-| API 17（Android 4.4，minSdk 下限） | ✅ Success | ✅ | ✅ `mCurrentFocus=DiPlayActivity` | 无（仅离线导致的更新检查超时） | 屏幕 capture 为黑（API 17 headless 帧缓冲限制），以 window manager 焦点为准 | 未逐项点验（无可见画面） |
+| API 17（Android 4.4，minSdk 下限） | ✅ Success | ✅ | ✅ `mCurrentFocus=DiPlayActivity` | 无（仅离线导致的更新检查超时） | 屏幕 capture 为黑（API 17 headless 帧缓冲限制），改用 `uiautomator dump` 验证，见「功能验证（第二轮）」 | ✅ 已逐项点验（第二轮） |
 | API 30（Android 11） | ✅ Success | ✅ | ✅ | 无 | ✅ 主页/设置概览/连接分类全部正常（中文） | ✅ 开关可开；状态行随开关刷新（发现 1 处延迟刷新，已修复） |
 | API 34（Android 14） | ✅ Success | ✅ | ✅ | 无 | ✅ 主页正常（英文） | 未逐项点验 |
 
@@ -35,6 +35,74 @@ API 30（Android 11，对应 DiLink 类车机）、API 34（Android 14，对应�
    `Robolectric.buildActivity(...).get()` **不触发 `onCreate`** 就直接反射调用内部方法，最终经 `adoptBackgroundSession → maybeStartCarPlay → startCarPlay` 访问 `mirrorRuntime`，
    抛出 `UninitializedPropertyAccessException`（9 例失败）。上一轮只跑了定向子集，未覆盖这几个类。
    修复：`CarPlayHostActivity` 把 `mirrorRuntime` 改为 `by lazy { MirrorRuntime(...) }`，首次访问即构造，不再依赖 `onCreate`；删除 `onCreate` 里的重复赋值。
+4. **关闭「安卓模式」直接让进程崩溃**（2026-11-04 功能验证轮发现，API 30）。现象：开关从 ON 拨回 OFF 后应用消失回到桌面，
+   logcat 为 `RemoteServiceException: Bad notification for startForeground`，前一行是
+   `invalid channel for service notification: Notification(channel=headunit_service_v2 ...)`。
+   根因：并入的接收器把通知渠道放在它自己的 `Application.onCreate` 里创建，而 `App.onCreate` 在
+   `if (!androidModeEnabled) return` 处就返回了。冷启动时开关总是关的，所以 `headunit_service_v2` 从来没被创建过；
+   之后打开开关不会重跑 `Application.onCreate`，于是一旦 `DiAutoReceiver.stop()` 走
+   `startForegroundService(AapService)`，服务 `startForeground` 找不到渠道就把进程带崩。
+   修复：在 DiPlay 自己的适配层 `DiAutoReceiver.start()/stop()` 开头调用幂等的 `ensureNotificationChannels()`，
+   补齐 `headunit_service_v2`、`media_v2`、导航渠道与 `headunit_boot_start`（渠道创建与开关时序解耦）；
+   同时给 `BootCompleteReceiver` / `AutoStartReceiver` / `WifiAutoStartReceiver` 加
+   `if (!App.androidModeEnabled) return` 守卫，避免遗留的 DiAuto 自动启动规则在安卓模式关闭时把服务拉起来。
+   复验：开关 ON→「待机」、OFF→「已关闭」，全程无 `FATAL EXCEPTION`；`dumpsys notification` 可见
+   `headunit_service_v2` 且 `mFgServiceShown=true`（前台通知确实成功展示），日志有
+   `AapService creating... → destroying...`，进程 PID 全程未变。
+
+## 功能验证（第二轮，2026-11-04）
+
+首轮只确认了「能装、能起、设置页能渲染」。这一轮按功能逐项点验，并用 `uiautomator dump` 读取控件树
+（比截图可靠：API 17 的 headless 帧缓冲截出来是黑的，但控件树完整）。每项都核对控件文本、`checked` 状态，
+必要时直接读 `shared_prefs/diplay.xml` 与 `dumpsys notification` 作为旁证。
+
+### API 30（Android 11）
+
+| # | 验证项 | 操作 | 结果 |
+| --- | --- | --- | --- |
+| 1 | 冷启动 | `pm clear` 后 `am start -W` | ✅ `LaunchState: COLD`，1245 ms，无崩溃 |
+| 2 | 默认状态 | 进入「设置 → 连接」 | ✅ 开关 `checked=false`、状态行「Off」、手机类型「Automatic」 |
+| 3 | 开关开启 | 点开关 | ✅ `checked=true`，状态行**即时**变「Idle」 |
+| 4 | 开关关闭 | 再点开关 | ✅ `checked=false`，状态行即时回「Off」，**无崩溃**（修复前此步必崩，见问题 4） |
+| 5 | 前台服务通知 | 上述开关过程 | ✅ `dumpsys notification` 中 `headunit_service_v2` 的 `mFgServiceShown=true` |
+| 6 | 手机类型切换 | 对话框选「CarPlay only」→ 保存 | ✅ 按钮变「Phone type · CarPlay only」，`diplay.xml` 写入 `phone_type=carplay_only` |
+| 7 | adbd 镜像入口 | 点「Android mode receiver (experimental)」 | ✅ 打开 `AdbMirrorActivity`；显示 `adb connect failed ... ECONNREFUSED`（模拟器无 USB 手机/无 5555 adbd，属预期） |
+| 8 | AAP 桌面入口 | 点「Open the Android Auto desktop」 | ✅ 打开 `AndroidAutoActivity`，显示「正在监听 5277 端口」；`ss -ltn` 确认 `*:5277` LISTEN |
+| 9 | 全程稳定性 | 上述全部操作 | ✅ `FATAL EXCEPTION` 计数 0，进程 PID 全程未变 |
+
+### API 17（Android 4.4，minSdk 下限）
+
+| # | 验证项 | 操作 | 结果 |
+| --- | --- | --- | --- |
+| 1 | 启动 | `am start -W` + 解锁 | ✅ 4453 ms，`mCurrentFocus=DiPlayActivity`，无崩溃 |
+| 2 | 主界面渲染 | `uiautomator dump` | ✅ 控件树完整（CarPlay/DiPlay/Connect phone/Connect with USB/Settings） |
+| 3 | 默认状态 | 设置 → 连接 | ✅ 开关 `checked=false`、状态「Off」、手机类型「Automatic」 |
+| 4 | **SDK<21 降级分支** | 查看连接卡片底部 | ✅ 显示「Android mode needs Android 5.0 or newer」「The Android Auto link needs Android 5.0 or newer」，**不渲染** adbd 镜像与 AAP 桌面按钮 |
+| 5 | 开关开启 | 点开关 | ✅ `checked=true`，状态「Idle」，无崩溃 |
+| 6 | 手机类型切换 | 对话框选「Android only (experimental)」→ 保存 | ✅ 三选项齐全且带 experimental 后缀；按钮更新，`diplay.xml` 写入 `phone_type=android_only` |
+| 7 | 全程稳定性 | 上述全部操作 | ✅ 无 `FATAL EXCEPTION` |
+
+> API 17 不涉及问题 4 的崩溃：通知渠道只在 API 26+ 才有，`startForeground` 的单参数重载在 4.4 上不需要渠道。
+
+### API 34（Android 14）
+
+| # | 验证项 | 操作 | 结果 |
+| --- | --- | --- | --- |
+| 1 | 冷启动 | `pm clear` 后 `am start -W` | ✅ COLD，11950 ms（首启 + 软件渲染偏慢），无崩溃 |
+| 2 | 默认状态 | 设置 → 连接 | ✅ 开关 `checked=false`、状态「Off」、手机类型「Automatic」 |
+| 3 | 开关循环 | ON → OFF | ✅ ON→「Idle」、OFF→「Off」；Android 14 的前台服务限制下未出现 `ForegroundServiceStartNotAllowed` / `SecurityException` |
+| 4 | 通知渠道 | `dumpsys notification` | ✅ `headunit_service_v2` 已注册 |
+| 5 | 稳定性 | 上述全部操作 | ✅ `FATAL EXCEPTION` 计数 0，`AapService creating... → destroying...` 同一 PID 2826 |
+
+> API 34 是前台服务限制最严的一档（Android 14 要求声明 `foregroundServiceType` 并持有对应权限），
+> 修复后的渠道创建在该版本同样生效，说明问题 4 的修复对 API 26+ 全区间有效。
+
+### 本轮观察到的既有现象（非本次引入，未改动）
+
+- **更新检查弹窗**：冷启动后若模拟器有网，会弹出「v0.3.16 available」覆盖设置页，需先点 Cancel 才能继续操作。
+  验证时已用 `svc wifi/data disable` 断网规避；上车场景下建议关注它是否会打扰开机流程。
+- **`AndroidAutoActivity` 文案中英混排**：状态行是中文「正在监听 5277 端口，等待手机连接」，下方说明却是英文。
+  属既有文案，与安卓模式合并无关，记录待后续统一。
 
 ## 单元测试（M1 验收）
 
@@ -56,6 +124,12 @@ API 30（Android 11，对应 DiLink 类车机）、API 34（Android 14，对应�
 - 无线（蓝牙 WPP + 热点）路径。
 - 预发布 tag 与 GitHub Release（待真机矩阵有结果后再走 AGENTS.md Release Verification）。
 
-## 截图
+## 截图与控件树
 
-`m5_shots/`（未入库）：`api30_hudtest_toggle.png`（开关+状态+手机类型完整卡）、`api30_hudtest_toggle_on.png`（开关开启）、`api34_hudtest_home.png`、`api17_*`（黑帧，供参考）。
+`m5_shots/`（未入库）：
+
+- 首轮：`api30_hudtest_toggle.png`（开关+状态+手机类型完整卡）、`api30_hudtest_toggle_on.png`、`api34_hudtest_home.png`、`api17_*`（黑帧，供参考）。
+- 第二轮：`v2_a_api30_default.png`（干净默认态）、`v2_b_api30_toggle_on.png`、`v2_c_api30_toggle_off.png`、
+  `v2_d_api30_on_fixed.png`、`v2_e_api30_adbmirror.png`（adbd 镜像页）、`v2_f_api30_aapdesktop.png`（5277 监听页），
+  以及 `ui30_*.xml` / `ui30_fresh.xml`（`uiautomator` 控件树，API 17 的主要证据来源）。
+- 采集脚本 `m5_shots/u.sh`：对指定设备做一次 `uiautomator dump` 并打印所有带文字节点的中心坐标，用于精确定位与断言。

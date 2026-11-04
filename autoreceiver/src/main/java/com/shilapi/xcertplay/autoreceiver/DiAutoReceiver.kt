@@ -1,15 +1,20 @@
 package com.shilapi.xcertplay.autoreceiver
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
+import android.os.Build
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.andrerinas.openheadunit.App
+import com.andrerinas.openheadunit.aap.AapNavigation
 import com.andrerinas.openheadunit.aap.AapService
 import com.andrerinas.openheadunit.app.UsbAttachedActivity
 import com.andrerinas.openheadunit.connection.CommManager
+import com.andrerinas.openheadunit.main.BackgroundNotification
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +44,7 @@ object DiAutoReceiver : AutoReceiver {
     private var lastDetail: String? = null
 
     override fun start(context: Context, device: UsbDevice?): Boolean {
+        ensureNotificationChannels(context)
         val component = runCatching { App.provide(context) }.getOrElse {
             Log.w(TAG, "Receiver runtime unavailable (Android mode is off?)", it)
             return false
@@ -82,6 +88,8 @@ object DiAutoReceiver : AutoReceiver {
     }
 
     override fun stop(context: Context) {
+        // Stopping also goes through a foreground service, so it needs the channels as well.
+        ensureNotificationChannels(context)
         runCatching {
             ContextCompat.startForegroundService(
                 context,
@@ -137,5 +145,54 @@ object DiAutoReceiver : AutoReceiver {
         is CommManager.ConnectionState.TransportStarted,
         is CommManager.ConnectionState.HandshakeComplete,
         -> AutoReceiver.State.STARTING
+    }
+
+    /**
+     * Creates the receiver's notification channels if they are missing.
+     *
+     * Upstream created these in its own `Application.onCreate`, which DiPlay skips whenever Android
+     * mode is off — and the switch is off on every cold start until the driver turns it on, so the
+     * channels were never there. `AapService.startForeground` then threw
+     * `RemoteServiceException: Bad notification for startForeground` ("invalid channel for service
+     * notification") on API 26+ and killed the process the moment the receiver started.
+     *
+     * Creating them here instead makes the channels independent of when the switch was flipped.
+     * `createNotificationChannel` is idempotent, so calling it on every start/stop is harmless.
+     */
+    private fun ensureNotificationChannels(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        manager.createNotificationChannel(
+            NotificationChannel(
+                App.defaultChannel,
+                "Headunit Service",
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = "Persistent service notification"
+                setShowBadge(false)
+            },
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(
+                BackgroundNotification.mediaChannel,
+                "Media Playback",
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                setSound(null, null)
+                setShowBadge(false)
+            },
+        )
+        runCatching { AapNavigation.createNotificationChannel(context) }
+            .onFailure { Log.w(TAG, "Could not create the navigation channel", it) }
+        manager.createNotificationChannel(
+            NotificationChannel(
+                App.bootStartChannel,
+                "Boot Auto-Start",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = "Shown once after boot to open the app"
+                setShowBadge(false)
+            },
+        )
     }
 }

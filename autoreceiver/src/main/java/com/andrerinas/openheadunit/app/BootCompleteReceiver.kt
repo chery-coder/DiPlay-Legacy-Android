@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
+import com.andrerinas.openheadunit.App
 import com.andrerinas.openheadunit.aap.AapService
 import com.andrerinas.openheadunit.aap.BootLoopPolicy
 import com.andrerinas.openheadunit.utils.AppLog
@@ -16,6 +17,10 @@ class BootCompleteReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action
         if (action !in BOOT_ACTIONS) return
+        // Merged into DiPlay: with Android mode off the receiver must stay completely inert. A
+        // leftover DiAuto auto-start setting would otherwise bring up AapService on a CarPlay-only
+        // install, which is exactly what the switch promises never happens.
+        if (!App.androidModeEnabled) return
 
         AppLog.i("Boot auto-start: received action=$action")
 

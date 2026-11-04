@@ -20,6 +20,9 @@ class AutoStartReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action
+        // Merged into DiPlay: Android mode off keeps the receiver out of the way entirely, so a
+        // CarPlay-only install never has a stale Bluetooth auto-start rule starting it.
+        if (!App.androidModeEnabled) return
         // Use device-protected storage so the BT MACs are readable during locked boot
         val targetMacs = Settings.getAutoStartBtMacs(context)
 
