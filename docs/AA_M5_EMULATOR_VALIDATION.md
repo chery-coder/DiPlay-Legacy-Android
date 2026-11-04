@@ -157,3 +157,22 @@ API 30（Android 11，对应 DiLink 类车机）、API 34（Android 14，对应�
   `v2_d_api30_on_fixed.png`、`v2_e_api30_adbmirror.png`（adbd 镜像页）、`v2_f_api30_aapdesktop.png`（5277 监听页），
   以及 `ui30_*.xml` / `ui30_fresh.xml`（`uiautomator` 控件树，API 17 的主要证据来源）。
 - 采集脚本 `m5_shots/u.sh`：对指定设备做一次 `uiautomator dump` 并打印所有带文字节点的中心坐标，用于精确定位与断言。
+
+## 评审加固（2026-11-04，提交 ae5cc72）
+
+评审指出两个 AA 界面 `exported="true"`，其中 `AapProjectionActivity` 会按 intent 里的 host 直接拨号。
+处理与证据：
+
+| 项 | 结果 |
+| --- | --- |
+| `AapProjectionActivity` / `AndroidAutoActivity` | 主 manifest 改 `exported="false"` |
+| release 合并 manifest | 两处均为 `false`（`mobile/build/intermediates/merged_manifest/release/...`） |
+| debug 合并 manifest | 两处为 `true`（`mobile/src/debug/AndroidManifest.xml` 用 `tools:replace`，沿用既有 ADB/Aa 调试页的做法） |
+| API 30 模拟器 debug 包 | `am start -n …AndroidAutoActivity` → `Status: ok`，焦点在 AA 桌面，`ss -ltn` 见 `*:5277` LISTEN |
+
+同轮清理：`settings_phone_type_android_unavailable`（"本版本尚未包含安卓模式"）改为
+`settings_phone_type_android_mode_off`（7 语言，"安卓模式已关闭"），因为该 Toast 只在
+**开关关闭**时触发，旧文案与事实相反；`CarPlayHostActivity` 里 START_ANDROID_AUTO 分支的 "走 adbd"
+注释改为 AOA；`shared/…/mirror/` 与 `mirroring/` 重复，前者零引用，整包删除。
+
+`:shared:testDebugUnitTest` 与 `:common:testDebugUnitTest` 全绿；`:mobile:assembleDebug` 通过。
