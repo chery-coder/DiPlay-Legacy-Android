@@ -6,18 +6,32 @@ package com.shilapi.xcertplay.link
  * This exists because "support HiCar / CarLife / ICCOA Carlink" sounds like three equal work items and
  * is not. Two of the three cannot be implemented by a third party at all — the car side is licensed,
  * not published — and writing that down next to the one that *can* be built is the difference between a
- * roadmap and a wish list. [available] is the honest answer today; [blockedReason] says what would have
- * to change.
+ * roadmap and a wish list.
+ *
+ * Three separate questions, answered separately, because conflating them is how a table like this starts
+ * lying: [available] is whether anything outside the repo stands in the way, [wired] is whether the code
+ * exists in this tree, and [exposed] is whether the driver can actually reach it. A protocol can be
+ * available and wired and still have no entry point — CarLife is exactly that today — and saying so is
+ * more useful than rounding it up to "supported" or down to "blocked".
  */
 enum class PhoneLinkProtocol(
     /** What the settings screen shows. */
     val label: String,
 
-    /** True when DiPlay can start this link by itself. */
+    /** True when nothing external — licence, SDK, certification — stops DiPlay from speaking it. */
     val available: Boolean,
+
+    /** True when this tree contains a working implementation, not just a plan. */
+    val wired: Boolean,
+
+    /** True when the driver can start it from the app. Implies [wired]. */
+    val exposed: Boolean,
 
     /** Why not, when [available] is false. Shown in the UI instead of a dead button. */
     val blockedReason: String?,
+
+    /** Why an implemented link has no entry point yet. Non-null exactly when [wired] and not [exposed]. */
+    val hiddenReason: String? = null,
 ) {
     /**
      * Apple's protocol, and the one DiPlay already speaks end to end.
@@ -25,7 +39,13 @@ enum class PhoneLinkProtocol(
      * The phone side is iOS itself, so nothing is installed and nothing is asked of the driver beyond
      * plugging the cable in — which is the bar the Android side is measured against.
      */
-    CARPLAY("CarPlay", available = true, blockedReason = null),
+    CARPLAY(
+        "CarPlay",
+        available = true,
+        wired = true,
+        exposed = true,
+        blockedReason = null,
+    ),
 
     /**
      * Android Auto projection, with an open-source phone half.
@@ -42,6 +62,8 @@ enum class PhoneLinkProtocol(
     ANDROID_AUTO(
         "Android Auto（AAP）",
         available = true,
+        wired = true,
+        exposed = true,
         blockedReason = null,
     ),
 
@@ -53,10 +75,20 @@ enum class PhoneLinkProtocol(
      * channel ports and the `adb forward` wiring, so this one is implemented in
      * `com.shilapi.xcertplay.carlife` rather than merely planned.
      *
+     * It has no screen yet: the code sits behind [wired] with no button anywhere in the app, so the
+     * settings page must not claim it as something the driver can pick. That is what [exposed] is for.
+     *
      * The phone needs Baidu's CarLife app, which is a normal install — the same kind of "you need the
      * app" CarPlay avoids only because Apple ships it in the OS.
      */
-    CARLIFE("百度 CarLife", available = true, blockedReason = null),
+    CARLIFE(
+        "百度 CarLife",
+        available = true,
+        wired = true,
+        exposed = false,
+        blockedReason = null,
+        hiddenReason = "传输层与六通道已实现，但还没有设置页入口",
+    ),
 
     /**
      * The ADB mirroring path: the phone's own `screenrecord` and `input`, no app on the phone.
@@ -64,7 +96,13 @@ enum class PhoneLinkProtocol(
      * Not a vendor protocol at all. It exists here because it is the only option that covers a phone
      * with no car app installed, and because the CarLife link above rides the same ADB transport.
      */
-    ADB_MIRROR("安卓投屏（ADB）", available = true, blockedReason = null),
+    ADB_MIRROR(
+        "安卓投屏（ADB）",
+        available = true,
+        wired = true,
+        exposed = true,
+        blockedReason = null,
+    ),
 
     /**
      * Huawei HiCar.
@@ -78,6 +116,8 @@ enum class PhoneLinkProtocol(
     HICAR(
         "华为 HiCar",
         available = false,
+        wired = false,
+        exposed = false,
         blockedReason = "华为未公开 HiCar 车机端 SDK，需签合作与准入协议后才能集成",
     ),
 
@@ -92,13 +132,32 @@ enum class PhoneLinkProtocol(
     ICCOA_CARLINK(
         "ICCOA Carlink",
         available = false,
+        wired = false,
+        exposed = false,
         blockedReason = "需 ICCOA 联盟 SDK 并通过认证，否则手机端不识别未认证车机",
     ),
     ;
 
+    init {
+        // Three invariants that keep the table from drifting: nothing reaches the driver without an
+        // implementation behind it, nothing is implemented for a protocol we cannot legally speak, and
+        // every link the driver cannot reach explains itself.
+        require(!exposed || wired) { "$name: exposed implies wired" }
+        require(!wired || available) { "$name: wired implies available" }
+        require((wired && !exposed) == (hiddenReason != null)) {
+            "$name: hiddenReason must be set exactly when the link is wired but not exposed"
+        }
+        require(exposed || blockedReason != null || hiddenReason != null) {
+            "$name: a link the driver cannot reach needs a reason"
+        }
+    }
+
     companion object {
-        /** What the settings screen can offer today. */
-        fun offered(): List<PhoneLinkProtocol> = entries.filter { it.available }
+        /** What the settings screen can offer today — i.e. what the driver can actually start. */
+        fun offered(): List<PhoneLinkProtocol> = entries.filter { it.exposed }
+
+        /** Built and tested, but with no entry point yet. Do not present these as selectable. */
+        fun wiredButHidden(): List<PhoneLinkProtocol> = entries.filter { it.wired && !it.exposed }
 
         /** Everything blocked on a licence, with the reason, so the UI can explain rather than omit. */
         fun blocked(): List<PhoneLinkProtocol> = entries.filter { !it.available }
