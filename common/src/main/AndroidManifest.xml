@@ -106,21 +106,6 @@
                 android:resource="@xml/usb_device_filter" />
         </activity>
 
-        <!-- The Android side of the same idea: the car gives the screen to the phone's own car UI
-             (AARE or Google's Android Auto over the AAP link) instead of mirroring it. Separate
-             affinity so it does not replace the CarPlay screen in the recents stack. Only DiPlay
-             starts it, so it stays internal; debug builds re-export it for `am start`. -->
-        <activity
-            android:name="com.shilapi.xcertplay.AndroidAutoActivity"
-            android:taskAffinity="${applicationId}.androidauto"
-            android:configChanges="density|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:resizeableActivity="true"
-            android:screenOrientation="fullSensor"
-            android:theme="@style/Theme.Xcertplay"
-            android:windowSoftInputMode="adjustResize" />
-
         <!-- Issue #321: Dedicated trampoline activity for external USB Bluetooth dongles (e.g. UGREEN CM591).
              Provides the static intent-filter with usb_bt_device_filter.xml required for Android to persist
              the "Use by default for this USB device" permission checkbox across reboots, isolated from Apple iPhones. -->
@@ -155,30 +140,6 @@
             android:name="com.shilapi.xcertplay.CarPlayVideoActivity"
             android:configChanges="density|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
             android:exported="false"
-            android:theme="@style/Theme.Xcertplay" />
-
-        <!-- Android mode: the head unit receives, the test phone sends. Both are experimental and
-             stay internal to the app; nothing outside can start a projection. -->
-        <activity
-            android:name="com.shilapi.xcertplay.aa.AaReceiverActivity"
-            android:configChanges="density|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
-            android:exported="false"
-            android:screenOrientation="landscape"
-            android:theme="@style/Theme.Xcertplay" />
-
-        <activity
-            android:name="com.shilapi.xcertplay.aa.AaSenderActivity"
-            android:configChanges="density|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
-            android:exported="false"
-            android:theme="@style/Theme.Xcertplay" />
-
-        <!-- Android mode with nothing installed on the phone: the head unit drives the phone's own
-             adbd. Landscape because the phone's picture is what the driver is looking at. -->
-        <activity
-            android:name="com.shilapi.xcertplay.adb.AdbMirrorActivity"
-            android:configChanges="density|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
-            android:exported="false"
-            android:screenOrientation="landscape"
             android:theme="@style/Theme.Xcertplay" />
 
         <activity
@@ -250,26 +211,6 @@
             <meta-data
                 android:name="android.accessibilityservice"
                 android:resource="@xml/usb_auto_confirm_service_config" />
-        </service>
-
-        <!-- Android mode: keeps the screen capture alive once the driver leaves the sender UI. -->
-        <service
-            android:name="com.shilapi.xcertplay.aa.AaProjectionService"
-            android:exported="false"
-            android:foregroundServiceType="mediaProjection" />
-
-        <!-- Android mode: turns the head unit's touches into gestures on this phone. -->
-        <service
-            android:name="com.shilapi.xcertplay.aa.AaTouchInjector"
-            android:exported="true"
-            android:label="@string/aa_injector_label"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/aa_touch_injector" />
         </service>
     </application>
 

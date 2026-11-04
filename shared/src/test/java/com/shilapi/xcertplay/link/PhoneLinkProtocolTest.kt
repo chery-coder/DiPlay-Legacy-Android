@@ -11,29 +11,18 @@ import org.junit.Test
  * `available = true` without a licensed SDK behind it, this fails instead of the settings screen grow a
  * button that cannot work.
  *
- * The same applies to the other direction, which is the one that actually went wrong before: CarLife was
+ * The other direction is pinned too, which is the one that actually went wrong: CarLife spent a while
  * counted as offered while no screen could start it. [PhoneLinkProtocol.exposed] is what the UI is
- * allowed to promise, and these tests keep "offered" and "the driver can reach it" the same set.
+ * allowed to promise, so "offered" and "the driver can reach it" have to stay the same set.
  */
 class PhoneLinkProtocolTest {
 
     @Test
-    fun carplayAdbAndAndroidAutoAreOffered() {
-        val offered = PhoneLinkProtocol.offered()
-        assertTrue(offered.contains(PhoneLinkProtocol.CARPLAY))
-        assertTrue(offered.contains(PhoneLinkProtocol.ADB_MIRROR))
-        assertTrue(offered.contains(PhoneLinkProtocol.ANDROID_AUTO))
-    }
-
-    @Test
-    fun carlifeIsWiredButNotOffered() {
-        val carlife = PhoneLinkProtocol.CARLIFE
-        assertTrue(carlife.available)
-        assertTrue(carlife.wired)
-        assertFalse(carlife.exposed)
-        assertTrue(!carlife.hiddenReason.isNullOrBlank())
-        assertFalse(PhoneLinkProtocol.offered().contains(carlife))
-        assertEquals(listOf(carlife), PhoneLinkProtocol.wiredButHidden())
+    fun onlyCarplayAndAndroidAutoAreOffered() {
+        assertEquals(
+            setOf(PhoneLinkProtocol.CARPLAY, PhoneLinkProtocol.ANDROID_AUTO),
+            PhoneLinkProtocol.offered().toSet(),
+        )
     }
 
     @Test
@@ -68,22 +57,18 @@ class PhoneLinkProtocolTest {
         }
     }
 
-    /** Every protocol is in exactly one of the three buckets: offered, wired-but-hidden, blocked. */
+    /** Every protocol is either offered or blocked: no third state hiding in the table. */
     @Test
-    fun theThreeBucketsPartitionEveryProtocol() {
-        val offered = PhoneLinkProtocol.offered().toSet()
-        val hidden = PhoneLinkProtocol.wiredButHidden().toSet()
-        val blocked = PhoneLinkProtocol.blocked().toSet()
-        assertEquals(PhoneLinkProtocol.entries.toSet(), offered + hidden + blocked)
-        assertTrue(offered.intersect(hidden).isEmpty())
-        assertTrue(offered.intersect(blocked).isEmpty())
-        assertTrue(hidden.intersect(blocked).isEmpty())
+    fun theTwoSetsCoverEveryProtocolExactlyOnce() {
+        val all = PhoneLinkProtocol.entries.toSet()
+        assertEquals(all, (PhoneLinkProtocol.offered() + PhoneLinkProtocol.blocked()).toSet())
+        assertTrue(PhoneLinkProtocol.offered().intersect(PhoneLinkProtocol.blocked().toSet()).isEmpty())
     }
 
     @Test
     fun lookupByStoredNameCircle() {
-        assertEquals(PhoneLinkProtocol.CARLIFE, PhoneLinkProtocol.fromName("CARLIFE"))
-        assertNull(PhoneLinkProtocol.fromName("CARLIFE_V2"))
+        assertEquals(PhoneLinkProtocol.ANDROID_AUTO, PhoneLinkProtocol.fromName("ANDROID_AUTO"))
+        assertNull(PhoneLinkProtocol.fromName("CARLIFE"))
         assertNull(PhoneLinkProtocol.fromName(null))
     }
 }

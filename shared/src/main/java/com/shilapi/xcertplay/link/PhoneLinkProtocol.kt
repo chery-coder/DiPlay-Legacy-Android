@@ -1,18 +1,22 @@
 package com.shilapi.xcertplay.link
 
 /**
- * Every phone-to-head-unit link DiPlay can or cannot offer, in one table.
+ * Every phone-to-head-unit link DiPlay offers, and the two it cannot.
  *
- * This exists because "support HiCar / CarLife / ICCOA Carlink" sounds like three equal work items and
- * is not. Two of the three cannot be implemented by a third party at all — the car side is licensed,
- * not published — and writing that down next to the one that *can* be built is the difference between a
- * roadmap and a wish list.
+ * This exists because "support HiCar / ICCOA Carlink" sounds like two equal work items and is not: the
+ * car side is licensed, not published, so neither can be built by a third party at all. Writing that
+ * down next to the one that *can* be built is the difference between a roadmap and a wish list.
  *
- * Three separate questions, answered separately, because conflating them is how a table like this starts
- * lying: [available] is whether anything outside the repo stands in the way, [wired] is whether the code
- * exists in this tree, and [exposed] is whether the driver can actually reach it. A protocol can be
- * available and wired and still have no entry point — CarLife is exactly that today — and saying so is
- * more useful than rounding it up to "supported" or down to "blocked".
+ * The table used to carry CarLife and the ADB mirror as well. Both implementations were removed with
+ * the rest of the hand-written Android stack once the merged DiAuto receiver covered Android Auto
+ * end to end; `docs/PHONE_LINK_PROTOCOLS.md` records what they did and which commits to look at if
+ * either is ever wanted back. They are therefore not entries here: a table that lists code which no
+ * longer exists is exactly the kind of claim [available], [wired] and [exposed] were split apart to
+ * prevent.
+ *
+ * Three separate questions, answered separately: [available] is whether anything outside the repo
+ * stands in the way, [wired] is whether the code exists in this tree, and [exposed] is whether the
+ * driver can actually reach it.
  */
 enum class PhoneLinkProtocol(
     /** What the settings screen shows. */
@@ -37,7 +41,7 @@ enum class PhoneLinkProtocol(
      * Apple's protocol, and the one DiPlay already speaks end to end.
      *
      * The phone side is iOS itself, so nothing is installed and nothing is asked of the driver beyond
-     * plugging the cable in — which is the bar the Android side is measured against.
+     * plugging the cable in.
      */
     CARPLAY(
         "CarPlay",
@@ -48,7 +52,7 @@ enum class PhoneLinkProtocol(
     ),
 
     /**
-     * Android Auto projection, with an open-source phone half.
+     * Android Auto projection, served by the merged DiAuto receiver (`:autoreceiver`).
      *
      * The protocol is not Google's private property — AAP is a protocol, and only the *head unit
      * certificate* is gated: Google's own client accepts nothing but a Google-issued one. Swapping the
@@ -57,47 +61,11 @@ enum class PhoneLinkProtocol(
      * Worth being precise about, because it decides who can use it: AARE is an ordinary APK and needs
      * no Play Services and no root, so any Android phone that can install an APK can be a sender —
      * including domestic ROMs with no GMS. What it cannot cover is HarmonyOS NEXT, which does not run
-     * APKs at all.
+     * APKs at all. It is also the reason the zero-install ADB mirror was dropped: one implementation
+     * of the protocol instead of two half-maintained ones.
      */
     ANDROID_AUTO(
         "Android Auto（AAP）",
-        available = true,
-        wired = true,
-        exposed = true,
-        blockedReason = null,
-    ),
-
-    /**
-     * Baidu CarLife.
-     *
-     * The head-unit half is published by Baidu under Apache-2.0 (`CarLife-Vehicle-Lib` and
-     * `CarLife-Android-Vehicle` in `ApolloAuto/apollo-DuerOS`), including the `.proto` files, the six
-     * channel ports and the `adb forward` wiring, so this one is implemented in
-     * `com.shilapi.xcertplay.carlife` rather than merely planned.
-     *
-     * It has no screen yet: the code sits behind [wired] with no button anywhere in the app, so the
-     * settings page must not claim it as something the driver can pick. That is what [exposed] is for.
-     *
-     * The phone needs Baidu's CarLife app, which is a normal install — the same kind of "you need the
-     * app" CarPlay avoids only because Apple ships it in the OS.
-     */
-    CARLIFE(
-        "百度 CarLife",
-        available = true,
-        wired = true,
-        exposed = false,
-        blockedReason = null,
-        hiddenReason = "传输层与六通道已实现，但还没有设置页入口",
-    ),
-
-    /**
-     * The ADB mirroring path: the phone's own `screenrecord` and `input`, no app on the phone.
-     *
-     * Not a vendor protocol at all. It exists here because it is the only option that covers a phone
-     * with no car app installed, and because the CarLife link above rides the same ADB transport.
-     */
-    ADB_MIRROR(
-        "安卓投屏（ADB）",
         available = true,
         wired = true,
         exposed = true,
@@ -155,9 +123,6 @@ enum class PhoneLinkProtocol(
     companion object {
         /** What the settings screen can offer today — i.e. what the driver can actually start. */
         fun offered(): List<PhoneLinkProtocol> = entries.filter { it.exposed }
-
-        /** Built and tested, but with no entry point yet. Do not present these as selectable. */
-        fun wiredButHidden(): List<PhoneLinkProtocol> = entries.filter { it.wired && !it.exposed }
 
         /** Everything blocked on a licence, with the reason, so the UI can explain rather than omit. */
         fun blocked(): List<PhoneLinkProtocol> = entries.filter { !it.available }

@@ -4,14 +4,9 @@
     <application android:label="DiPlay HUD Test" tools:replace="android:label">
     <receiver android:name="com.shilapi.xcertplay.hud.StarterBridgeReceiver" android:exported="true" android:permission="android.permission.DUMP" />
     <activity android:name="com.shilapi.xcertplay.hud.StandaloneHudDemoActivity" android:exported="true" android:permission="android.permission.DUMP" />
-    <!-- Android mode loopback pair: exported in debug builds only so a workstation can drive both
-         ends with `am start` instead of tapping through Settings on every run. -->
-    <activity android:name="com.shilapi.xcertplay.aa.AaReceiverActivity" android:exported="true" tools:replace="android:exported" />
-    <activity android:name="com.shilapi.xcertplay.aa.AaSenderActivity" android:exported="true" tools:replace="android:exported" />
-    <!-- The ADB-backed Android mode, same reasoning: a workstation points it at a phone over `am start`. -->
-    <activity android:name="com.shilapi.xcertplay.adb.AdbMirrorActivity" android:exported="true" tools:replace="android:exported" />
-    <!-- Android Auto over AAP, same reasoning: the emulator pair is driven with "am start" plus a
-         host extra, which a release build must not allow (the activity dials whatever host it is
-         given). -->
-    <activity android:name="com.shilapi.xcertplay.AndroidAutoActivity" android:exported="true" tools:replace="android:exported" />
+    <!-- Android mode is the merged DiAuto receiver. Its two screens stay internal in release builds;
+         debug builds re-export them so a workstation can drive the emulator pair with "am start"
+         instead of plugging a phone in on every run. -->
+    <activity android:name="com.andrerinas.openheadunit.aap.AapProjectionActivity" android:exported="true" tools:replace="android:exported" />
+    <activity android:name="com.andrerinas.openheadunit.app.UsbAttachedActivity" android:exported="true" tools:replace="android:exported" />
     </application></manifest>
