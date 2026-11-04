@@ -4,7 +4,13 @@
 工作：**只有一个能由第三方车机自行实现**，另外两个在车机侧是授权件，不拿到 SDK 连"不支持"都算不上
 ——手机根本不会识别未认证的车机。
 
-本文记录结论、证据，以及已经落地的 CarLife 实现细节。
+本文记录结论、证据，以及 CarLife 实现细节。
+
+> **当前状态（2026-11-04 起）**：CarLife 车机端实现已从仓库移除。安卓侧现在只保留合并进来的
+> DiAuto 接收器（`:autoreceiver`，见 `AA_MERGE_M0.md`）作为唯一实现；CarLife、自研 AAP、ADB 投屏
+> 三套并存的代码一并删除（提交 `ca16bb5`）。本文保留为**协议调研与设计记录**：第二、三节的实现细节
+> 描述的是已删除的代码，写在这里是因为真要恢复时这些坑（端口表、帧形状、触摸载荷布局）仍然成立。
+> 恢复入口见 git 历史与 `docs/ANDROID_MODE.md` 顶部说明。
 
 ---
 
@@ -127,7 +133,7 @@ HU → MD  VIDEO_ENCODER_START
 小端 u32，8 字节。且 **DOWN / MOVE / UP 各有独立消息类型**，类型本身就表达了手势，不需要去猜
 `S_TOUCH_ACTION.action` 的枚举值（那个只写在未公开的 SPC 文档里）。
 
-### 2.6 代码位置
+### 2.6 代码位置（已删除，仅作记录）
 
 | 文件 | 作用 |
 |---|---|
@@ -135,7 +141,7 @@ HU → MD  VIDEO_ENCODER_START
 | `shared/.../carlife/CarLifeMessage.kt` | 消息类型码、手势→消息类型映射 |
 | `shared/.../carlife/CarLifeFrames.kt` | 帧头编解码（8/12 字节，小端）、流式读取、写入 |
 | `shared/.../carlife/CarLifeProto.kt` | 手写 protobuf wire 编解码 + 四条消息 + 触摸结构体 + 触摸坐标映射 |
-| `shared/.../link/PhoneLinkProtocol.kt` | 五个协议的状态表（`available` / `wired` / `exposed`，见下） |
+| `shared/.../link/PhoneLinkProtocol.kt` | 协议状态表（`available` / `wired` / `exposed`，见 2.7） |
 | `common/.../carlife/CarLifeAdbSession.kt` | 会话：开通道、握手、拉视频 NAL、发触摸 |
 
 视频复用 `shared/.../adb/AnnexB.kt` 的流式 NAL 切分与 `common/.../adb/AnnexBDecoder.kt` 的
@@ -145,36 +151,42 @@ HU → MD  VIDEO_ENCODER_START
 
 `PhoneLinkProtocol` 把"能不能做"拆成三个独立判断，避免一个布尔把三件事混在一起：
 
-| 字段 | 含义 | CarLife 的取值 |
-|---|---|---|
-| `available` | 外部条件（licence / SDK / 认证）是否允许 DiPlay 说这个协议 | `true` |
-| `wired` | 本仓库是否有可用实现，而不是只有计划 | `true` |
-| `exposed` | 驱动能否从界面启动它 | **`false`**（无设置页入口） |
+| 字段 | 含义 |
+|---|---|
+| `available` | 外部条件（licence / SDK / 认证）是否允许 DiPlay 说这个协议 |
+| `wired` | 本仓库是否有可用实现，而不是只有计划 |
+| `exposed` | 驱动能否从界面启动它 |
 
 枚举的 `init` 块钉住三条不变量：`exposed ⇒ wired ⇒ available`、`hiddenReason` 恰在
 `wired && !exposed` 时非空、任何驱动触达不到的协议都必须写出理由。因此 `offered()`（= `exposed`）
-才是设置页能承诺的集合，CarLife 落在 `wiredButHidden()` 里，等第四节第 1 项的 `CarLifeActivity`
-做出来、`exposed` 翻成 `true` 之后才会进入 `offered()`。
+才是设置页能承诺的集合。
 
-## 三、验证状态
+CarLife 当初正是 `wired && !exposed` 的情形（实现完整、没有入口），`hiddenReason` 就是为它加的。
+现在这条实现整条删掉，CarLife 也就不再是表里的条目：一张列着已经没有代码的协议的表，正是这三个
+字段要防的那种谎。表里剩下 CarPlay 与 Android Auto（均可提供）、HiCar 与 ICCOA Carlink（有阻断
+原因）。
 
-**已用 JVM 单测钉住（25 + 5 个）**：头长度与字节序、两种头形状、超长载荷拒绝、头跨读断裂、截断
+## 三、验证状态（已删除代码曾经的状态）
+
+**曾用 JVM 单测钉住（25 + 5 个）**：头长度与字节序、两种头形状、超长载荷拒绝、头跨读断裂、截断
 报错、varint 边界（0/127/128/16383/`Int.MAX_VALUE`/负数 10 字节）、四条消息往返、未知字段跳过、
-触摸 8 字节布局、letterbox 黑边落点丢弃、端口表与百度常量一致。
+触摸 8 字节布局、letterbox 黑边落点丢弃、端口表与百度常量一致。这些测试随实现一并删除。
 
-**未验证（需要真机 + 装 CarLife 的手机）**：真实握手、视频出画、触摸回传、音频。模拟器装不了
-CarLife 的完整服务（需要其账户与连接模式），所以这一层只能等真机。
+**从未验证**：真实握手、视频出画、触摸回传、音频。模拟器装不了 CarLife 的完整服务（需要其账户与
+连接模式）。也就是说这条路径**在删除前都没上过真机**，属于"写得完整但没人用过"的代码。
 
-## 四、下一步
+## 四、若恢复，要做什么
 
-1. `CarLifeActivity`：SurfaceView + letterbox + 触摸按画面矩形归一化（可直接照搬
-   `AdbMirrorActivity` 的做法），接 `CarLifeAdbSession`。
-2. 音频：MEDIA 通道 PCM → `AudioTrack`；TTS 通道单独一路，避免导航播报被音乐覆盖。
-3. 入口：手机识别到"装了 CarLife 的安卓机"后给两个选项（ADB 投屏 / CarLife），并记住选择。
+1. `CarLifeActivity`：SurfaceView + letterbox + 触摸按画面矩形归一化，接 `CarLifeAdbSession`。
+2. 恢复 ADB 传输层：`CarLifeAdbSession` 依赖 `shared/.../adb/AdbSession.kt`（已随投屏删除），
+   需要一并恢复，或改为直接复用 DiAuto 内部的 ADB 代理。
+3. 音频：MEDIA 通道 PCM → `AudioTrack`；TTS 通道单独一路，避免导航播报被音乐覆盖。
 4. 真机抓日志：握手失败最常见的原因是 CarLife App 没进入 USB 模式，或手机侧端口没起来。
+
+删除前的完整实现见提交 `43b440e`（`shared/.../carlife/` 与其 25 例测试）。
 
 ## 五、许可
 
 CarLife 协议实现参考了 `ApolloAuto/apollo-DuerOS`（Apache-2.0，原仓库当前 404，镜像
-`674809/carlife` 仍可访问）。本仓库只是按其公开的 `.proto` 与常量重新实现，未复制其 C++ 代码；
-若后续引入其源码或 `.proto` 文件，需保留 Apache-2.0 的 NOTICE。
+`674809/carlife` 仍可访问）。当时的实现是按公开的 `.proto` 与常量重新写的，未复制其 C++ 代码；
+若后续重新引入其源码或 `.proto` 文件，需保留 Apache-2.0 的 NOTICE。

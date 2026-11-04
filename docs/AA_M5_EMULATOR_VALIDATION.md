@@ -187,3 +187,21 @@ API 30（Android 11，对应 DiLink 类车机）、API 34（Android 14，对应�
 - 分支已 rebase 到 `origin/main`（原 26 ahead / 26 behind → 0 / 25），唯一冲突 `CarPlayHostActivity.onNewIntent`
   按「保留 main 的 `clearStartupRetryStop()` 与 `requestStartupPrerequisites()`，叠加本分支的
   `mirrorRuntime.stopAndroidOnly()`」合并；rebase 后 `:mobile:assembleDebug`、`:shared` 与 `:common` 单测全绿。
+
+## 只保留 DiAuto 之后（2026-11-04，提交 ca16bb5）
+
+用户决定安卓侧只保留合并进来的 DiAuto 接收器，其余三套实现（CarLife、自研 AAP、ADB 投屏）与
+旧 `aa` 调试兜底整体删除。API 30 复验：
+
+| 项 | 结果 |
+| --- | --- |
+| 冷启动 | `LaunchState: COLD`，3485 ms，无崩溃 |
+| Connection 卡片 | 只剩 Car Bluetooth address / Phone type / External USB Bluetooth；「安卓投屏」「AAP 桌面」两个按钮与地址按钮消失 |
+| Diagnostics 卡片 | 「Android mode sender (test phone)」消失，其余（查看日志、保存诊断报告）不变 |
+| Advanced → Android connection | 「Android mode (experimental)」开关 + 「Android Auto receiver」状态行在位，默认 `Off` |
+| 开关循环 | `Off → Idle → Off`，无 `FATAL EXCEPTION` / `Bad notification for startForeground` |
+| 旧入口 | `am start …AndroidAutoActivity`、`…adb.AdbMirrorActivity` 均 `Error type 3: does not exist` |
+| DiAuto 入口（debug） | `am start …openheadunit.aap.AapProjectionActivity` → `Status: ok`，焦点在该界面 |
+
+注：DiAuto 的桌面界面本身不监听 TCP 端口（AAP 走 USB/AOA，无线路径由 `AapService.ACTION_START_WIRELESS`
+启动），所以这一轮 `ss -ltn` 没有 5277——之前的 5277 是自研 AAP 的监听端口，随实现一起删除了。
