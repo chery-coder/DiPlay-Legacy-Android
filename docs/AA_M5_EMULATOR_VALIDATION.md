@@ -97,12 +97,36 @@ API 30（Android 11，对应 DiLink 类车机）、API 34（Android 14，对应�
 > API 34 是前台服务限制最严的一档（Android 14 要求声明 `foregroundServiceType` 并持有对应权限），
 > 修复后的渠道创建在该版本同样生效，说明问题 4 的修复对 API 26+ 全区间有效。
 
-### 本轮观察到的既有现象（非本次引入，未改动）
+### 本轮观察到的既有现象 → 已修复（2026-11-04）
 
-- **更新检查弹窗**：冷启动后若模拟器有网，会弹出「v0.3.16 available」覆盖设置页，需先点 Cancel 才能继续操作。
-  验证时已用 `svc wifi/data disable` 断网规避；上车场景下建议关注它是否会打扰开机流程。
-- **`AndroidAutoActivity` 文案中英混排**：状态行是中文「正在监听 5277 端口，等待手机连接」，下方说明却是英文。
-  属既有文案，与安卓模式合并无关，记录待后续统一。
+两条都是上轮验证记录下来的既有现象，本轮一并修掉：
+
+**1. 冷启动的更新弹窗**
+
+- 原因：`DiPlayUpdater.check(manual = false)` 发现新版本后直接 `showRelease()`，而自动检查在 `onCreate` 后 4 秒触发，
+  弹窗正好盖住刚打开的设置页，必须先点 Cancel。
+- 修复：自动检查只把结果记成「可用版本」并通知设置页；设置页的「软件更新」卡片多一行按钮
+  `update_available_row`（「新版本 vX 可用 · 点按查看」），点了才打开原来的下载对话框。
+  「检查更新」按钮（manual）仍直接弹对话框。会话中/重启 Activity 也不再补弹。
+- 验证（API 30，en-US）：`pm clear` 后冷启动，12 秒后 `mCurrentFocus` 仍是
+  `DiPlayActivity`，无任何对话框；`shared_prefs/diplay_updates.xml` 中 `last_attempt`
+  已写入，证明 4 秒后的自动检查确实跑过（该模拟器与宿主均无法访问 GitHub，检查本身失败）。
+  关于页点「Check for updates」仍弹出 `Update failed` 对话框，manual 路径正常。
+- 「发现新版本 → 出现行」这一支因本机网络不可达 GitHub 无法端到端复现，转而由
+  `UpdatePromptPolicyTest` 锁住决策本身（自动检查永不弹框，手动检查才弹）。
+
+**2. `AndroidAutoActivity` 中英混排**
+
+- 原因：`AapProjectionController` 的 `notify(...)` 文案是中文硬编码，而等待页的标题/说明来自已本地化的
+  `aa_desktop_*`；英文系统上就成「中文状态行 + 英文说明」。
+- 修复：新增 `aa_status.xml`（7 语言：en / zh-rCN / zh-rTW / ar / es / ru / uk）承载状态行与 USB/AOA 错误文案，
+  controller 统一走 `context.getString`；协议阶段（version/handshake/auth/discovery/running）不再占用状态行，
+  只写诊断日志，避免状态行高频跳变；`onEnded` 的原因用 `aa_status_session_ended` 包装。
+  `AapProjectionActivity` 里 4 处硬编码（准备中/手机已拔出/等待 USB 授权/视频通道已就绪）同样改为资源。
+- 验证：同一台 API 30 切 `persist.sys.locale` 两轮，控件树文本：
+  - en-US → `Listening on port 5277, waiting for the phone` + 英文说明 + `Back to DiPlay` / `Log`
+  - zh-CN → `正在监听 5277 端口，等待手机连接` + 中文说明 + `返回 DiPlay` / `日志`
+
 
 ## 单元测试（M1 验收）
 

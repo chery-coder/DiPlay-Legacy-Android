@@ -21,6 +21,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.TextView
 import com.shilapi.xcertplay.aap.AapInputMessages
+import com.shilapi.xcertplay.host.R
 
 /**
  * The projected screen: what the driver sees when an Android phone is connected.
@@ -157,7 +158,7 @@ class AapProjectionActivity : Activity(), AapProjectionController.Listener {
     }
 
     override fun onReady() {
-        main.post { status.text = "视频通道已就绪，等待首帧…" }
+        main.post { status.text = getString(R.string.aa_desktop_video_ready) }
     }
 
     /**
@@ -172,7 +173,7 @@ class AapProjectionActivity : Activity(), AapProjectionController.Listener {
 
     override fun onEnded(reason: String) {
         main.post {
-            status.text = "已断开：$reason"
+            status.text = getString(R.string.aa_status_session_ended, reason)
             logView.text = AapDiagnostics.snapshot().takeLast(6).joinToString("\n")
             if (!overlayVisible) toggleOverlay()
         }
@@ -189,7 +190,7 @@ class AapProjectionActivity : Activity(), AapProjectionController.Listener {
         status = TextView(this).apply {
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-            text = "准备中…"
+            text = getString(R.string.aa_desktop_starting)
         }
         logView = TextView(this).apply {
             setTextColor(Color.argb(220, 170, 220, 170))
@@ -288,14 +289,14 @@ class AapProjectionActivity : Activity(), AapProjectionController.Listener {
             val usb = getSystemService(Context.USB_SERVICE) as? UsbManager
             val device = usb?.deviceList?.values?.firstOrNull { it.deviceId == deviceId }
             if (usb == null || device == null) {
-                status.text = "手机已拔出"
+                status.text = getString(R.string.aa_desktop_phone_unplugged)
                 return
             }
             if (!usb.hasPermission(device)) {
                 // The system dialog is as far as this can go without the grant; the attach path
                 // asks again on the next plug-in rather than pretending to serve a phone it cannot
                 // open.
-                status.text = "等待 USB 授权"
+                status.text = getString(R.string.aa_desktop_waiting_usb_permission)
                 usb.requestPermission(device, null)
                 return
             }

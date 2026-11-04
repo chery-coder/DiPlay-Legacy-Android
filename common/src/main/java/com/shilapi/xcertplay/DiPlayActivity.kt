@@ -173,6 +173,9 @@ class DiPlayActivity : ComponentActivity() {
     private val androidReceiverListener = AutoReceiver.Listener { state, detail ->
         updateAndroidReceiverStatus(state, detail)
     }
+
+    /** Rows that offer a background-found update, kept so a later check can refresh them. */
+    private val updateAvailableRows = mutableListOf<SettingButton>()
     private var usbPermissionDialog: AlertDialog? = null
     internal var usbPermissionOperationFactory: (Context) -> UsbPermissionSetup.Operation = {
         UsbPermissionSetup.Operation(it.applicationContext)
@@ -535,6 +538,7 @@ class DiPlayActivity : ComponentActivity() {
         reconnectBar = null
         readinessCard = null
         exportButton = null
+        updateAvailableRows.clear()
         bydAdbControls = null
         adbSwitches.clear()
         adbStatus = null
@@ -2058,6 +2062,7 @@ class DiPlayActivity : ComponentActivity() {
             getString(R.string.about), R.drawable.ic_dp_about) { card ->
             card.addView(button(getString(R.string.about_diplay), false) { page = "about"; render() }, matchButton(0, 60))
             card.addView(button(getString(R.string.update_check_now), false) { updater.check(manual = true) }, matchButton(10, 60))
+            updateAvailabilityRow(card)
         }
         languageSettings(content)
     }
@@ -2076,9 +2081,42 @@ class DiPlayActivity : ComponentActivity() {
             card.addView(button(getString(R.string.update_check_now), false) {
                 updater.check(manual = true)
             }, matchButton(10, 60))
+            updateAvailabilityRow(card)
         }
         section(content, getString(R.string.made_possible_by_open_source)) { card ->
             card.addView(label(getString(R.string.receiver_based_on_xcertplay_licensed_under_gpl_3_0_diplay), 16, MUTED))
+        }
+    }
+
+    /**
+     * Offers a background-checked update as a row rather than a dialog.
+     *
+     * The automatic check runs a few seconds after the unit boots. Raising its release as a modal
+     * there covered the page the driver had just opened and demanded a Cancel tap before anything
+     * else could be touched, which is the wrong trade on a car that is starting up. The row says
+     * the same thing and waits to be pressed.
+     */
+    private fun updateAvailabilityRow(card: LinearLayout) {
+        // Somewhere on this page the current availability can be reflected as soon as it changes.
+        updater.onReleaseAvailable = { tag -> refreshUpdateAvailability(tag) }
+        val tag = updater.availableTag()
+        val row = button(updateAvailabilityText(tag), true) { updater.openAvailable() }
+        row.visibility = if (tag == null) View.GONE else View.VISIBLE
+        card.addView(row, matchButton(12, 56))
+        updateAvailableRows += row
+    }
+
+    private fun updateAvailabilityText(tag: String?): String =
+        getString(R.string.update_available_row, tag.orEmpty())
+
+    private fun refreshUpdateAvailability(tag: String?) {
+        updateAvailableRows.forEach { row ->
+            if (tag == null) {
+                row.visibility = View.GONE
+            } else {
+                row.text = updateAvailabilityText(tag)
+                row.visibility = View.VISIBLE
+            }
         }
     }
 

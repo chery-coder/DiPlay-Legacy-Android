@@ -26,6 +26,7 @@ import com.shilapi.xcertplay.aap.AoaIdentity
 import com.shilapi.xcertplay.aap.TcpTransport
 import com.shilapi.xcertplay.aap.UsbAccessoryTransport
 import com.shilapi.xcertplay.aap.UsbAoaHandshake
+import com.shilapi.xcertplay.host.R
 import java.io.IOException
 import java.net.ServerSocket
 import java.util.concurrent.Executor
@@ -51,7 +52,7 @@ import java.util.concurrent.Executors
  * fills, which from the outside looks like a frozen picture rather than a stalled protocol.
  */
 class AapProjectionController(
-    context: Context,
+    private val context: Context,
     private val listener: Listener,
 ) {
 
@@ -175,17 +176,26 @@ class AapProjectionController(
 
     // ------------------------------------------------------------------ lifecycle
 
+    /**
+     * Every status line goes through the activity's resources.
+     *
+     * The strings used to be Chinese literals here while the surrounding waiting panel came from
+     * `aa_desktop_*`, so a unit set to English showed a Chinese status row above English help
+     * text. A controller that owns the session still owns the wording, but not the language.
+     */
+    private fun say(id: Int, vararg args: Any): String = context.getString(id, *args)
+
     /** Listens on [port] and serves whichever phone connects. Used by the TCP transport. */
     fun listen(port: Int = TcpTransport.DEFAULT_PORT, bindAddress: String? = null) {
         startWorker("aap-listen") {
             val socket = AapTcpServer.listen(port, bindAddress)
             server = socket
-            notify("正在监听 $port 端口，等待手机连接")
+            notify(say(R.string.aa_status_listening, port))
             while (!stopping) {
                 val accepted = TcpTransport.accept(socket, timeoutMillis = 2_000) ?: continue
-                notify("手机已连接：${accepted.remote()}")
+                notify(say(R.string.aa_status_phone_connected, accepted.remote().orEmpty()))
                 serve(accepted)
-                if (!stopping) notify("连接已断开，继续等待手机")
+                if (!stopping) notify(say(R.string.aa_status_disconnected_waiting))
             }
         }
     }
@@ -201,26 +211,26 @@ class AapProjectionController(
      */
     fun serveUsb(usb: UsbManager, device: UsbDevice) {
         startWorker("aap-usb") {
-            notify("安卓手机已接入，准备 USB 会话")
+            notify(say(R.string.aa_status_usb_attached))
             val accessory = if (UsbAoaHandshake.isAccessory(device)) {
                 device
             } else {
                 enterAccessoryMode(usb, device)
             }
-            notify("正在建立 USB 传输")
+            notify(say(R.string.aa_status_usb_transport))
             val transport = UsbAccessoryTransport.open(usb, accessory)
-                ?: throw IOException("手机没有可用的批量端点，可能没有切换到配件模式")
+                ?: throw IOException(say(R.string.aa_error_no_bulk_endpoints))
             serve(transport)
         }
     }
 
     /** Runs the AOA handshake and waits for the phone to come back as an accessory. */
     private fun enterAccessoryMode(usb: UsbManager, device: UsbDevice): UsbDevice {
-        val connection = usb.openDevice(device) ?: throw IOException("无法打开手机，检查 USB 权限")
+        val connection = usb.openDevice(device) ?: throw IOException(say(R.string.aa_error_open_usb_failed))
         try {
             val version = UsbAoaHandshake.run(connection, AoaIdentity.diplay())
-            if (version == 0) throw IOException("这台手机不支持 AOA（Android Open Accessory）")
-            notify("AOA 版本 $version，等待手机重新枚举")
+            if (version == 0) throw IOException(say(R.string.aa_error_no_aoa))
+            notify(say(R.string.aa_status_aoa, version))
         } finally {
             runCatching { connection.close() }
         }
@@ -232,13 +242,13 @@ class AapProjectionController(
             }
             if (accessory != null) return accessory
         }
-        throw IOException("手机没有以配件模式重新出现")
+        throw IOException(say(R.string.aa_error_accessory_missing))
     }
 
     /** Dials a phone or adapter that is already listening. Mirrors the server path. */
     fun connect(host: String, port: Int = TcpTransport.DEFAULT_PORT) {
         startWorker("aap-connect") {
-            notify("正在连接 $host:$port")
+            notify(say(R.string.aa_status_dialing, host, port))
             serve(TcpTransport.connect(host, port))
         }
     }
@@ -253,15 +263,15 @@ class AapProjectionController(
             log = { note(it) },
         ).apply { listener = this@AapProjectionController.sessionListener }
         session = created
-        notify("正在协商协议…")
+        notify(say(R.string.aa_status_negotiating))
         if (!created.connect()) {
             // connect() already logged the reason; the UI only needs to know it failed.
-            notify("协商失败，连接已关闭")
+            notify(say(R.string.aa_status_negotiation_failed))
             listener.onEnded(lastFailure)
             session = null
             return
         }
-        notify("已连接，等待手机开始投影")
+        notify(say(R.string.aa_status_waiting_projection))
         while (!stopping && created.pump()) {
             // pump dispatches into the session listener below.
         }
@@ -270,7 +280,7 @@ class AapProjectionController(
         decoder.release()
         microphone.stop()
         stopAllAudio()
-        notify("会话已结束：$lastFailure")
+        notify(say(R.string.aa_status_session_ended, lastFailure))
         listener.onEnded(lastFailure)
     }
 
@@ -333,18 +343,21 @@ class AapProjectionController(
 
     private val sessionListener = object : AapSession.Listener {
         override fun onState(state: AapSession.State) {
+            // The waiting screen says "negotiating" and stays there: a status row that flips
+            // through four protocol stages reads as noise on a head unit. The stages stay in the
+            // diagnostics log, where they are actually useful.
             when (state) {
-                AapSession.State.VERSION -> notify("协商协议版本")
-                AapSession.State.HANDSHAKE -> notify("建立加密连接")
-                AapSession.State.AUTH -> notify("校验手机证书")
-                AapSession.State.DISCOVERY -> notify("交换能力列表")
-                AapSession.State.RUNNING -> notify("通道已建立")
+                AapSession.State.VERSION -> note("stage: protocol version")
+                AapSession.State.HANDSHAKE -> note("stage: TLS handshake")
+                AapSession.State.AUTH -> note("stage: phone certificate")
+                AapSession.State.DISCOVERY -> note("stage: capability discovery")
+                AapSession.State.RUNNING -> note("stage: channels up")
                 else -> Unit
             }
         }
 
         override fun onPhoneDiscovered(request: com.shilapi.xcertplay.aap.AapControlMessages.ServiceDiscoveryRequest) {
-            notify("手机：${request.display}")
+            notify(say(R.string.aa_desktop_phone_line, request.display))
             listener.onPhone(request.display)
         }
 
@@ -352,7 +365,7 @@ class AapProjectionController(
             // Night mode first: the phone decides its palette from this before it draws anything.
             session.sendNightMode(nightMode)
             session.sendDrivingStatus(drivingStatus)
-            notify("运行中，等待视频通道")
+            notify(say(R.string.aa_status_running_waiting_video))
         }
 
         override fun onServiceMessage(channel: Int, message: AapMessage) {
@@ -401,7 +414,7 @@ class AapProjectionController(
                 note("video START $start at ${resolution.width}x${resolution.height}")
                 surface?.let { decoder.setSurface(it, videoWidth, videoHeight) }
                 listener.onVideoSize(videoWidth, videoHeight)
-                notify("视频 ${resolution.width}x${resolution.height}")
+                notify(say(R.string.aa_status_video_size, resolution.width, resolution.height))
                 // The phone asked for focus by now in most builds; answering here as well is
                 // harmless and covers the ones that wait for the car to speak first.
                 session?.sendVideoFocus(AapMediaMessages.VideoFocusMode.PROJECTED)
@@ -632,7 +645,7 @@ class AapProjectionController(
 
     /** Reason for the last failure, so the UI can say something better than "disconnected". */
     @Volatile
-    var lastFailure: String = "未连接"
+    var lastFailure: String = context.getString(R.string.aa_status_not_connected)
         private set
 
     private fun startWorker(name: String, body: () -> Unit) {
@@ -643,7 +656,7 @@ class AapProjectionController(
                 body()
             } catch (e: Exception) {
                 note("worker failed: ${e.message}")
-                lastFailure = e.message ?: "连接失败"
+                lastFailure = e.message ?: context.getString(R.string.aa_error_connect_failed)
                 listener.onEnded(lastFailure)
             }
         }, name).apply {

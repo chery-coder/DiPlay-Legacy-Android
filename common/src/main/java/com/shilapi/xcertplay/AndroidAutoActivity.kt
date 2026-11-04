@@ -235,7 +235,9 @@ class AndroidAutoActivity : Activity(), AapProjectionController.Listener {
             projected = false
             hideControlBar()
             waitingTitle.text = getString(R.string.aa_desktop_disconnected)
-            waitingStatus.text = reason
+            // The reason comes from the session layer and may be English either way; wrapping it
+            // in a localised line is what keeps the status row from switching language mid-screen.
+            waitingStatus.text = getString(R.string.aa_status_session_ended, reason)
             waitingDetail.text = detailLine()
             waitingPanel.visibility = View.VISIBLE
             waitingPanel.alpha = 1f
