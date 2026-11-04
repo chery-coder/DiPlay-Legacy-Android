@@ -1337,38 +1337,6 @@ class DiPlayActivity : ComponentActivity() {
                 matchButton(12, 60),
             )
             card.addView(label(getString(R.string.settings_car_bluetooth_mac_subtitle), 14, MUTED).apply { setPadding(0, dp(4), 0, 0) })
-            // Android mode is the merged DiAuto receiver. It stays dormant until this switch is
-            // on: with it off nothing from the receiver initialises and CarPlay behaves as before.
-            toggle(
-                card,
-                getString(R.string.settings_android_mode_title),
-                getString(R.string.settings_android_mode_description),
-                DiPlayPreferences.androidModeEnabled(this),
-            ) { enabled ->
-                if (!enabled) {
-                    // Turning the master switch off mid-session must release the receiver and free
-                    // the USB device, hotspot and ADB link it held so CarPlay can reclaim them.
-                    DiAutoReceiver.stop(this)
-                }
-                DiPlayPreferences.saveAndroidModeEnabled(this, enabled)
-                // The status line only refreshes on receiver state events; flipping the master
-                // switch fires none, so refresh it here or it keeps showing the stale Off state.
-                updateAndroidReceiverStatus(DiAutoReceiver.state(this), null)
-                markReconnectNeeded()
-            }
-            // Live status of the merged receiver: Idle / Connecting / Projecting / Error, or Off
-            // while the experimental switch above is disabled.
-            card.addView(label(getString(R.string.settings_android_receiver_status), 15, MUTED).apply {
-                setPadding(0, dp(14), 0, dp(4))
-            })
-            androidReceiverStatusView = TextView(this).apply {
-                textSize = 15f
-                setTextColor(MUTED)
-                setPadding(0, dp(2), 0, 0)
-                text = describeAndroidReceiverStatus(DiAutoReceiver.state(this@DiPlayActivity), null)
-            }
-            card.addView(androidReceiverStatusView)
-            updateAndroidReceiverStatus(DiAutoReceiver.state(this), null)
             // Which phone this head unit serves. Auto keeps today's behaviour: an iPhone starts
             // CarPlay as soon as it is plugged in.
             val phoneTypes = PhoneTypePreference.entries
@@ -1382,9 +1350,10 @@ class DiPlayActivity : ComponentActivity() {
             card.addView(label(getString(R.string.settings_phone_type_hint), 14, MUTED).apply {
                 setPadding(0, dp(4), 0, 0)
             })
-            // Android mode is the merged DiAuto receiver (:autoreceiver). It starts itself when an
-            // Android phone is plugged in and this switch is on; the manual entries below stay for
-            // the adbd mirror and for DiPlay's own TCP receiver used in development.
+            // The Android Auto receiver (:autoreceiver) starts itself when an Android phone is
+            // plugged in and the Android mode switch in Advanced is on. The manual entries below
+            // stay in Connection because the ADB mirror is the mainline no-install path, and the
+            // hand-written TCP receiver is how the mode is developed.
             // Android mode with nothing installed on the phone: the head unit drives the phone's own
             // adbd. The address below is only for a phone whose adbd is on the network.
             if (Build.VERSION.SDK_INT >= 21) {
@@ -1735,6 +1704,40 @@ class DiPlayActivity : ComponentActivity() {
         // Firmware-specific opt-ins that change how the wired link itself is established.
         filteredSection(content, SettingsSection.ADVANCED_CONNECTION,
             getString(R.string.settings_advanced_connection), R.drawable.ic_dp_advanced) { card ->
+            // Android mode is the merged DiAuto receiver, and it is experimental: AGENTS.md puts an
+            // experimental switch in Advanced, not in the connection flow every driver reads. It
+            // stays dormant until this switch is on — with it off nothing from the receiver
+            // initialises and CarPlay behaves as before.
+            toggle(
+                card,
+                getString(R.string.settings_android_mode_title),
+                getString(R.string.settings_android_mode_description),
+                DiPlayPreferences.androidModeEnabled(this),
+            ) { enabled ->
+                if (!enabled) {
+                    // Turning the master switch off mid-session must release the receiver and free
+                    // the USB device, hotspot and ADB link it held so CarPlay can reclaim them.
+                    DiAutoReceiver.stop(this)
+                }
+                DiPlayPreferences.saveAndroidModeEnabled(this, enabled)
+                // The status line only refreshes on receiver state events; flipping the master
+                // switch fires none, so refresh it here or it keeps showing the stale Off state.
+                updateAndroidReceiverStatus(DiAutoReceiver.state(this), null)
+                markReconnectNeeded()
+            }
+            // Live status of the merged receiver: Idle / Connecting / Projecting / Error, or Off
+            // while the experimental switch above is disabled.
+            card.addView(label(getString(R.string.settings_android_receiver_status), 15, MUTED).apply {
+                setPadding(0, dp(14), 0, dp(4))
+            })
+            androidReceiverStatusView = TextView(this).apply {
+                textSize = 15f
+                setTextColor(MUTED)
+                setPadding(0, dp(2), 0, 0)
+                text = describeAndroidReceiverStatus(DiAutoReceiver.state(this@DiPlayActivity), null)
+            }
+            card.addView(androidReceiverStatusView)
+            updateAndroidReceiverStatus(DiAutoReceiver.state(this), null)
             // Issue #266: direct usbfs mode for ROMs whose UsbManager list stays empty.
             toggle(card, getString(R.string.settings_direct_usbfs_mode),
                 getString(R.string.settings_direct_usbfs_mode_description),

@@ -27,7 +27,7 @@ import java.util.Locale
  * and no head unit in the room.
  *
  * ```
- * car:    am start -n com.shihab.diplay.hudtest/com.shilapi.xcertplay.AapProjectionActivity
+ * car:    am start -n com.shihab.diplay.hudtest/com.shilapi.xcertplay.AndroidAutoActivity
  * phone:  am start -n com.diplay.aapphone/.AapPhoneActivity --es host 10.0.2.2
  * ```
  *
