@@ -746,4 +746,7 @@
     <string name="aa_receiver_state_starting">Подключение</string>
     <string name="aa_receiver_state_projecting">Трансляция</string>
     <string name="aa_receiver_state_error">Ошибка</string>
+    <string name="settings_hardware_info_title">Сведения об оборудовании автомобиля</string>
+    <string name="settings_hardware_info_subtitle">Процессор, память, экран и декодер этого устройства в виде текстовой карточки. Без идентификаторов устройства.</string>
+    <string name="settings_hardware_info_hint">Сфотографируйте эту карточку или скопируйте её, чтобы сравнить устройства с другими владельцами.</string>
 </resources>

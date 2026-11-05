@@ -1249,14 +1249,26 @@ private class VideoDecoder(
                             if (System.nanoTime() - job.receivedNs > MAX_FRAME_AGE_NS) {
                                 // Issue #351: when frames are still rendering, the
                                 // decoder is behind but alive — drop just this stale
-                                // frame and keep feeding instead of flushing the whole
-                                // queue and waiting for a keyframe (that loop is what
-                                // made slow-decode streams stutter). A genuine stall
-                                // (nothing rendered recently) keeps the old path.
+                                // frame instead of flushing the whole queue and
+                                // rebuilding (that loop is what made slow-decode
+                                // streams stutter). A genuine stall (nothing
+                                // rendered recently) keeps the old path below.
                                 if (System.nanoTime() - lastOutputRenderedNs < MIN_OUTPUT_STALL_NS) {
                                     staleFramesDropped++
+                                    // IKT54J: the dropped frame may be a reference
+                                    // for the frames behind it; feeding those
+                                    // anyway decodes them against a missing
+                                    // reference and the picture turns into mosaic
+                                    // blocks until the next IDR. Hold the chain
+                                    // instead: feed() now rejects non-IDR frames
+                                    // and requests a keyframe, so the cost is a
+                                    // brief freeze on the last good frame rather
+                                    // than corrupted output. No flush or rebuild
+                                    // happens, so the #351 stutter loop does not
+                                    // come back.
+                                    referenceChain.onReferenceLost()
                                     if (staleFramesDropped == 1 || staleFramesDropped % 30 == 0) {
-                                        report("video stale frame dropped count=$staleFramesDropped (decoder behind, keeping feed)")
+                                        report("video stale frame dropped count=$staleFramesDropped (decoder behind; reference held until keyframe)")
                                     }
                                 } else {
                                     queue.discardFrames()
@@ -2039,13 +2051,41 @@ private class AudioRenderer(
                 while (gap > old && !maxArrivalGapMs.compareAndSet(old, gap)) old = maxArrivalGapMs.get()
             }
         }
-        if (!started || !queue.offer(AudioPacket(rtp, sample))) {
-            if (started) packetsDropped.incrementAndGet()
-            if (started && !droppedPacketsLogged) {
-                droppedPacketsLogged = true
-                Log.w(TAG, "audio queue full; dropping newest packets to bound latency")
-                report("Audio: queue full audioType=${format.audioType}")
+        if (!started) return
+        // IKT54J: the backlog used to be bounded only by the 192-packet hard
+        // cap, and overflow dropped the NEWEST packet — under sustained
+        // decoder starvation the queue hovered at ~1.75 s of stale audio
+        // (median 82 packets on an NTDA3) while fresh packets were thrown
+        // away, and A/V sync drifted with it. Encoded packets decode
+        // independently, so trim from the OLDEST end instead: measure the
+        // backlog in stream time via RTP timestamps and drop the head while
+        // it spans more than MAX_SYNC_BACKLOG_MS. Short bursts after a Wi-Fi
+        // gap stay under the budget and are still kept whole.
+        var trimmedBacklog = false
+        if (format.sampleRate > 0) {
+            var guard = 0
+            while (guard++ < MAX_QUEUED_PACKETS) {
+                val head = queue.peek() ?: break
+                val backlogMs = (sample - head.sample).toLong() * 1_000L / format.sampleRate
+                if (backlogMs <= MAX_SYNC_BACKLOG_MS) break
+                if (queue.poll() == null) break
+                packetsDropped.incrementAndGet()
+                trimmedBacklog = true
             }
+        }
+        if (!queue.offer(AudioPacket(rtp, sample))) {
+            // Hard cap raced: make room from the oldest end, never the newest.
+            // Exactly one packet is lost either way (the polled oldest, or the
+            // incoming one if a racing submitter refilled the slot).
+            queue.poll()
+            queue.offer(AudioPacket(rtp, sample))
+            packetsDropped.incrementAndGet()
+            trimmedBacklog = true
+        }
+        if (trimmedBacklog && !droppedPacketsLogged) {
+            droppedPacketsLogged = true
+            Log.w(TAG, "audio backlog over ${MAX_SYNC_BACKLOG_MS}ms; dropping oldest packets to bound latency")
+            report("Audio: backlog trimmed audioType=${format.audioType}")
         }
     }
 
@@ -3034,6 +3074,11 @@ private class AudioRenderer(
         const val BUFFER_TAIL_WAIT_NS = 500_000_000L
         // Holds a burst after a Wi-Fi gap (~4 s of AAC) instead of dropping it.
         const val MAX_QUEUED_PACKETS = 192
+        // IKT54J: latency budget for the pre-decode backlog, in stream time.
+        // Bursts shorter than this are kept whole (the Wi-Fi-gap case above);
+        // a backlog older than this is stale audio that only drifts A/V sync,
+        // so submit() drops it from the oldest end.
+        const val MAX_SYNC_BACKLOG_MS = 600L
         const val PREBUFFER_WRITE_CHUNK_BYTES = 2 * 1024
         const val STATS_TAG = "DiPlay-AudioStats"
         const val STATS_WINDOW_NS = 5_000_000_000L

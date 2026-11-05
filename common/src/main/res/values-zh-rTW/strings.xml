@@ -812,4 +812,7 @@
     <string name="aa_receiver_state_starting">連線中</string>
     <string name="aa_receiver_state_projecting">投影中</string>
     <string name="aa_receiver_state_error">錯誤</string>
+    <string name="settings_hardware_info_title">車機硬體資訊</string>
+    <string name="settings_hardware_info_subtitle">把這台車機的 CPU、記憶體、螢幕和解碼器整理成一張文字卡，不含任何裝置標識。</string>
+    <string name="settings_hardware_info_hint">可以拍照發到群裡，或複製文字與其他車主橫向對比配置。</string>
 </resources>

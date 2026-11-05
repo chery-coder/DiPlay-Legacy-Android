@@ -1394,6 +1394,38 @@ class CarPlayController(
             val hybridBt = CarPlayBluetoothManager.get(appContext)
             wirelessChain(1, "Bluetooth adapter supported")
             if (!hybridBt.isSupported()) {
+                // IKT54J: at cold boot a USB Bluetooth dongle can still be
+                // enumerating when the first bring-up runs, so "no adapter"
+                // here can be a race rather than a fact — the run used to
+                // fail with "Use wired USB instead" and then heal itself
+                // minutes later through host retries. Poll briefly for the
+                // adapter to appear before failing; a stale run (newer
+                // generation, stop latch, shutdown) aborts the wait at once.
+                val adapterWaitDeadline = System.currentTimeMillis() +
+                    BLUETOOTH_ADAPTER_WAIT_MILLIS
+                var adapterWaitLogged = false
+                while (!hybridBt.isSupported() &&
+                    !isStaleWirelessRun(generation) &&
+                    System.currentTimeMillis() < adapterWaitDeadline
+                ) {
+                    if (!adapterWaitLogged) {
+                        adapterWaitLogged = true
+                        debugLog(
+                            "wireless Bluetooth adapter not detected yet; waiting up to " +
+                                "${BLUETOOTH_ADAPTER_WAIT_MILLIS}ms for USB enumeration (IKT54J)",
+                        )
+                    }
+                    try {
+                        Thread.sleep(500L)
+                    } catch (_: InterruptedException) {
+                        break
+                    }
+                }
+                if (hybridBt.isSupported()) {
+                    debugLog("wireless Bluetooth adapter appeared during the enumeration wait")
+                }
+            }
+            if (!hybridBt.isSupported()) {
                 throw IOException(
                     "No Bluetooth adapter on this head unit; wireless CarPlay requires Bluetooth " +
                         "for iPhone discovery. Use wired USB instead."
@@ -1736,8 +1768,27 @@ class CarPlayController(
                 var lateBootstrapDone = false
                 var lastLateAttemptMillis = 0L
                 var lateRetryBackoffMillis = 3500L
+                var lastEnableAttemptMillis = 0L
+                var enableRetryCount = 0
+                var lateAttemptedTarget = false
                 while (activeSession == null && !wirelessActiveReported.get() && System.currentTimeMillis() < deadline && !isStaleWirelessRun(generation)) {
                     val now = System.currentTimeMillis()
+                    if (!lateBootstrapDone && !hybridAdapter.isEnabled() &&
+                        hybridAdapter.usbDongle?.isSupported() == true &&
+                        enableRetryCount < 2 && now - lastEnableAttemptMillis >= 15_000L
+                    ) {
+                        // IKT54J: a session teardown can leave the USB dongle
+                        // stack shut down, and every active reconnect attempt
+                        // below gates on isEnabled() — a stack that never comes
+                        // back turns this whole window into a passive wait and
+                        // the iPhone is never paged. Retry enable() (bounded
+                        // and throttled; USB permission, if missing, is
+                        // requested by the dongle stack itself).
+                        lastEnableAttemptMillis = now
+                        enableRetryCount++
+                        val enabled = runCatching { hybridAdapter.enable() }.getOrDefault(false)
+                        debugLog("wireless late bootstrap: Bluetooth stack not enabled; enable() retry $enableRetryCount -> $enabled")
+                    }
                     if (!lateBootstrapDone && hybridAdapter.isEnabled() && (now - lastLateAttemptMillis >= lateRetryBackoffMillis)) {
                         val connectedDev = runCatching { hybridAdapter.getConnectedDevice() }.getOrNull()
                         val targetDev = connectedDev ?: run {
@@ -1759,6 +1810,7 @@ class CarPlayController(
                         }
                         if (targetDev != null && BluetoothAdapter.checkBluetoothAddress(targetDev.address)) {
                             lastLateAttemptMillis = now
+                            lateAttemptedTarget = true
                             debugLog("wireless incoming/paired Bluetooth device detected: ${targetDev.name} (${targetDev.address}); bootstrapping iAP2 over RFCOMM")
                             try {
                                 onStatus(CarPlayStatus.ConnectingBluetooth)
@@ -1822,6 +1874,19 @@ class CarPlayController(
                     } catch (_: InterruptedException) {
                         break
                     }
+                }
+                if (!lateBootstrapDone && !lateAttemptedTarget && activeSession == null &&
+                    !wirelessActiveReported.get() && !isStaleWirelessRun(generation)
+                ) {
+                    // IKT54J: the window produced no attempt at all — record
+                    // why (stack still down? no target?) so the next report
+                    // can tell a passive wait apart from failed attempts.
+                    debugLog(
+                        "wireless late bootstrap window ended without an attempt: " +
+                            "btEnabled=${hybridAdapter.isEnabled()} " +
+                            "paired=${runCatching { hybridAdapter.getPairedDevices().size }.getOrDefault(-1)} " +
+                            "initialError=${initialError?.message}",
+                    )
                 }
             }
 
@@ -1994,7 +2059,7 @@ class CarPlayController(
                     }
                 } else {
                     debugLog("wireless Bluetooth bootstrap failed or unavailable (${lastBootstrapError?.message}); falling back to Wi-Fi discovery")
-                    pollLateBluetoothBootstrap(System.currentTimeMillis() + 60000L, lastBootstrapError)
+                    pollLateBluetoothBootstrap(System.currentTimeMillis() + WIRELESS_LATE_BOOTSTRAP_WAIT_MILLIS, lastBootstrapError)
                     if (isStaleWirelessRun(generation)) {
                         closeWirelessStack(generation = generation)
                         return
@@ -2004,11 +2069,15 @@ class CarPlayController(
                         onStatus(CarPlayStatus.WirelessActive)
                         return
                     }
-                    throw (lastBootstrapError ?: IOException("Timed out waiting for iPhone to connect over Wi-Fi hotspot"))
+                    throw (lastBootstrapError ?: IOException(
+                        "Timed out at the Bluetooth iAP2 stage: the iPhone did not complete " +
+                            "Bluetooth authentication (the Wi-Fi hotspot itself was up); " +
+                            "check the iPhone Bluetooth pairing and the diagnostic log",
+                    ))
                 }
             } else {
                 debugLog("wireless Bluetooth bootstrap unavailable; waiting for AirPlay connection over Wi-Fi")
-                pollLateBluetoothBootstrap(System.currentTimeMillis() + 60000L, null)
+                pollLateBluetoothBootstrap(System.currentTimeMillis() + WIRELESS_LATE_BOOTSTRAP_WAIT_MILLIS, null)
                 if (isStaleWirelessRun(generation)) {
                     closeWirelessStack(generation = generation)
                     return
@@ -2018,7 +2087,16 @@ class CarPlayController(
                     onStatus(CarPlayStatus.WirelessActive)
                     return
                 }
-                throw IOException("Timed out waiting for iPhone to connect over Wi-Fi hotspot")
+                // IKT54J: name the stage that actually timed out. The hotspot
+                // was up for this whole wait; what never arrived was the iPhone
+                // at the Bluetooth/discovery stage, and the old "Wi-Fi hotspot"
+                // wording sent troubleshooting in the wrong direction.
+                throw IOException(
+                    "Timed out waiting for the iPhone at the Bluetooth stage: no Bluetooth " +
+                        "bootstrap completed and no AirPlay session arrived (the Wi-Fi hotspot " +
+                        "was up the whole time); check that iPhone Bluetooth is on and the " +
+                        "pairing with this head unit still exists",
+                )
             }
         } catch (error: Throwable) {
             if (isStaleWirelessRun(generation)) {
@@ -4466,6 +4544,13 @@ class CarPlayController(
         private const val PAIR_TIMEOUT_MILLIS = 5 * 60_000L
         private const val VPN_CONNECT_TIMEOUT_MILLIS = 10_000L
         private const val WIRELESS_BOOTSTRAP_TIMEOUT_MILLIS = 90_000L
+        /** IKT54J: how long step 1 of wireless bring-up waits for a USB Bluetooth
+         * dongle to finish enumerating at cold boot before reporting no adapter. */
+        private const val BLUETOOTH_ADAPTER_WAIT_MILLIS = 30_000L
+        /** IKT54J: passive/late-bootstrap wait window per bring-up generation.
+         * Was a literal 60_000 at both call sites; the host retry loop supplies
+         * further attempts, so a shorter window surfaces the failing stage sooner. */
+        private const val WIRELESS_LATE_BOOTSTRAP_WAIT_MILLIS = 30_000L
         private const val CONTROL_LOOP_TIMEOUT_MILLIS = 5 * 60_000L
         private const val LOCATION_CONTROL_LOOP_TIMEOUT_MILLIS = 24 * 60 * 60 * 1_000L
         private const val PERMISSION_POLL_INTERVAL_MILLIS = 500L

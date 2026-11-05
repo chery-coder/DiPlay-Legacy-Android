@@ -863,4 +863,7 @@
     <string name="aa_receiver_state_starting">Connecting</string>
     <string name="aa_receiver_state_projecting">Projecting</string>
     <string name="aa_receiver_state_error">Error</string>
+    <string name="settings_hardware_info_title">Head-unit hardware info</string>
+    <string name="settings_hardware_info_subtitle">CPU, memory, display and decoder of this head unit as one text card. Contains no device identifiers.</string>
+    <string name="settings_hardware_info_hint">Photograph this card or copy it to compare head units with other owners.</string>
 </resources>

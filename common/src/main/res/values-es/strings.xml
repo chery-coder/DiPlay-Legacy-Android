@@ -746,4 +746,7 @@
     <string name="aa_receiver_state_starting">Conectando</string>
     <string name="aa_receiver_state_projecting">Proyectando</string>
     <string name="aa_receiver_state_error">Error</string>
+    <string name="settings_hardware_info_title">Información del hardware del equipo</string>
+    <string name="settings_hardware_info_subtitle">CPU, memoria, pantalla y decodificador de este equipo en una tarjeta de texto. No contiene identificadores del dispositivo.</string>
+    <string name="settings_hardware_info_hint">Fotografía esta tarjeta o cópiala para comparar equipos con otros propietarios.</string>
 </resources>

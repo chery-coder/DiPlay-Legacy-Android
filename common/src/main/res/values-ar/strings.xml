@@ -746,4 +746,7 @@
     <string name="aa_receiver_state_starting">جارٍ الاتصال</string>
     <string name="aa_receiver_state_projecting">قيد العرض</string>
     <string name="aa_receiver_state_error">خطأ</string>
+    <string name="settings_hardware_info_title">معلومات عتاد وحدة السيارة</string>
+    <string name="settings_hardware_info_subtitle">وحدة المعالجة والذاكرة والشاشة ووحدة فك الترميز لهذا الجهاز في بطاقة نصية واحدة. لا تحتوي على أي معرّفات للجهاز.</string>
+    <string name="settings_hardware_info_hint">صوّر هذه البطاقة أو انسخها لمقارنة الأجهزة مع مالكين آخرين.</string>
 </resources>
