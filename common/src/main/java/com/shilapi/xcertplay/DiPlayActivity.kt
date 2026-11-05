@@ -1362,6 +1362,12 @@ class DiPlayActivity : ComponentActivity() {
             card.addView(button(getString(R.string.settings_bluetooth_diagnostic), false) {
                 openBluetoothDiagnostics()
             }, matchButton(10, 60))
+            // 硬件信息（IKT54J 建议 G）：把车机配置整理成一张可拍照/可复制的文本卡，
+            // 方便同车型车主横向对比硬件批次差异；不含任何设备唯一标识。
+            card.addView(button(getString(R.string.settings_hardware_info_title), false) {
+                showHardwareInfo()
+            }, matchButton(10, 60))
+            card.addView(label(getString(R.string.settings_hardware_info_subtitle), 14, MUTED).apply { setPadding(0, dp(4), 0, 0) })
             val destination = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) getString(R.string.reports_save_to_downloads_diplay) else getString(R.string.choose_where_to_save_your_report)
             card.addView(label(destination + getString(R.string.nothing_is_sent_automatically_protocol_payloads_and_creden), 14, MUTED).apply { setPadding(0, dp(12), 0, 0) })
         }
@@ -4799,6 +4805,7 @@ class DiPlayActivity : ComponentActivity() {
         appendLine("Saved resolution preference (may differ from active session): ${AirPlayPersistence.loadDisplayScalePercent(appContext)}%")
         appendLine("Session: ${if (CarPlayBackgroundSession.active) "active" else if (CarPlayBackgroundSession.hasSession()) "connecting" else "stopped"}")
         appendLine("Head-unit board: ${Build.BOARD}; hardware: ${Build.HARDWARE}; build: ${Build.DISPLAY}")
+        appendLine(HardwareInfoReport.summaryLine(appContext))
         appendLine()
         appendLine("--- Current cluster display diagnostics (even when disabled) ---")
         appendLine(ClusterMapPresentation.diagnosticReport(appContext))
@@ -4953,6 +4960,34 @@ class DiPlayActivity : ComponentActivity() {
     }.getOrElse { error ->
         Log.w("DiPlay", "clipboard copy failed", error)
         false
+    }
+
+    /** IKT54J suggestion G: the hardware card — big monospace text the owner
+     * can photograph for a group chat, plus a copy button for pasting it as
+     * text. Deliberately identifier-free (see HardwareInfoReport). */
+    private fun showHardwareInfo() {
+        val text = HardwareInfoReport.fullText(this)
+        val body = column().apply { setPadding(dp(24), dp(12), dp(24), dp(12)) }
+        body.addView(label(getString(R.string.settings_hardware_info_hint), 14, MUTED))
+        body.addView(button(getString(R.string.copy_all), false) {
+            if (copyToClipboard(getString(R.string.settings_hardware_info_title), text)) {
+                toast(getString(R.string.diagnostic_report_copied))
+            } else {
+                toast(getString(R.string.clipboard_copy_failed))
+            }
+        })
+        body.addView(label(text, 15, TEXT).apply {
+            typeface = Typeface.MONOSPACE
+            setPadding(0, dp(10), 0, 0)
+        })
+        runCatching {
+            AlertDialog.Builder(this).setTitle(getString(R.string.settings_hardware_info_title))
+                .setView(ScrollView(this).apply { addView(body) })
+                .setPositiveButton(getString(R.string.close), null).show()
+        }.onFailure { error ->
+            Log.w("DiPlay", "hardware info dialog failed", error)
+            toast(getString(R.string.diagnostic_report_preview_unavailable))
+        }
     }
 
     private fun showDiagnosticReport(report: String) {

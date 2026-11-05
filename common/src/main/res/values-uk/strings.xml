@@ -740,4 +740,7 @@
     <string name="wireless_forget_device_title">Бездротове підключення не вдається</string>
     <string name="wireless_forget_device_message">Бездротовий CarPlay не зміг підключитися 4 рази поспіль. На iPhone відкрийте «Параметри → Wi-Fi», забудьте точку доступу головного пристрою та виконайте сполучення заново.</string>
     <string name="settings_media_focus_exclusive_description">Запитувати постійний фокус для медіа замість приглушення CarPlay іншими програвачами. Допомагає лише на головних пристроях, які приглушують CarPlay до тиші; може заглушити інші програвачі. Діє з наступного підключення.</string>
+    <string name="settings_hardware_info_title">Відомості про обладнання автомобіля</string>
+    <string name="settings_hardware_info_subtitle">Процесор, пам’ять, екран і декодер цього пристрою у вигляді текстової картки. Без ідентифікаторів пристрою.</string>
+    <string name="settings_hardware_info_hint">Сфотографуйте цю картку або скопіюйте її, щоб порівняти пристрої з іншими власниками.</string>
 </resources>

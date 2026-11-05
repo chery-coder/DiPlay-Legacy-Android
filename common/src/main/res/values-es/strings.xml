@@ -728,4 +728,7 @@
     <string name="wireless_forget_device_title">La conexión inalámbrica sigue fallando</string>
     <string name="wireless_forget_device_message">CarPlay inalámbrico no ha podido conectar 4 veces seguidas. En el iPhone, ve a Ajustes → Wi-Fi, omite el punto de acceso del equipo y vuelve a emparejar y conectar.</string>
     <string name="settings_media_focus_exclusive_description">Solicita foco permanente para multimedia en lugar de permitir que otros reproductores atenúen CarPlay. Solo ayuda en unidades que silencian CarPlay al atenuarlo; puede silenciar otros reproductores. Se aplica en la próxima conexión.</string>
+    <string name="settings_hardware_info_title">Información del hardware del equipo</string>
+    <string name="settings_hardware_info_subtitle">CPU, memoria, pantalla y decodificador de este equipo en una tarjeta de texto. No contiene identificadores del dispositivo.</string>
+    <string name="settings_hardware_info_hint">Fotografía esta tarjeta o cópiala para comparar equipos con otros propietarios.</string>
 </resources>

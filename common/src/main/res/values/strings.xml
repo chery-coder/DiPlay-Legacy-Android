@@ -842,4 +842,7 @@
     <string name="settings_legacy_hotspot_description">On the next connection or when DiPlay opens, turn off regular Wi-Fi and start the saved car hotspot. Keep its name and password. For boot startup, also enable “Open after the car starts”. No ADB authorization is needed on this unit.</string>
     <string name="settings_media_focus_exclusive">Exclusive media audio focus</string>
     <string name="settings_media_focus_exclusive_description">Request permanent focus for media instead of letting other players duck CarPlay. Only helps head units that duck CarPlay to silence; it can mute other players. Takes effect on the next connection.</string>
+    <string name="settings_hardware_info_title">Head-unit hardware info</string>
+    <string name="settings_hardware_info_subtitle">CPU, memory, display and decoder of this head unit as one text card. Contains no device identifiers.</string>
+    <string name="settings_hardware_info_hint">Photograph this card or copy it to compare head units with other owners.</string>
 </resources>

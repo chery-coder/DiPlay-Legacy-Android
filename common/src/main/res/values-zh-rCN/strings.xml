@@ -805,4 +805,7 @@
     <string name="settings_legacy_hotspot_description">在下次连接或打开 DiPlay 时，自动关闭 Wi-Fi 并开启已保存的车机热点。保持热点名称与密码不变。如需开机自动启动，请同时开启“车机启动后打开”。在此车机上无需 ADB 授权。</string>
     <string name="settings_media_focus_exclusive">媒体音频焦点独占</string>
     <string name="settings_media_focus_exclusive_description">媒体改请求永久焦点，不再让其他播放器压低 CarPlay。只对会把 CarPlay 压到无声的车机有效；可能导致其他播放器无声。下次连接生效。</string>
+    <string name="settings_hardware_info_title">车机硬件信息</string>
+    <string name="settings_hardware_info_subtitle">把这台车机的 CPU、内存、屏幕和解码器整理成一张文本卡，不含任何设备标识。</string>
+    <string name="settings_hardware_info_hint">可以拍照发到群里，或复制文本与其它车主横向对比配置。</string>
 </resources>
