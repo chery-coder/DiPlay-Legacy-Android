@@ -1,3 +1,12 @@
+# DiPlay 0.3.17 — 2026-11-05
+
+- Head-unit hardware info card in Diagnostics and diagnostic report hardware summary (IKT54J): snapshot SoC/CPU, RAM, storage, display, USB devices, H.264 decoder, and static performance tier recommendations without device-unique identifiers.
+- Hold video reference chain on stale drops to eliminate macroblock mosaic corruption, and trim stale audio backlog beyond 600ms stream time budget on packet starvation (IKT54J).
+- Ride out slow Bluetooth enumeration up to 30s during wireless bring-up, distinguish iAP2 timeout from hotspot failure, and throttle retry enable on stopped dongle stacks (IKT54J).
+- Measure stage and reverse-gate ages on the monotonic clock to eliminate invalid timestamps from uninitialised RTCs and clock jumps (#373).
+
+See [v0.3.17 release notes](docs/RELEASE-NOTES-0.3.17.md) for details.
+
 # DiPlay 0.3.16 — 2026-11-04
 
 - Re-front via launcher activity and pin squeeze guard to baseline (#363): start DiPlayActivity with NEW_TASK to genuinely drop stubborn launcher dock bars, and check squeeze aspect against the established baseline to eliminate latched borders.
