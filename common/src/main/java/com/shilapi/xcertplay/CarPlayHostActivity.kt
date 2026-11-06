@@ -4717,7 +4717,9 @@ class CarPlayHostActivity : ComponentActivity() {
                         return@runOnUiThread
                     }
                     if (controllerGeneration != restartGeneration || startupRetryStopped) return@runOnUiThread
-                    startupRetryBudget.disconnected()
+                    if (startupRetryBudget.disconnected(android.os.SystemClock.elapsedRealtime())) {
+                        appendLog("wireless startup retry budget reset: the ended session had been stable")
+                    }
                     activeAirPlaySession = null
                     CarPlayBackgroundSession.active = false
                     if (menuOpen) {
@@ -4740,7 +4742,7 @@ class CarPlayHostActivity : ComponentActivity() {
             override fun onTransportError(message: String) {
                 runOnUiThread {
                     if (controllerGeneration != restartGeneration || startupRetryStopped) return@runOnUiThread
-                    startupRetryBudget.disconnected()
+                    startupRetryBudget.disconnected(android.os.SystemClock.elapsedRealtime())
                     if (menuOpen) {
                         recoveryPendingAfterMenu = true
                         return@runOnUiThread
@@ -5800,7 +5802,7 @@ class CarPlayHostActivity : ComponentActivity() {
             return
         }
         val size = activeDisplaySize ?: return
-        startupRetryBudget.disconnected()
+        startupRetryBudget.disconnected(android.os.SystemClock.elapsedRealtime())
         startupRetryButton?.visibility = View.GONE
         appendLog(reason)
         activeScreenStreamTypes.clear()
@@ -5992,7 +5994,7 @@ class CarPlayHostActivity : ComponentActivity() {
     private fun shutdown(terminateProcess: Boolean, reason: String, completion: () -> Unit = {}) {
         if (!shuttingDown.compareAndSet(false, true)) { completion(); return }
         resetSidePanel()
-        startupRetryBudget.disconnected()
+        startupRetryBudget.disconnected(android.os.SystemClock.elapsedRealtime())
         restartGeneration += 1
         mainHandler.removeCallbacks(applyDisplaySize)
         val oldController = controller
