@@ -1,3 +1,11 @@
+# DiPlay 0.3.18 — 2026-11-06
+
+- Settle stable session retry budget at disconnect time to avoid latched recovery lockouts (IKTCRS).
+- One-shot audio starved event after 15s of zero received audio packets for rapid silence diagnosis (IKTCRS).
+- Claim-failure instrumentation and permission-window latency tracking for OEM USB contention diagnosis (IKTCRS).
+
+See [v0.3.18 release notes](docs/RELEASE-NOTES-0.3.18.md) for details.
+
 # DiPlay 0.3.17 — 2026-11-05
 
 - Head-unit hardware info card in Diagnostics and diagnostic report hardware summary (IKT54J): snapshot SoC/CPU, RAM, storage, display, USB devices, H.264 decoder, and static performance tier recommendations without device-unique identifiers.
