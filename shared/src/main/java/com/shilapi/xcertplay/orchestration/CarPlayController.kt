@@ -236,6 +236,10 @@ class CarPlayController(
     // Issue #305: deviceId of the iPhone whose USB permission request is
     // currently outstanding (0 = none); see doRequestIphonePermission.
     @Volatile private var iphonePermissionRequestDeviceId: Int = 0
+    /** IKTCRS: when the outstanding permission request was issued, so the
+     * grant can log the exposure window (an OEM service can claim the device
+     * while the user is still reading the dialog). */
+    @Volatile private var iphonePermissionRequestedAtMillis: Long = 0L
     private val availabilityPollGeneration = AtomicInteger(0)
     private var permissionPollGeneration = 0
     private var reenumerationAttempts = 0
@@ -2731,6 +2735,7 @@ class CarPlayController(
                 is IphoneUsbHost.PermissionRequest.Requested -> {
                     debugLog("wired iPhone USB permission requested")
                     iphonePermissionRequestDeviceId = device.deviceId
+                    iphonePermissionRequestedAtMillis = System.currentTimeMillis()
                     permissionGrant.set(false)
                     onStatus(CarPlayStatus.RequestingIphonePermission)
                     pollIphonePermission(device)
@@ -2752,7 +2757,13 @@ class CarPlayController(
                     // The system broadcast and the polling fallback can both observe the grant.
                     if (!permissionGrant.compareAndSet(false, true)) return
                     wiredChain(2, "USB permission granted")
-                    debugLog("wired iPhone USB permission granted")
+                    val requestedAt = iphonePermissionRequestedAtMillis
+                    if (requestedAt > 0L) {
+                        iphonePermissionRequestedAtMillis = 0L
+                        debugLog("wired iPhone USB permission granted after ${System.currentTimeMillis() - requestedAt}ms")
+                    } else {
+                        debugLog("wired iPhone USB permission granted")
+                    }
                     permissionPollGeneration++
                     when (phase) {
                         Phase.REENUMERATION, Phase.IPHONE -> {
