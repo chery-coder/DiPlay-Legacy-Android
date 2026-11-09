@@ -385,7 +385,8 @@ class IphoneUsbHost(
             val activeAfterClaim = LegacyUsbHostCompat.activeConfiguration(sharedConnection)
             diagnosticLog(
                 "usb mux claim iface=${usbMux.id} ok=${muxClaim.claimed} errno=${muxClaim.errno} " +
-                    "target=${configuration.id} active=${activeAfterClaim ?: "unknown"}",
+                    "target=${configuration.id} active=${activeAfterClaim ?: "unknown"} " +
+                    "claimFailures=${LegacyUsbHostCompat.claimFailureTotal()}",
             )
             if (!muxClaim.claimed) {
                 throw IphoneUsbException.DeviceUnavailable(

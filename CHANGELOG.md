@@ -1,15 +1,19 @@
-# DiPlay 0.3.17 (Pre-release) — 2026-11-04
+# DiPlay 0.3.18 — 2026-11-06
 
-- One Android mode instead of four: CarLife, the in-house AAP stack, the ADB mirroring path and the old `aa` fallback are gone, leaving the merged DiAuto receiver as the only implementation. The protocol table drops from five entries to four, and `PhoneLinkProtocol` separates `available`, `wired` and `exposed` so a protocol cannot be listed while its code is missing.
-- The update check no longer covers the settings page: a release found automatically appears as one row inside About instead of a dialog over the page a driver just opened.
-- The receiver follows DiPlay's language: below Android 13 it read DiAuto's own preference key, so the projection screen could stay in the system language while the settings page was Chinese.
-- The experimental Android mode switch moved to Advanced → Advanced connection; with it off nothing from the receiver initialises.
-- The projection screen no longer spins forever: with no phone connected it shows "No phone connected", the checks to make and a Back button visible from the start after 12 seconds, and a real first frame restores the previous behaviour.
-- Fix the foreground-service crash when Android mode is switched off (the receiver's notification channels were never created on that path).
-- Measure stage and reverse-gate ages on the monotonic clock (#373).
+- Settle stable session retry budget at disconnect time to avoid latched recovery lockouts (IKTCRS).
+- One-shot audio starved event after 15s of zero received audio packets for rapid silence diagnosis (IKTCRS).
+- Claim-failure instrumentation and permission-window latency tracking for OEM USB contention diagnosis (IKTCRS).
 
-See [v0.3.17-pre1 release notes](docs/RELEASE-NOTES-0.3.17-pre1.md) for details.
+See [v0.3.18 release notes](docs/RELEASE-NOTES-0.3.18.md) for details.
 
+# DiPlay 0.3.17 — 2026-11-05
+
+- Head-unit hardware info card in Diagnostics and diagnostic report hardware summary (IKT54J): snapshot SoC/CPU, RAM, storage, display, USB devices, H.264 decoder, and static performance tier recommendations without device-unique identifiers.
+- Hold video reference chain on stale drops to eliminate macroblock mosaic corruption, and trim stale audio backlog beyond 600ms stream time budget on packet starvation (IKT54J).
+- Ride out slow Bluetooth enumeration up to 30s during wireless bring-up, distinguish iAP2 timeout from hotspot failure, and throttle retry enable on stopped dongle stacks (IKT54J).
+- Measure stage and reverse-gate ages on the monotonic clock to eliminate invalid timestamps from uninitialised RTCs and clock jumps (#373).
+
+See [v0.3.17 release notes](docs/RELEASE-NOTES-0.3.17.md) for details.
 # DiPlay 0.3.16 — 2026-11-04
 
 - Re-front via launcher activity and pin squeeze guard to baseline (#363): start DiPlayActivity with NEW_TASK to genuinely drop stubborn launcher dock bars, and check squeeze aspect against the established baseline to eliminate latched borders.

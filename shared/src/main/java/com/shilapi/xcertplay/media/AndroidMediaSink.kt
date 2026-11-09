@@ -2021,6 +2021,8 @@ private class AudioRenderer(
     private var lastPlaybackHeadFrames: Long? = null
     private var maxWriteMs = 0L
     private var statsWindowStartNs = 0L
+    /** IKTCRS: consecutive stats windows with zero received packets. */
+    private var zeroRxWindows = 0
     private var statsLastUnderruns = 0
     private var bytesPerSecond = 0
     private val bufferProgress = AudioBufferProgress(if (format.channels >= 2) 4 else 2)
@@ -2939,12 +2941,13 @@ private class AudioRenderer(
             previous?.let { (current - it) and 0xffff_ffffL }
         }
         val queuedFrames = playbackHeadFrames?.let { (totalWrittenFrames - it).coerceAtLeast(0L) }
+        val windowRx = packetsReceived.getAndSet(0)
         val line = "audio stats audioType=${format.audioType} channel=$mappedChannel " +
             "routeType=${if (realSdkInt() >= 23) currentTrack?.routedDevice?.type ?: -1 else -1} codec=${format.codec} " +
             "trackState=${currentTrack?.state ?: -1} playState=${currentTrack?.playState ?: -1} " +
             "sampleRate=${currentTrack?.sampleRate ?: format.sampleRate} " +
             "trackBufferFrames=${if (realSdkInt() >= 23) currentTrack?.bufferSizeInFrames ?: -1 else -1} " +
-            "rx=${packetsReceived.getAndSet(0)} " +
+            "rx=$windowRx " +
             "dropped=${packetsDropped.getAndSet(0)} underruns=+${underruns - statsLastUnderruns} queue=${queue.size} " +
             "playing=$playbackStarted maxGapMs=${maxArrivalGapMs.getAndSet(0)} " +
             "sinceRxMs=${if (lastRx == 0L) -1 else (now - lastRx) / 1_000_000L} maxWriteMs=$maxWriteMs " +
@@ -2956,6 +2959,27 @@ private class AudioRenderer(
             "decoderDroppedTotal=$inputDropped outputBuffersTotal=$outputBuffers rebuffers=$rebufferCount ended=$force"
         Log.i(STATS_TAG, line)
         report(line)
+        // IKTCRS: surface sustained receive starvation as its own one-shot
+        // event. The per-window stats lines show rx=0, but a flat run of them
+        // is easy to miss in a 28k-line report; one explicit line marks when
+        // the phone stopped sending while this renderer stayed alive, which
+        // separates "iPhone stopped pushing" from "we dropped it". Purely a
+        // diagnostic: user-paused silence looks identical, so nothing acts on
+        // it. Fires once per starvation episode; re-arms when packets resume.
+        if (!force) {
+            if (windowRx == 0) {
+                zeroRxWindows++
+                if (zeroRxWindows == STARVED_WINDOWS) {
+                    report(
+                        "audio starved audioType=${format.audioType} " +
+                            "(no packets for ${STARVED_WINDOWS * (STATS_WINDOW_NS / 1_000_000)}ms " +
+                            "while the renderer is alive; informational only)",
+                    )
+                }
+            } else {
+                zeroRxWindows = 0
+            }
+        }
         if (format.codec != AudioCodecKind.LPCM) {
             // Keep this separate: the exported diagnostic recorder caps each line at 700 characters.
             val decoderLine = "Audio: decoder stats audioType=${format.audioType} codec=${format.codec} " +
@@ -3082,6 +3106,9 @@ private class AudioRenderer(
         const val PREBUFFER_WRITE_CHUNK_BYTES = 2 * 1024
         const val STATS_TAG = "DiPlay-AudioStats"
         const val STATS_WINDOW_NS = 5_000_000_000L
+        /** IKTCRS: zero-rx stats windows (3 x 5 s = 15 s) before the one-shot
+         * "audio starved" diagnostic line fires. */
+        const val STARVED_WINDOWS = 3
         const val DECODED_BUFFER_LOG_INTERVAL = 50
         // Issue #170: inputs before the degenerate-decoder check may fire (~5 s of AAC-LC).
         const val DEGENERATE_DECODER_MIN_INPUTS = 120
