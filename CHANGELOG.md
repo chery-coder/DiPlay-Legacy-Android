@@ -1,3 +1,11 @@
+# DiPlay 0.3.19 (Pre-release) — 2026-11-09
+
+- CarLife and the in-house AAP stack are back: 78 files, +12,037 lines and 88 unit tests (CarLife 25, AAP 63) restored from `ca16bb5^`. CarLife stays `wired = true, exposed = false` — six channels and the frame layer are in the tree, but there is still no screen, so the settings page does not offer it. The ADB mirroring UI and the old `aa` TCP fallback stay deleted; only the shared ADB transport came back, because `CarLifeAdbSession` needs it.
+- New manual entry for the restored stack: Settings → Connection → "Open the Android Auto desktop", listening on `adb forward tcp:5277 localabstract:aare_hu`. The receiver that starts by itself on USB is still DiAuto; the two use different transports but both touch 5277, so they must not run at the same time.
+- Carries the v0.3.18 mainline fixes (IKTCRS): retry budget settled at disconnect, one-shot audio starved event after 15 s, and claim-failure/permission-window instrumentation.
+
+See [v0.3.19-pre1 release notes](docs/RELEASE-NOTES-0.3.19-pre1.md) for details.
+
 # DiPlay 0.3.18 — 2026-11-06
 
 - Settle stable session retry budget at disconnect time to avoid latched recovery lockouts (IKTCRS).
