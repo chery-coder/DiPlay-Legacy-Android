@@ -6,11 +6,17 @@
 
 本文记录结论、证据，以及 CarLife 实现细节。
 
-> **当前状态（2026-11-04 起）**：CarLife 车机端实现已从仓库移除。安卓侧现在只保留合并进来的
-> DiAuto 接收器（`:autoreceiver`，见 `AA_MERGE_M0.md`）作为唯一实现；CarLife、自研 AAP、ADB 投屏
-> 三套并存的代码一并删除（提交 `ca16bb5`）。本文保留为**协议调研与设计记录**：第二、三节的实现细节
-> 描述的是已删除的代码，写在这里是因为真要恢复时这些坑（端口表、帧形状、触摸载荷布局）仍然成立。
-> 恢复入口见 git 历史与 `docs/ANDROID_MODE.md` 顶部说明。
+> **当前状态（2026-11-09 起）**：CarLife 车机端实现与自研 AAP 栈已**恢复到本仓库**（从 `ca16bb5` 的
+> 父提交取回）。CarLife 仍只有 `wired && !exposed`——六通道协议、帧层、protobuf 与 25 例单测都在，
+> 但没有 `CarLifeActivity`，设置页也不提供入口，所以 `PhoneLinkProtocol.CARLIFE` 依旧带
+> `hiddenReason`。自研 AAP 栈（`shared/.../aap` + `AapProjectionController` 等 + `:aapphone` 发送端
+> 样例）连同 63 例单测一并返回，并在连接页恢复「AAP 桌面」手动入口，与自动启动的 DiAuto 接收器
+> 并存（前者走 `adb forward` 的 TCP 5277，后者走 USB AOA，互不抢设备）。
+>
+> **仍然删除**：ADB 零安装投屏的界面层（`common/.../adb/AdbMirror*`、`AnnexBDecoder`）与旧的
+> `common/.../aa` 自建 TCP 协议栈。`shared/.../adb` 的传输层（`AdbSession` / `AdbTransport` /
+> `AnnexB` / `AdbCommands`）随 CarLife 一起恢复，因为 `CarLifeAdbSession` 依赖它。
+> 第二节的实现细节对应现在的代码，可直接按图索骥。
 
 ---
 
@@ -33,16 +39,16 @@ Android Auto 投影协议（AAP）本身是**协议**，不是 Google 独占的�
 |---|---|---|---|
 | iPhone | CarPlay | 什么都不装 | 已实现，`shared/transport` |
 | 国产安卓（小米 / OPPO / vivo / 荣耀 / 一加，GMS 与否都行） | AAP + AARE | 装一次 AARE | 已实现：DiAuto 接收器（实验性，默认关闭） |
-| 国产安卓（同上） | 百度 CarLife | 装百度 CarLife App | 已移除（`ca16bb5`），只留调研记录 |
-| 老安卓（无车机协议、不愿装 app） | ADB 投屏 | 开 USB 调试 | 已移除（`ca16bb5`） |
-| 华为鸿蒙 4.x（AOSP 内核，可装 APK） | AAP + AARE / CarLife | 装一次 | AAP 可用；CarLife 已移除 |
+| 国产安卓（同上） | 百度 CarLife | 装百度 CarLife App | 已恢复实现（`ca16bb5` 后取回），暂无界面入口 |
+| 老安卓（无车机协议、不愿装 app） | ADB 投屏 | 开 USB 调试 | 已移除（`ca16bb5`），仅传输层随 CarLife 恢复 |
+| 华为鸿蒙 4.x（AOSP 内核，可装 APK） | AAP + AARE / CarLife | 装一次 | AAP 可用；CarLife 实现已恢复、无入口 |
 | **纯血鸿蒙 NEXT（不支持 APK）** | HiCar（手机自带） | 装不了任何 APK | **做不了**，需 HiCar 认证 |
 
 最后一行是唯一真正无解的情况：纯血鸿蒙不跑 APK，AARE 与 CarLife 都装不上，而 HiCar 车机端要准入。
 这不是技术问题，见第一节。
 
 > 待验证的加分项：小米 CarWith / OPPO、vivo 的"车机互联"若兼容 CarLife 通道，那几款手机可能
-> **零安装**连上。本项目当前的 CarLife 实现已删除，这条只剩调研价值；真要试，得先按第四节把实现补回来。
+> **零安装**连上。CarLife 实现已经在本仓库里，只差一个 `CarLifeActivity` 就能试（见第四节）。
 
 ---
 
@@ -50,8 +56,8 @@ Android Auto 投影协议（AAP）本身是**协议**，不是 Google 独占的�
 
 | 协议 | 车机端能否自行实现 | 依据 | 手机构建要求 |
 |---|---|---|---|
-| **百度 CarLife** | **能**（本仓库已移除实现） | 车机端协议库与 Android 车机端 App 由百度以 Apache-2.0 开源 | 手机装"百度 CarLife"App（普通安装） |
-| **Android Auto 投影（AAP）** | **能**（已实现，由 DiAuto 提供） | 沿用 CarPlay 同一套自签证书 + TOFU，协议已用 AARE 源码核实 | 手机装 AARE（APK，无需 GMS） |
+| **百度 CarLife** | **能**（实现已恢复，未开放入口） | 车机端协议库与 Android 车机端 App 由百度以 Apache-2.0 开源 | 手机装"百度 CarLife"App（普通安装） |
+| **Android Auto 投影（AAP）** | **能**（两套：DiAuto 自动启动 + 自研栈手动入口） | 沿用 CarPlay 同一套自签证书 + TOFU，协议已用 AARE 源码核实 | 手机装 AARE（APK，无需 GMS） |
 | **华为 HiCar** | 不能 | 设备 SDK 官方未公开，需合作申请 → 准入函 → 签使用协议 → 认证验收 | 华为/荣耀手机自带 |
 | **ICCOA Carlink** | 不能 | 车端 SDK 由联盟发放，且**未通过认证的车机手机端不识别** | 小米/OPPO/vivo 系统内置 |
 | CarPlay（对照） | 能（已实现） | DiPlay 现有 `shared/transport` 9000+ 行 | 零安装，iOS 系统内置 |
@@ -133,7 +139,7 @@ HU → MD  VIDEO_ENCODER_START
 小端 u32，8 字节。且 **DOWN / MOVE / UP 各有独立消息类型**，类型本身就表达了手势，不需要去猜
 `S_TOUCH_ACTION.action` 的枚举值（那个只写在未公开的 SPC 文档里）。
 
-### 2.6 代码位置（已删除，仅作记录）
+### 2.6 代码位置
 
 | 文件 | 作用 |
 |---|---|
@@ -144,8 +150,9 @@ HU → MD  VIDEO_ENCODER_START
 | `shared/.../link/PhoneLinkProtocol.kt` | 协议状态表（`available` / `wired` / `exposed`，见 2.7） |
 | `common/.../carlife/CarLifeAdbSession.kt` | 会话：开通道、握手、拉视频 NAL、发触摸 |
 
-视频复用 `shared/.../adb/AnnexB.kt` 的流式 NAL 切分与 `common/.../adb/AnnexBDecoder.kt` 的
-`MediaCodec` 解码——CarLife 与 `screenrecord` 一样给的是 Annex-B 裸流。
+视频复用 `shared/.../adb/AnnexB.kt` 的流式 NAL 切分——CarLife 与 `screenrecord` 一样给的是
+Annex-B 裸流。（`common/.../adb/AnnexBDecoder.kt` 那个 `MediaCodec` 解码器随 ADB 投屏一起删掉了，
+本次没有恢复：CarLife 还没有画面入口，等 `CarLifeActivity` 落地时再一起补。）
 
 ### 2.7 状态表的三个字段
 
@@ -161,29 +168,30 @@ HU → MD  VIDEO_ENCODER_START
 `wired && !exposed` 时非空、任何驱动触达不到的协议都必须写出理由。因此 `offered()`（= `exposed`）
 才是设置页能承诺的集合。
 
-CarLife 当初正是 `wired && !exposed` 的情形（实现完整、没有入口），`hiddenReason` 就是为它加的。
-现在这条实现整条删掉，CarLife 也就不再是表里的条目：一张列着已经没有代码的协议的表，正是这三个
-字段要防的那种谎。表里剩下 CarPlay 与 Android Auto（均可提供）、HiCar 与 ICCOA Carlink（有阻断
-原因）。
+CarLife 正是 `wired && !exposed` 的情形（实现完整、没有入口），`hiddenReason` 就是为它加的；实现
+恢复后这个字段重新有了用处。表里现在是五个条目：CarPlay 与 Android Auto 可提供，CarLife 已实现但
+没有入口（`wiredButHidden()` 单独列它），HiCar 与 ICCOA Carlink 带阻断原因。
 
-## 三、验证状态（已删除代码曾经的状态）
+## 三、验证状态
 
-**曾用 JVM 单测钉住（25 + 5 个）**：头长度与字节序、两种头形状、超长载荷拒绝、头跨读断裂、截断
-报错、varint 边界（0/127/128/16383/`Int.MAX_VALUE`/负数 10 字节）、四条消息往返、未知字段跳过、
-触摸 8 字节布局、letterbox 黑边落点丢弃、端口表与百度常量一致。这些测试随实现一并删除。
+**JVM 单测（25 例，本次恢复后重跑全绿）**：头长度与字节序、两种头形状、超长载荷拒绝、头跨读断裂、
+截断报错、varint 边界（0/127/128/16383/`Int.MAX_VALUE`/负数 10 字节）、四条消息往返、未知字段跳过、
+触摸 8 字节布局、letterbox 黑边落点丢弃、端口表与百度常量一致。命令：
+`./gradlew :shared:testDebugUnitTest --tests "com.shilapi.xcertplay.carlife.*"`。
 
 **从未验证**：真实握手、视频出画、触摸回传、音频。模拟器装不了 CarLife 的完整服务（需要其账户与
-连接模式）。也就是说这条路径**在删除前都没上过真机**，属于"写得完整但没人用过"的代码。
+连接模式）。也就是说这条路径**至今没上过真机**，属于"写得完整但没人用过"的代码。
 
-## 四、若恢复，要做什么
+## 四、还差什么才能跑起来
 
-1. `CarLifeActivity`：SurfaceView + letterbox + 触摸按画面矩形归一化，接 `CarLifeAdbSession`。
-2. 恢复 ADB 传输层：`CarLifeAdbSession` 依赖 `shared/.../adb/AdbSession.kt`（已随投屏删除），
-   需要一并恢复，或改为直接复用 DiAuto 内部的 ADB 代理。
+1. `CarLifeActivity`：SurfaceView + letterbox + 触摸按画面矩形归一化，接 `CarLifeAdbSession`
+   （传输层已随本次恢复一并回来，不需要再补 `AdbSession`）。
+2. 视频解码：把当初的 `AnnexBDecoder`（`MediaCodec`）补回来，或在 Activity 里直接喂
+   `shared/.../adb/AnnexB.kt` 切出的 NAL。
 3. 音频：MEDIA 通道 PCM → `AudioTrack`；TTS 通道单独一路，避免导航播报被音乐覆盖。
 4. 真机抓日志：握手失败最常见的原因是 CarLife App 没进入 USB 模式，或手机侧端口没起来。
 
-删除前的完整实现见提交 `43b440e`（`shared/.../carlife/` 与其 25 例测试）。
+删除前的完整实现见提交 `43b440e`；本次从 `ca16bb5^` 取回，25 例测试随之返回。
 
 ## 五、许可
 

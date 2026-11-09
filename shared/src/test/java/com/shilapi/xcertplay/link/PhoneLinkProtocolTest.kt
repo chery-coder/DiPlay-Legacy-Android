@@ -26,6 +26,17 @@ class PhoneLinkProtocolTest {
     }
 
     @Test
+    fun carlifeIsWiredButNotOffered() {
+        val carlife = PhoneLinkProtocol.CARLIFE
+        assertTrue(carlife.available)
+        assertTrue(carlife.wired)
+        assertFalse(carlife.exposed)
+        assertTrue(!carlife.hiddenReason.isNullOrBlank())
+        assertFalse(PhoneLinkProtocol.offered().contains(carlife))
+        assertEquals(listOf(carlife), PhoneLinkProtocol.wiredButHidden())
+    }
+
+    @Test
     fun huaweiAndTheAllianceAreBlockedWithAReason() {
         val blocked = PhoneLinkProtocol.blocked()
         assertEquals(
@@ -57,18 +68,22 @@ class PhoneLinkProtocolTest {
         }
     }
 
-    /** Every protocol is either offered or blocked: no third state hiding in the table. */
+    /** Every protocol is in exactly one of the three buckets: offered, wired-but-hidden, blocked. */
     @Test
-    fun theTwoSetsCoverEveryProtocolExactlyOnce() {
-        val all = PhoneLinkProtocol.entries.toSet()
-        assertEquals(all, (PhoneLinkProtocol.offered() + PhoneLinkProtocol.blocked()).toSet())
-        assertTrue(PhoneLinkProtocol.offered().intersect(PhoneLinkProtocol.blocked().toSet()).isEmpty())
+    fun theThreeBucketsPartitionEveryProtocol() {
+        val offered = PhoneLinkProtocol.offered().toSet()
+        val hidden = PhoneLinkProtocol.wiredButHidden().toSet()
+        val blocked = PhoneLinkProtocol.blocked().toSet()
+        assertEquals(PhoneLinkProtocol.entries.toSet(), offered + hidden + blocked)
+        assertTrue(offered.intersect(hidden).isEmpty())
+        assertTrue(offered.intersect(blocked).isEmpty())
+        assertTrue(hidden.intersect(blocked).isEmpty())
     }
 
     @Test
     fun lookupByStoredNameCircle() {
-        assertEquals(PhoneLinkProtocol.ANDROID_AUTO, PhoneLinkProtocol.fromName("ANDROID_AUTO"))
-        assertNull(PhoneLinkProtocol.fromName("CARLIFE"))
+        assertEquals(PhoneLinkProtocol.CARLIFE, PhoneLinkProtocol.fromName("CARLIFE"))
+        assertNull(PhoneLinkProtocol.fromName("CARLIFE_V2"))
         assertNull(PhoneLinkProtocol.fromName(null))
     }
 }

@@ -1349,6 +1349,22 @@ class DiPlayActivity : ComponentActivity() {
             card.addView(label(getString(R.string.settings_phone_type_hint), 14, MUTED).apply {
                 setPadding(0, dp(4), 0, 0)
             })
+            // The self-written AAP head unit, as opposed to the merged DiAuto receiver that starts by
+            // itself. The phone keeps drawing its own car UI and this unit only renders what it is
+            // sent, so touches and keys travel back over the same link. Useful when the phone runs a
+            // sender this unit can reach over adb forward (AARE over TCP) instead of USB AOA.
+            if (Build.VERSION.SDK_INT >= 21) {
+                card.addView(button(getString(R.string.aa_desktop_open), true) {
+                    startActivity(AndroidAutoActivity.intentForListening(this@DiPlayActivity))
+                }, matchButton(12, 60))
+                card.addView(label(getString(R.string.aap_receiver_hint), 14, MUTED).apply {
+                    setPadding(0, dp(4), 0, 0)
+                })
+            } else {
+                card.addView(label(getString(R.string.aap_receiver_needs_api), 14, MUTED).apply {
+                    setPadding(0, dp(4), 0, 0)
+                })
+            }
         }
         filteredSection(content, SettingsSection.USB_BLUETOOTH,
             getString(R.string.settings_usb_bluetooth_title), R.drawable.ic_dp_connection, ::usbBluetoothSettings)

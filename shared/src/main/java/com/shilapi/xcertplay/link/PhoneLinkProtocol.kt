@@ -7,12 +7,11 @@ package com.shilapi.xcertplay.link
  * car side is licensed, not published, so neither can be built by a third party at all. Writing that
  * down next to the one that *can* be built is the difference between a roadmap and a wish list.
  *
- * The table used to carry CarLife and the ADB mirror as well. Both implementations were removed with
- * the rest of the hand-written Android stack once the merged DiAuto receiver covered Android Auto
- * end to end; `docs/PHONE_LINK_PROTOCOLS.md` records what they did and which commits to look at if
- * either is ever wanted back. They are therefore not entries here: a table that lists code which no
- * longer exists is exactly the kind of claim [available], [wired] and [exposed] were split apart to
- * prevent.
+ * The table used to carry the ADB mirror as well. That implementation was removed once the merged
+ * DiAuto receiver covered Android Auto end to end; `docs/PHONE_LINK_PROTOCOLS.md` records what it did
+ * and which commits to look at if it is ever wanted back. CarLife is the other half of that removal
+ * and is back in the table, because the six-channel head unit code exists in this tree again — it
+ * still has no screen, which is exactly what [exposed] is for.
  *
  * Three separate questions, answered separately: [available] is whether anything outside the repo
  * stands in the way, [wired] is whether the code exists in this tree, and [exposed] is whether the
@@ -73,6 +72,29 @@ enum class PhoneLinkProtocol(
     ),
 
     /**
+     * Baidu CarLife.
+     *
+     * The head-unit half is published by Baidu under Apache-2.0 (`CarLife-Vehicle-Lib` and
+     * `CarLife-Android-Vehicle` in `ApolloAuto/apollo-DuerOS`), including the `.proto` files, the six
+     * channel ports and the `adb forward` wiring, so this one is implemented in
+     * `com.shilapi.xcertplay.carlife` rather than merely planned.
+     *
+     * It has no screen yet: the code sits behind [wired] with no button anywhere in the app, so the
+     * settings page must not claim it as something the driver can pick. That is what [exposed] is for.
+     *
+     * The phone needs Baidu's CarLife app, which is a normal install — the same kind of "you need the
+     * app" CarPlay avoids only because Apple ships it in the OS.
+     */
+    CARLIFE(
+        "百度 CarLife",
+        available = true,
+        wired = true,
+        exposed = false,
+        blockedReason = null,
+        hiddenReason = "传输层与六通道已实现，但还没有设置页入口",
+    ),
+
+    /**
      * Huawei HiCar.
      *
      * Blocked, and not for lack of skill: Huawei does not publish the device SDK at all. Their own
@@ -123,6 +145,9 @@ enum class PhoneLinkProtocol(
     companion object {
         /** What the settings screen can offer today — i.e. what the driver can actually start. */
         fun offered(): List<PhoneLinkProtocol> = entries.filter { it.exposed }
+
+        /** Built and tested, but with no entry point yet. Do not present these as selectable. */
+        fun wiredButHidden(): List<PhoneLinkProtocol> = entries.filter { it.wired && !it.exposed }
 
         /** Everything blocked on a licence, with the reason, so the UI can explain rather than omit. */
         fun blocked(): List<PhoneLinkProtocol> = entries.filter { !it.available }

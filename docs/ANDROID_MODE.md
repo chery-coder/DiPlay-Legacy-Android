@@ -1,19 +1,25 @@
 # Android mode
 
-> **当前实现（2026-11-04 起）**：安卓模式就是合并进来的 DiAuto 接收器（`:autoreceiver`，
-> 见 `AA_MERGE_M0.md`）。手机装 AARE 作为 AAP 发送端，车机侧由 DiAuto 完成 AOA 握手、双向 TLS、
-> 视频与输入通道。插上安卓手机时 `CarPlayHostActivity` 的 `MirrorRuntime` 直接调
-> `DiAutoReceiver.start`，设置页 Advanced 里的开关只管它开不开（默认关）。
+> **当前实现（2026-11-09 起）**：自动接管安卓手机的仍然是合并进来的 DiAuto 接收器
+> （`:autoreceiver`，见 `AA_MERGE_M0.md`）。手机装 AARE 作为 AAP 发送端，车机侧由 DiAuto 完成
+> AOA 握手、双向 TLS、视频与输入通道。插上安卓手机时 `CarPlayHostActivity` 的 `MirrorRuntime`
+> 直接调 `DiAutoReceiver.start`，设置页 Advanced 里的开关只管它开不开（默认关）。
 >
-> 本文其余部分描述的是**已经删除的 ADB 零安装路径**（车机当 USB host、跑手机自带 `adbd` +
+> 自研 AAP 栈（`shared/.../aap` + `AndroidAutoActivity`）已随 2026-11-09 的恢复回到仓库，作为
+> **手动入口**存在：【设置】→【连接】→「打开 Android Auto 桌面」，监听 `adb forward` 过来的
+> TCP 5277。它和 DiAuto 是同一协议的两套实现，互不抢占 USB 设备；日常使用走 DiAuto，这一套用于
+> 没有 USB AOA 的环境与看协议日志。
+>
+> 本文其余部分描述的是**仍然删除的 ADB 零安装路径**（车机当 USB host、跑手机自带 `adbd` +
 > `screenrecord` + `input`，手机不装任何东西）。这条路径在提交 `ca16bb5` 中整体移除，原因见下，
-> 内容保留作为设计记录与恢复参考。
+> 内容保留作为设计记录与恢复参考（`shared/.../adb` 的传输层因为 CarLife 需要已经恢复，缺的是
+> `AdbMirrorActivity` 与解码/注入那一层）。
 >
 > **为什么删**：它和 DiAuto 覆盖同一件事（把安卓手机的画面放到车机上），但在真实手机上需要
 > 用户先开 USB 调试并每台手机授权一次，`input` 注入在 MIUI 等 ROM 上还要额外开"USB 调试（安全设置）"、
 > 需要登录账号，触摸延迟 100–300 ms，且没有音频。DiAuto 走 AAP 协议，画面与输入都由手机自己画出
 > 和接收，没有这些问题；代价是手机要装一个 APK。两条路同时维护的结果是两套半成品，删掉弱的那套
-> 之后 `:autoreceiver` 是唯一的安卓实现。
+> 之后 `:autoreceiver` 是默认的安卓实现。
 
 DiPlay is a CarPlay head unit: the car is the USB host, the phone is the device, and the driver plugs a
 cable in and sees the phone's screen. This file recorded how the same experience was built for an

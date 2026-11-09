@@ -855,6 +855,24 @@
     <string name="settings_usb_debugging_open_settings">Open Developer options</string>
     <!-- Android Auto protocol (AAP): the phone runs its own sender, the car draws the phone's home
          screen. Separate from the captured "Android mode" above, which needs no phone app. -->
+    <string name="aap_receiver_hint">The car waits for a phone on this port. Install the sender app on the Android phone, point it at this car\'s address, and the phone\'s own home screen appears here with the car\'s touch and keys driving it.</string>
+    <string name="aap_receiver_needs_api">The Android Auto link needs Android 5.0 or newer</string>
+    <string name="aa_desktop_title">Android Auto</string>
+    <string name="aa_desktop_starting">Starting…</string>
+    <string name="aa_desktop_reconnecting">Reconnecting…</string>
+    <string name="aa_desktop_connected">Connected</string>
+    <string name="aa_desktop_disconnected">Disconnected</string>
+    <string name="aa_desktop_video_ready">Video link up, waiting for the first frame…</string>
+    <string name="aa_desktop_phone_unplugged">The phone was unplugged</string>
+    <string name="aa_desktop_waiting_usb_permission">Waiting for USB permission</string>
+    <string name="aa_desktop_waiting_hint">Plug the phone into a data port, or open AARE on it and point it at this car. The car draws the phone\'s dashboard itself; nothing is mirrored.</string>
+    <string name="aa_desktop_phone_line">Phone: %1$s</string>
+    <string name="aa_desktop_usb_hint">Setting up Android Auto over USB…</string>
+    <string name="aa_desktop_network_hint">Waiting for the phone on this port (adb forward tcp:5277 localabstract:aare_hu)</string>
+    <string name="aa_desktop_dialing">Connecting to %1$s…</string>
+    <string name="aa_desktop_leave">Back to DiPlay</string>
+    <string name="aa_desktop_show_log">Log</string>
+    <string name="aa_desktop_open">Open the Android Auto desktop</string>
     <string name="aa_injector_description">Lets the car head unit tap and swipe on this phone while its screen is mirrored.</string>
     <!-- Android Auto desktop: the car hands the whole screen to the phone's own car UI. -->
     <string name="settings_android_receiver_status">Android Auto receiver</string>

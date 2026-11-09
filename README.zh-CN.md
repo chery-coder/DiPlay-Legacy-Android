@@ -56,7 +56,8 @@
 - **默认关闭**：开关在【设置】→【高级】→【高级连接】→「安卓模式（实验性）」，关闭时 CarPlay 的行为与现在完全一致。
 - **与 CarPlay 互斥**：两者不会同时运行；开着安卓模式时插入 iPhone 不会自动抢会话。
 - **手机端需要装一次 AARE**（无需 GMS）。这不是 Google 认证的 Android Auto 实现，能否连上取决于手机、系统上的 Android Auto 应用与车机，不做兼容性保证。
-- **只保留这一个安卓实现**：早期分支里的 CarLife、自研 AAP 协议栈与 ADB 零安装投屏已全部删除（`ca16bb5`），协议调研留在 [手机互联协议](docs/PHONE_LINK_PROTOCOLS.md)。
+- **自动启动的是 DiAuto，另有一处手动入口**：插线后由 `:autoreceiver` 接管；【设置】→【连接】里的「打开 Android Auto 桌面」仍可手动启动自研 AAP 栈（走 `adb forward` 的 TCP 5277，与 USB 路径互不抢占），用于没有 USB AOA 或需要看日志的场合。
+- **另外两套代码**：CarLife 车机端（六通道协议 + 25 例单测）与自研 AAP 栈已于 2026-11-09 取回，CarLife 仍无界面入口；ADB 零安装投屏与旧的 `aa` TCP 协议栈保持删除。细节见 [手机互联协议](docs/PHONE_LINK_PROTOCOLS.md)。
 - 合并过程与模块边界见 [DiAuto 合并记录](docs/AA_MERGE_M0.md)，模拟器逐项验证见 [安卓模式验证记录](docs/AA_M5_EMULATOR_VALIDATION.md)。
 
 ---
