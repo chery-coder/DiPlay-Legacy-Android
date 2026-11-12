@@ -116,7 +116,8 @@ class ExistingWifiManagerTest {
         val usb = mock(Network::class.java)
         `when`(connectivity.allNetworks).thenReturn(arrayOf(network, usb))
         doReturn(capabilities(NetworkCapabilities.TRANSPORT_ETHERNET)).`when`(connectivity).getNetworkCapabilities(usb)
-        `when`(connectivity.getLinkProperties(usb)).thenReturn(link("192.0.2.20/24"))
+        val usbLink = link("192.0.2.20/24")
+        `when`(connectivity.getLinkProperties(usb)).thenReturn(usbLink)
         manager().use {
             val result = start(it)
             assertEquals("192.0.2.10", result.hostAddress!!.hostAddress)
