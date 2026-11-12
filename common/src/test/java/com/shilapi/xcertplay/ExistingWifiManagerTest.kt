@@ -91,6 +91,63 @@ class ExistingWifiManagerTest {
         manager().use { assertEquals("192.0.2.10", start(it).hostAddress!!.hostAddress) }
     }
 
+    @Test fun usbSharedNetworkAttachesWithoutWifiInfo() {
+        doReturn(capabilities(NetworkCapabilities.TRANSPORT_ETHERNET)).`when`(connectivity).getNetworkCapabilities(network)
+        `when`(wifi.connectionInfo).thenThrow(SecurityException("Wi-Fi is off"))
+        manager().use {
+            val result = start(it)
+            assertEquals(WirelessHotspotBackend.EXISTING_WIFI, result.backend)
+            assertEquals("192.0.2.10", result.hostAddress!!.hostAddress)
+            assertEquals(iface.name, result.interfaceName)
+            assertEquals(0, result.channel)
+            assertNull(result.frequencyMHz)
+            assertEquals("Auto", result.bandLabel)
+            assertEquals("Pocket Wi-Fi", result.ssid)
+            assertEquals("pocket-password", result.passphrase)
+            assertNull(result.accessPointBssid)
+            val line = DiagnosticRedactor.redact(diagnostics.single { line -> line.contains("Existing Wi-Fi attached") })!!
+            assertTrue(line.contains("via=usb-network"))
+            assertTrue(line.contains("channel=auto"))
+        }
+        verify(wifi, never()).connectionInfo
+    }
+
+    @Test fun wifiNetworkWinsOverUsbSharedNetwork() {
+        val usb = mock(Network::class.java)
+        `when`(connectivity.allNetworks).thenReturn(arrayOf(network, usb))
+        doReturn(capabilities(NetworkCapabilities.TRANSPORT_ETHERNET)).`when`(connectivity).getNetworkCapabilities(usb)
+        `when`(connectivity.getLinkProperties(usb)).thenReturn(link("192.0.2.20/24"))
+        manager().use {
+            val result = start(it)
+            assertEquals("192.0.2.10", result.hostAddress!!.hostAddress)
+            assertEquals(36, result.channel)
+            assertTrue(diagnostics.none { line -> line.contains("via=usb-network") })
+        }
+    }
+
+    @Test fun refusesAmbiguousUsbSharedNetworks() {
+        val other = mock(Network::class.java)
+        `when`(connectivity.allNetworks).thenReturn(arrayOf(network, other))
+        doReturn(capabilities(NetworkCapabilities.TRANSPORT_ETHERNET)).`when`(connectivity).getNetworkCapabilities(network)
+        doReturn(capabilities(NetworkCapabilities.TRANSPORT_ETHERNET)).`when`(connectivity).getNetworkCapabilities(other)
+        manager().use { assertTrue(assertThrows(IOException::class.java) { start(it) }.message!!.contains("Multiple")) }
+    }
+
+    @Test fun usbSharedNetworkLossRestartsSession() {
+        doReturn(capabilities(NetworkCapabilities.TRANSPORT_ETHERNET)).`when`(connectivity).getNetworkCapabilities(network)
+        manager().use {
+            start(it)
+            callback.onLost(network)
+            assertEquals(1, changes)
+        }
+    }
+
+    @Test fun usbSharedNetworkWithoutUsableAddressTimesOut() {
+        doReturn(capabilities(NetworkCapabilities.TRANSPORT_ETHERNET)).`when`(connectivity).getNetworkCapabilities(network)
+        properties.setLinkAddresses(emptyList())
+        manager().use { assertTrue(assertThrows(IOException::class.java) { start(it, 1) }.message!!.contains("not connected")) }
+    }
+
     @Test fun publishesIpv4AndKeepsTheScopedLinkLocalAsSecondary() {
         properties.setLinkAddresses(properties.linkAddresses + linkAddress("fe80::1234/64"))
         manager().use {

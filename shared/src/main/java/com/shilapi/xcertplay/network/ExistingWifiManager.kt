@@ -18,7 +18,10 @@ import java.net.InetAddress
 import java.net.NetworkInterface
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Attaches to an existing station network. Never creates an AP, joins Wi-Fi or changes routing. */
+/** Attaches to an existing station network. Never creates an AP, joins Wi-Fi or changes routing.
+ * When no Wi-Fi network is present, a USB-shared network (portable Wi-Fi over RNDIS/ECM) or a
+ * wired Ethernet link on the same LAN is accepted instead; the saved Wi-Fi credentials still
+ * reach the iPhone over Bluetooth, and the channel stays unknown (0/Auto). */
 class ExistingWifiManager(
     context: Context,
     private val ssid: String,
@@ -90,29 +93,51 @@ class ExistingWifiManager(
         val started = System.nanoTime()
         while (!closed) {
             // INTERNET/VALIDATED and the default route do not identify the CarPlay LAN.
-            val networks = connectivity.allNetworks.filter { network ->
+            val allNetworks = connectivity.allNetworks
+            val wifiNetworks = allNetworks.filter { network ->
                 connectivity.getNetworkCapabilities(network)?.let {
                     it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
                         !it.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
                 } == true
             }
-            if (networks.size > 1) throw IOException("Multiple Wi-Fi networks are active; keep one existing Wi-Fi connection")
-            val network = networks.singleOrNull()
-            val properties = network?.let(connectivity::getLinkProperties)
-            val name = properties?.interfaceName
-            val iface = name?.let { runCatching { NetworkInterface.getByName(it) }.getOrNull() }
-            val address = if (iface == null) null else properties?.let {
-                wirelessHostAddress(it.linkAddresses.map { link -> link.address }, iface.index)
+            if (wifiNetworks.size > 1) throw IOException("Multiple Wi-Fi networks are active; keep one existing Wi-Fi connection")
+            val wifiCandidate = wifiNetworks.singleOrNull()?.let { network ->
+                linkDetails(network)?.let { SelectedLink(network, it, viaUsbNetwork = false) }
             }
-            if (network != null && name != null && address != null) {
-                val addresses = existingWifiHostAddresses(properties.linkAddresses.map { it.address }, iface!!.index)
+            // A USB-shared network is the fallback only when no Wi-Fi network is present at
+            // all: a live Wi-Fi connection always wins, so existing setups never flip
+            // transports while Wi-Fi is still associating.
+            val usbCandidate = if (wifiNetworks.isEmpty()) {
+                val usbNetworks = allNetworks.filter { network ->
+                    connectivity.getNetworkCapabilities(network)?.let {
+                        it.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) &&
+                            !it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+                            !it.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+                    } == true
+                }
+                if (usbNetworks.size > 1) throw IOException("Multiple USB-shared networks are active; keep one USB network connection")
+                usbNetworks.singleOrNull()?.let { network ->
+                    linkDetails(network)?.let { SelectedLink(network, it, viaUsbNetwork = true) }
+                }
+            } else null
+            val candidate = wifiCandidate ?: usbCandidate
+            if (candidate != null) {
+                val network = candidate.network
+                val name = candidate.link.name
+                val iface = candidate.link.iface
+                val address = candidate.link.address
+                val addresses = candidate.link.addresses
+                val viaUsbNetwork = candidate.viaUsbNetwork
+                // A USB-shared network has no station identity: no SSID to match, no channel
+                // to observe, no AP address, and no station snapshot worth consulting. The
+                // saved credentials still go to the iPhone over Bluetooth.
                 val capabilities = connectivity.getNetworkCapabilities(network)
-                val networkInfo = if (Build.VERSION.SDK_INT >= 31) capabilities?.transportInfo as? WifiInfo else null
+                val networkInfo = if (!viaUsbNetwork && Build.VERSION.SDK_INT >= 31) capabilities?.transportInfo as? WifiInfo else null
                 // On-demand capabilities can redact SSID/BSSID even when the legacy station
                 // snapshot can supply them. A non-null redacted object must not hide that input.
                 @Suppress("DEPRECATION")
-                val stationInfo = try { wifi.connectionInfo } catch (_: SecurityException) { null }
-                val info = listOfNotNull(networkInfo, stationInfo).firstOrNull { readableSsid(it) != null }
+                val stationInfo = if (viaUsbNetwork) null else try { wifi.connectionInfo } catch (_: SecurityException) { null }
+                val info = if (viaUsbNetwork) null else listOfNotNull(networkInfo, stationInfo).firstOrNull { readableSsid(it) != null }
                     ?: networkInfo ?: stationInfo
                 val liveSsid = readableSsid(info)
                 if (liveSsid != null && liveSsid != ssid) {
@@ -122,7 +147,7 @@ class ExistingWifiManager(
                 val channel = frequency?.let(::wifiFrequencyMhzToChannel) ?: 0
                 val apBssid = accessPointAddress(info?.bssid)
                 val observedSecurity = if (Build.VERSION.SDK_INT >= 31 && info != null) info.currentSecurityType else -1
-                if (Build.VERSION.SDK_INT >= 31) {
+                if (!viaUsbNetwork && Build.VERSION.SDK_INT >= 31) {
                     when (observedSecurity) {
                         WifiInfo.SECURITY_TYPE_OPEN -> if (passphrase.isNotEmpty()) {
                             throw IOException("Connected Wi-Fi is open; clear the saved Wi-Fi password")
@@ -148,7 +173,7 @@ class ExistingWifiManager(
                             removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED)
                         }
                     }
-                        .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                        .addTransportType(if (viaUsbNetwork) NetworkCapabilities.TRANSPORT_ETHERNET else NetworkCapabilities.TRANSPORT_WIFI)
                         .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build(), checkNotNull(callback))
                     callbackRegistered = true
                 }
@@ -157,25 +182,54 @@ class ExistingWifiManager(
                 if (current == null || !sameLink(current) || invalidated.get()) {
                     throw IOException("Existing Wi-Fi changed during startup; connect again")
                 }
-                onDiagnostic("Existing Wi-Fi attached iface=$name host=${address.hostAddress} " +
-                    "networkNameReadable=${liveSsid != null} channel=$channel security=${security()} " +
-                    "receiverIdentity=saved")
+                if (viaUsbNetwork) {
+                    onDiagnostic("Existing Wi-Fi attached iface=$name via=usb-network host=${address.hostAddress} " +
+                        "networkNameReadable=false channel=auto security=${security()} receiverIdentity=saved")
+                } else {
+                    onDiagnostic("Existing Wi-Fi attached iface=$name host=${address.hostAddress} " +
+                        "networkNameReadable=${liveSsid != null} channel=$channel security=${security()} " +
+                        "receiverIdentity=saved")
+                }
                 return WirelessHotspotInfo(ssid, passphrase, security(), channel, frequency,
                     // The router's BSSID is not this receiver's AirPlay device identity.
                     null, name, address, when {
-                        frequency == null -> "Auto"
+                        viaUsbNetwork || frequency == null -> "Auto"
                         frequency < 2500 -> "2.4 GHz"
                         frequency < 5955 -> "5 GHz"
                         else -> "6 GHz"
                     }, WirelessHotspotBackend.EXISTING_WIFI, hostAddresses = addresses, accessPointBssid = apBssid)
             }
             if ((System.nanoTime() - started) / 1_000_000 >= timeoutMillis) {
-                throw IOException("Existing Wi-Fi is not connected or has no usable address. Connect both devices to the same Wi-Fi in system settings")
+                throw IOException("Existing Wi-Fi is not connected or has no usable address. Connect both devices to the same Wi-Fi in system settings, or use a USB-shared network with Wi-Fi off")
             }
             Thread.sleep(200)
         }
         throw IOException("Existing Wi-Fi attachment was cancelled")
     }
+
+    /** Link properties plus a usable host address, or null when the network cannot serve the LAN yet. */
+    @androidx.annotation.RequiresApi(21)
+    private fun linkDetails(network: Network): LinkDetails? {
+        val properties = connectivity.getLinkProperties(network) ?: return null
+        val name = properties.interfaceName ?: return null
+        val iface = runCatching { NetworkInterface.getByName(name) }.getOrNull() ?: return null
+        val linkAddresses = properties.linkAddresses.map { link -> link.address }
+        val address = wirelessHostAddress(linkAddresses, iface.index) ?: return null
+        return LinkDetails(name, iface, address, existingWifiHostAddresses(linkAddresses, iface.index))
+    }
+
+    private data class LinkDetails(
+        val name: String,
+        val iface: NetworkInterface,
+        val address: InetAddress,
+        val addresses: List<InetAddress>,
+    )
+
+    private data class SelectedLink(
+        val network: Network,
+        val link: LinkDetails,
+        val viaUsbNetwork: Boolean,
+    )
 
     @androidx.annotation.RequiresApi(21)
     private fun sameLink(properties: LinkProperties): Boolean =
