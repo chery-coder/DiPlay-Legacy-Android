@@ -1,3 +1,11 @@
+# DiPlay 0.3.20 — 2026-11-12
+
+- Accept USB-shared networks (RNDIS/ECM portable Wi-Fi or wired Ethernet) on the same LAN in Existing Wi-Fi mode when no Wi-Fi network is active, while keeping live Wi-Fi preferred (IKU53B).
+- Support both modern `NetworkCallback` (`TRANSPORT_ETHERNET`) and KitKat interface selection paths, refusing ambiguous multiple USB-shared networks.
+- Fix nested Mockito stubbing in `ExistingWifiManagerTest.wifiNetworkWinsOverUsbSharedNetwork`.
+
+See [v0.3.20 release notes](docs/RELEASE-NOTES-0.3.20.md) for details.
+
 # DiPlay 0.3.19 — 2026-11-12
 
 - Fall back to Gitee Releases mirror for in-app update discovery when GitHub discovery fails (network, HTTP, or rate limit), while keeping GitHub-first and enforcing strict tag, URL, and SHA-256 attachment validation.
