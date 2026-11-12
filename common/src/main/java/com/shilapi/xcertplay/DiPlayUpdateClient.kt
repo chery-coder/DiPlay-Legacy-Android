@@ -17,7 +17,12 @@ import okhttp3.Protocol
 import okhttp3.TlsVersion
 import okhttp3.OkUrlFactory
 
-/** GitHub-only updates with a domestic HTTPS mirror for release assets. */
+/**
+ * GitHub-first updates with a Gitee mirror fallback: when GitHub release
+ * discovery is unreachable, the same release shape is read from the Gitee
+ * mirror (stable tag, exact canonical URLs, APK + SHA-256 attachments).
+ * Release downloads additionally prefer domestic HTTPS relays.
+ */
 internal object DiPlayUpdateClient {
     private const val REPO = "programmerguohuajing/DiPlay-Legacy-Android"
     private const val LATEST_URL = "https://api.github.com/repos/$REPO/releases/latest"
@@ -50,8 +55,30 @@ internal object DiPlayUpdateClient {
         return false
     }
 
-    /** Discover releases only from the canonical GitHub repository. */
-    fun latest(installed: String): Release? = latestFromGitHub(installed)
+    /**
+     * Discover releases from the canonical GitHub repository first. Only when
+     * GitHub discovery fails outright (network error, HTTP error, quota) does
+     * discovery fall back to the Gitee mirror feed. A reachable GitHub feed
+     * that simply has no newer release still stands, and the mirror is never
+     * consulted for a release GitHub already answered.
+     */
+    fun latest(installed: String): Release? = latestWithFallback(
+        github = { latestFromGitHub(installed) },
+        gitee = { DiPlayGiteeReleases.latest(installed) { url -> readText(url, MAX_METADATA) } },
+    )
+
+    internal fun latestWithFallback(github: () -> Release?, gitee: () -> Release?): Release? {
+        return try {
+            github()
+        } catch (githubFailure: Exception) {
+            try {
+                gitee()
+            } catch (giteeFailure: Exception) {
+                giteeFailure.addSuppressed(githubFailure)
+                throw giteeFailure
+            }
+        }
+    }
 
     /** Unauthenticated GitHub API calls may be rate-limited on shared mobile networks. */
     private fun latestFromGitHub(installed: String): Release? = try {
@@ -335,6 +362,7 @@ internal object DiPlayUpdateClient {
         val lower = host.lowercase()
         return lower == "github.com" || lower.endsWith(".github.com") ||
             lower.endsWith(".githubusercontent.com") ||
+            lower == "gitee.com" || lower.endsWith(".gitee.com") ||
             lower == "ghproxy.net" || lower.endsWith(".ghproxy.net") ||
             lower == "gh-proxy.com" || lower.endsWith(".gh-proxy.com")
     }
