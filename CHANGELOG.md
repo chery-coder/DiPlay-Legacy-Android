@@ -1,3 +1,11 @@
+# DiPlay 0.3.19 — 2026-11-12
+
+- Fall back to Gitee Releases mirror for in-app update discovery when GitHub discovery fails (network, HTTP, or rate limit), while keeping GitHub-first and enforcing strict tag, URL, and SHA-256 attachment validation.
+- Add `gitee.com` to approved update hosts so mirror feeds, APKs, and checksums pass the redirect guard.
+- Document Telegram feedback group links and single universal multi-ABI APK packaging in README files.
+
+See [v0.3.19 release notes](docs/RELEASE-NOTES-0.3.19.md) for details.
+
 # DiPlay 0.3.18 — 2026-11-06
 
 - Settle stable session retry budget at disconnect time to avoid latched recovery lockouts (IKTCRS).
