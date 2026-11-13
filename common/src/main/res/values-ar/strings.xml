@@ -686,6 +686,11 @@
     <string name="settings_usb_bluetooth_detected">تم الاكتشاف: %1$s</string>
     <string name="settings_usb_device_auto_launch">فتح DiPlay عند توصيل جهاز USB</string>
     <string name="settings_usb_device_auto_launch_description">عند توصيل محول بلوتوث USB أو جهاز مشاركة شبكة USB، يفتح DiPlay تلقائيا. لا ينطبق هذا على أجهزة iPhone.</string>
+    <string name="settings_app_theme">مظهر DiPlay</string>
+    <string name="settings_app_theme_description">سمة شاشات DiPlay الخاصة. يتبع خيار النظام وضع النهار والليل في الجهاز.</string>
+    <string name="settings_app_theme_system">اتباع نظام Android</string>
+    <string name="settings_app_theme_dark">داكن دائمًا</string>
+    <string name="settings_app_theme_light">فاتح دائمًا</string>
     <string name="settings_usb_bluetooth_needs_permission">إذن USB مطلوب — انقر لطلب الوصول</string>
     <string name="settings_usb_bluetooth_request_permission">منح إذن USB</string>
     <string name="settings_usb_bluetooth_start">بدء الخدمة وبث الاقتران</string>

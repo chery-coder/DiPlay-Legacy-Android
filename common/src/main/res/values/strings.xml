@@ -802,6 +802,11 @@
     <string name="settings_usb_bluetooth_detected">Detected: %1$s</string>
     <string name="settings_usb_device_auto_launch">Open DiPlay when a USB device is plugged in</string>
     <string name="settings_usb_device_auto_launch_description">Plugging in a USB Bluetooth dongle or USB network sharing device opens DiPlay automatically. Does not apply to iPhones.</string>
+    <string name="settings_app_theme">DiPlay theme</string>
+    <string name="settings_app_theme_description">Theme for the DiPlay screens. The system option follows the head unit day/night mode.</string>
+    <string name="settings_app_theme_system">Follow Android system</string>
+    <string name="settings_app_theme_dark">Always dark</string>
+    <string name="settings_app_theme_light">Always light</string>
     <string name="settings_usb_bluetooth_needs_permission">USB permission required — tap to request access</string>
     <string name="settings_usb_bluetooth_request_permission">Grant USB Permission</string>
     <string name="settings_usb_bluetooth_start">Start Service &amp; Discoverable Pairing</string>

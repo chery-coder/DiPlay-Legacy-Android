@@ -714,6 +714,9 @@ class CarPlayHostActivity : ComponentActivity() {
     private var menuOpen = false
     private var latestStage = "Preparing CarPlay"
     private var darkMode = false
+    // DiPlay's own chrome theme (waiting screen), separate from the CarPlay night mode
+    // above: darkMode is what is sent to the iPhone, hostAppNight is what DiPlay paints.
+    private var hostAppNight: Boolean = true
     private var paintWaitingScreen: () -> Unit = {}
     private var carPlayNightMode = CarPlayNightMode.SYSTEM
     private var nightSchedule = CarPlayNightSchedule()
@@ -1250,6 +1253,7 @@ class CarPlayHostActivity : ComponentActivity() {
         }
         nightModeController.resume(systemNight)
         darkMode = nightModeController.night
+        refreshAppTheme()
         if (activeAirPlaySession != null) {
             syncAirPlayDarkMode(ThemeModeDiagnostics.Source.RESUME)
             val fallbackSurface = fallbackVideoView?.holder?.surface
@@ -1989,13 +1993,19 @@ class CarPlayHostActivity : ComponentActivity() {
         }
         panel.addView(gestureHint)
         paintWaitingScreen = {
-            val colors = WaitingScreenColors.of()
+            val colors = WaitingScreenColors.of(hostAppNight)
             viewport.setBackgroundColor(colors.background)
             title.setTextColor(colors.text)
             stage.setTextColor(colors.text)
+            diagnostic.setTextColor(colors.secondary)
             instructions.setTextColor(colors.secondary)
             gestureHint.setTextColor(colors.secondary)
         }
+        hostAppNight = resolveAppNight(
+            AirPlayPersistence.loadAppThemeMode(this),
+            nightModeOrNull(resources.configuration.uiMode),
+            hostAppNight,
+        )
         paintWaitingScreen()
         viewport.addView(panel, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
         root.addView(viewport, FrameLayout.LayoutParams(-1, -1))
@@ -5065,7 +5075,24 @@ class CarPlayHostActivity : ComponentActivity() {
         } finally {
             nightModeDiagnosticSource = ThemeModeDiagnostics.Source.CARPLAY_MODE
         }
+        refreshAppTheme()
         logThemeState(source, newConfig)
+    }
+
+    /**
+     * Repaints the waiting screen when the resolved app theme changed. The session is
+     * never touched: only DiPlay's own waiting chrome repaints, and only on change.
+     */
+    private fun refreshAppTheme() {
+        val next = resolveAppNight(
+            AirPlayPersistence.loadAppThemeMode(this),
+            nightModeOrNull(resources.configuration.uiMode),
+            hostAppNight,
+        )
+        if (next != hostAppNight) {
+            hostAppNight = next
+            paintWaitingScreen()
+        }
     }
 
     private fun logThemeState(source: ThemeModeDiagnostics.Source, configuration: Configuration) {

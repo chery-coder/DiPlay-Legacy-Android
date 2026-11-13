@@ -145,6 +145,23 @@ class DiPlayActivity : ComponentActivity() {
     private val windowLearningPresses = WheelKeyPresses()
     private val endWindowLearning = Runnable { cancelKeyLearning() }
     private var page = "home"
+    // App theme, resolved from the theme setting + system night state at the start of
+    // every render(). The palette getters below are the single source of the settings
+    // UI colors; they used to be fixed dark constants in the companion object.
+    private var appTheme: SettingsTheme = SettingsTheme.CARD
+    private var appliedAppNight: Boolean = true
+    private val BG get() = appTheme.background
+    private val SURFACE get() = appTheme.surface
+    // One step lighter than a card, so a button reads as a button even where its 1 px border is faint.
+    private val BUTTON get() = appTheme.button
+    private val BORDER get() = appTheme.border
+    private val ACCENT get() = appTheme.accent
+    private val RAIL_SELECTED get() = appTheme.railSelected
+    private val RAIL_SELECTED_BORDER get() = appTheme.railSelectedBorder
+    private val TEXT get() = appTheme.textPrimary
+    private val MUTED get() = appTheme.textSecondary
+    private val WARNING get() = appTheme.warning
+    private val READY get() = appTheme.ready
     private var settingsCategory = SettingsCategory.OVERVIEW
     private var connectionSettingsReturnCategory: SettingsCategory? = null
     private var settingsSectionFilter: Set<SettingsSection>? = null
@@ -429,6 +446,14 @@ class DiPlayActivity : ComponentActivity() {
         DiPlayBootstrap.restoreUsbBluetooth(this)
         // Returning from another activity can bring the head unit's own density back.
         if (enforceInterfaceSize()) render()
+        // Some head units change uiMode without delivering onConfigurationChanged:
+        // re-render when the resolved app theme changed while this activity was away.
+        if (resolveAppNight(
+                AirPlayPersistence.loadAppThemeMode(this),
+                nightModeOrNull(resources.configuration.uiMode),
+                appliedAppNight,
+            ) != appliedAppNight
+        ) render()
         if (Build.VERSION.SDK_INT < 33 && AppLocale.preference(this) != languagePreferenceAtCreate) {
             recreate()
             return
@@ -505,6 +530,16 @@ class DiPlayActivity : ComponentActivity() {
 
     private fun render() {
         enforceInterfaceSize()
+        // Resolve the app theme before rebuilding: every color below reads appTheme.
+        appTheme = SettingsTheme.forSurface(
+            isOverlay = false,
+            night = resolveAppNight(
+                AirPlayPersistence.loadAppThemeMode(this),
+                nightModeOrNull(resources.configuration.uiMode),
+                appliedAppNight,
+            ),
+        )
+        appliedAppNight = appTheme.night
         // A pending assignment belongs to the widgets being replaced, never to another page.
         cancelKeyLearning()
         // A restore still waiting for layout keeps its target: the old page was never laid out.
@@ -1083,6 +1118,14 @@ class DiPlayActivity : ComponentActivity() {
         })
     }
 
+    private fun appThemeLabels() = AppThemeMode.entries.map { mode ->
+        getString(when (mode) {
+            AppThemeMode.SYSTEM -> R.string.settings_app_theme_system
+            AppThemeMode.DARK -> R.string.settings_app_theme_dark
+            AppThemeMode.LIGHT -> R.string.settings_app_theme_light
+        })
+    }
+
     private fun appearanceControl(parent: LinearLayout) {
         val modes = CarPlayNightMode.entries
         choice(parent, getString(R.string.carplay_night_mode), nightModeLabels(),
@@ -1460,6 +1503,20 @@ class DiPlayActivity : ComponentActivity() {
             scheduleTimeControl(scheduleControls, start = true)
             scheduleTimeControl(scheduleControls, start = false)
             card.addView(scheduleControls)
+            val appThemeModes = AppThemeMode.entries
+            choice(
+                card,
+                getString(R.string.settings_app_theme),
+                appThemeLabels(),
+                appThemeModes.indexOf(AirPlayPersistence.loadAppThemeMode(this)),
+                reconnects = false,
+            ) { index ->
+                AirPlayPersistence.saveAppThemeMode(this, appThemeModes[index])
+                render()
+            }
+            card.addView(label(getString(R.string.settings_app_theme_description), 14, MUTED).apply {
+                setPadding(0, 0, 0, dp(18))
+            })
             card.addView(button(getString(R.string.picture_adjustments), false) {
                 startActivity(Intent(this, CarPlayHostActivity::class.java)
                     .putExtra("picture_controls", true).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
@@ -5272,7 +5329,8 @@ class DiPlayActivity : ComponentActivity() {
      * start-aligned, muted value, chevron. Any other text stays a centred action button.
      * The plain text is unchanged, so callers and tests keep matching "Title · Value".
      */
-    private class SettingButton(context: android.content.Context) : Button(context) {
+    // Inner so the row reads the activity's resolved theme (MUTED/ACCENT) at setText time.
+    private inner class SettingButton(context: android.content.Context) : Button(context) {
         var action = false
 
         override fun setText(text: CharSequence?, type: BufferType?) {
@@ -5379,18 +5437,6 @@ class DiPlayActivity : ComponentActivity() {
         private const val ADB_KEY_SAVE_WAIT_MILLIS = 500L
         /** In-app report preview cap: weak head units cannot lay out a huge TextView. */
         private const val REPORT_PREVIEW_CHARS = 100 * 1024
-        private val BG = Color.rgb(12, 17, 27)
-        private val SURFACE = Color.rgb(21, 30, 44)
-        // One step lighter than a card, so a button reads as a button even where its 1 px border is faint.
-        private val BUTTON = Color.rgb(31, 43, 61)
-        private val BORDER = Color.rgb(42, 56, 75)
-        private val ACCENT = com.shilapi.xcertplay.settings.SettingsTheme.CARD.accent
-        private val RAIL_SELECTED = Color.rgb(24, 54, 92)
-        private val RAIL_SELECTED_BORDER = Color.rgb(42, 82, 130)
-        private val TEXT = com.shilapi.xcertplay.settings.SettingsTheme.CARD.textPrimary
-        private val MUTED = com.shilapi.xcertplay.settings.SettingsTheme.CARD.textSecondary
-        private val WARNING = Color.rgb(255, 196, 128)
-        private val READY = Color.rgb(127, 205, 154)
         private const val RIPPLE = 0x336F9FD9
         private const val VALUE_SEPARATOR = " · "
         private const val SEARCH_HIGHLIGHT_MILLIS = 900L

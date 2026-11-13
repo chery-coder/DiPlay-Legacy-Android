@@ -686,6 +686,11 @@
     <string name="settings_usb_bluetooth_detected">Detectado: %1$s</string>
     <string name="settings_usb_device_auto_launch">Abrir DiPlay al conectar un dispositivo USB</string>
     <string name="settings_usb_device_auto_launch_description">Al conectar un adaptador Bluetooth USB o un dispositivo USB para compartir red, DiPlay se abre automáticamente. No se aplica a los iPhone.</string>
+    <string name="settings_app_theme">Tema de DiPlay</string>
+    <string name="settings_app_theme_description">Tema de las pantallas de DiPlay. La opción de sistema sigue el modo día/noche de la unidad principal.</string>
+    <string name="settings_app_theme_system">Seguir el sistema Android</string>
+    <string name="settings_app_theme_dark">Siempre oscuro</string>
+    <string name="settings_app_theme_light">Siempre claro</string>
     <string name="settings_usb_bluetooth_needs_permission">Se requiere permiso USB — toca para solicitarlo</string>
     <string name="settings_usb_bluetooth_request_permission">Conceder permiso USB</string>
     <string name="settings_usb_bluetooth_start">Iniciar servicio y modo emparejamiento</string>

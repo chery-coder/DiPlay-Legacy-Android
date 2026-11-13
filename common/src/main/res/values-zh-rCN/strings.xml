@@ -765,6 +765,11 @@
     <string name="settings_usb_bluetooth_detected">已识别: %1$s</string>
     <string name="settings_usb_device_auto_launch">插入 USB 设备时自动打开 DiPlay</string>
     <string name="settings_usb_device_auto_launch_description">插入 USB 蓝牙棒或 USB 共享网络设备时，自动打开 DiPlay 连接界面。对 iPhone 不生效（走有线连接）。</string>
+    <string name="settings_app_theme">界面主题</string>
+    <string name="settings_app_theme_description">DiPlay 自身界面的主题。跟随系统使用车机的日间/夜间模式。</string>
+    <string name="settings_app_theme_system">跟随 Android 系统</string>
+    <string name="settings_app_theme_dark">固定深色</string>
+    <string name="settings_app_theme_light">固定浅色</string>
     <string name="settings_usb_bluetooth_needs_permission">未获取 USB 访问权限 — 点击请求授权</string>
     <string name="settings_usb_bluetooth_request_permission">授予 USB 权限</string>
     <string name="settings_usb_bluetooth_start">启动外置蓝牙服务与广播配对</string>
