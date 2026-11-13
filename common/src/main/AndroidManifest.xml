@@ -202,6 +202,18 @@
             </intent-filter>
         </receiver>
 
+        <!-- USB-device auto-launch (IKUZ2R follow-up): bare USB_DEVICE_ATTACHED filter, no
+             device-filter meta-data, so it fires for every attach without joining USB
+             default-handler resolution. Device-kind filtering and the opt-in gate live in code. -->
+        <receiver
+            android:name="com.shilapi.xcertplay.UsbDeviceAutoLaunchReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+            </intent-filter>
+        </receiver>
+
         <service
             android:name="com.shilapi.xcertplay.UsbAutoConfirmService"
             android:exported="true"

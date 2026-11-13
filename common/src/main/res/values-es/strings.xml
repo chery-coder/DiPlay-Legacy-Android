@@ -684,6 +684,8 @@
     <string name="settings_usb_bluetooth_subtitle">Pila de hardware directa para adaptadores USB Bluetooth externos (ej. UGREEN CM591/CM390, Realtek, Actions ATS2851) para CarPlay inalámbrico.</string>
     <string name="settings_usb_bluetooth_not_detected">No se detectó ningún adaptador Bluetooth USB externo — conecta uno compatible.</string>
     <string name="settings_usb_bluetooth_detected">Detectado: %1$s</string>
+    <string name="settings_usb_device_auto_launch">Abrir DiPlay al conectar un dispositivo USB</string>
+    <string name="settings_usb_device_auto_launch_description">Al conectar un adaptador Bluetooth USB o un dispositivo USB para compartir red, DiPlay se abre automáticamente. No se aplica a los iPhone.</string>
     <string name="settings_usb_bluetooth_needs_permission">Se requiere permiso USB — toca para solicitarlo</string>
     <string name="settings_usb_bluetooth_request_permission">Conceder permiso USB</string>
     <string name="settings_usb_bluetooth_start">Iniciar servicio y modo emparejamiento</string>

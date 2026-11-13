@@ -763,6 +763,8 @@
     <string name="settings_usb_bluetooth_subtitle">直接驱动外置 USB 蓝牙适配器（支持绿联 CM591/CM390、Realtek、炬芯 ATS2851 等），用于无线 CarPlay 数据通道。</string>
     <string name="settings_usb_bluetooth_not_detected">未检测到外置 USB 蓝牙适配器 — 请插入兼容的 USB 蓝牙设备。</string>
     <string name="settings_usb_bluetooth_detected">已识别: %1$s</string>
+    <string name="settings_usb_device_auto_launch">插入 USB 设备时自动打开 DiPlay</string>
+    <string name="settings_usb_device_auto_launch_description">插入 USB 蓝牙棒或 USB 共享网络设备时，自动打开 DiPlay 连接界面。对 iPhone 不生效（走有线连接）。</string>
     <string name="settings_usb_bluetooth_needs_permission">未获取 USB 访问权限 — 点击请求授权</string>
     <string name="settings_usb_bluetooth_request_permission">授予 USB 权限</string>
     <string name="settings_usb_bluetooth_start">启动外置蓝牙服务与广播配对</string>

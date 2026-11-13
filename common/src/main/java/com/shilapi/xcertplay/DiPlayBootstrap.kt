@@ -183,4 +183,8 @@ internal object DiPlayPreferences {
     fun saveAutoConnect(context: Context, value: Boolean) {
         prefs(context).edit().putBoolean("auto_connect", value).apply()
     }
+    fun usbDeviceAutoLaunch(context: Context) = prefs(context).getBoolean("usb_device_auto_launch", false)
+    fun saveUsbDeviceAutoLaunch(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean("usb_device_auto_launch", value).apply()
+    }
 }

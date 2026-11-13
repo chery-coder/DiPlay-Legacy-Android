@@ -800,6 +800,8 @@
     <string name="settings_usb_bluetooth_subtitle">Direct hardware stack for external USB dongles (e.g. UGREEN CM591/CM390, Realtek, Actions ATS2851) to run wireless CarPlay.</string>
     <string name="settings_usb_bluetooth_not_detected">No external USB Bluetooth adapter detected — plug in a compatible USB dongle.</string>
     <string name="settings_usb_bluetooth_detected">Detected: %1$s</string>
+    <string name="settings_usb_device_auto_launch">Open DiPlay when a USB device is plugged in</string>
+    <string name="settings_usb_device_auto_launch_description">Plugging in a USB Bluetooth dongle or USB network sharing device opens DiPlay automatically. Does not apply to iPhones.</string>
     <string name="settings_usb_bluetooth_needs_permission">USB permission required — tap to request access</string>
     <string name="settings_usb_bluetooth_request_permission">Grant USB Permission</string>
     <string name="settings_usb_bluetooth_start">Start Service &amp; Discoverable Pairing</string>

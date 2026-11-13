@@ -684,6 +684,8 @@
     <string name="settings_usb_bluetooth_subtitle">مكدس أجهزة مباشر لمحوّلات USB بلوتوث الخارجية (مثل UGREEN CM591/CM390 وRealtek وActions ATS2851) لتشغيل CarPlay اللاسلكي.</string>
     <string name="settings_usb_bluetooth_not_detected">لم يتم اكتشاف محول بلوتوث USB خارجي — يرجى توصيل محول متوافق.</string>
     <string name="settings_usb_bluetooth_detected">تم الاكتشاف: %1$s</string>
+    <string name="settings_usb_device_auto_launch">فتح DiPlay عند توصيل جهاز USB</string>
+    <string name="settings_usb_device_auto_launch_description">عند توصيل محول بلوتوث USB أو جهاز مشاركة شبكة USB، يفتح DiPlay تلقائيا. لا ينطبق هذا على أجهزة iPhone.</string>
     <string name="settings_usb_bluetooth_needs_permission">إذن USB مطلوب — انقر لطلب الوصول</string>
     <string name="settings_usb_bluetooth_request_permission">منح إذن USB</string>
     <string name="settings_usb_bluetooth_start">بدء الخدمة وبث الاقتران</string>

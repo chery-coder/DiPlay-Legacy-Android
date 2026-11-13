@@ -696,6 +696,8 @@
     <string name="settings_usb_bluetooth_subtitle">Прямий стек для зовнішніх USB Bluetooth адаптерів (UGREEN CM591/CM390, Realtek, Actions ATS2851) для бездротового CarPlay.</string>
     <string name="settings_usb_bluetooth_not_detected">Зовнішній USB Bluetooth адаптер не виявлено — підключіть сумісний адаптер.</string>
     <string name="settings_usb_bluetooth_detected">Виявлено: %1$s</string>
+    <string name="settings_usb_device_auto_launch">Відкривати DiPlay після підключення USB-пристрою</string>
+    <string name="settings_usb_device_auto_launch_description">Після підключення USB-адаптера Bluetooth або USB-пристрою спільного доступу до мережі DiPlay відкривається автоматично. Не стосується iPhone.</string>
     <string name="settings_usb_bluetooth_needs_permission">Потрібен дозвіл USB — натисніть для запиту</string>
     <string name="settings_usb_bluetooth_request_permission">Надати дозвіл USB</string>
     <string name="settings_usb_bluetooth_start">Запустити службу та режим сполучення</string>

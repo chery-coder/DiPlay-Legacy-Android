@@ -1374,6 +1374,7 @@ class DiPlayActivity : ComponentActivity() {
         filteredSection(content, SettingsSection.AUTOMATIC_CONNECTION,
             getString(R.string.automatic_connection), R.drawable.ic_dp_automation) { card ->
             toggle(card, getString(R.string.connect_when_diplay_opens), getString(R.string.default_connection_description), DiPlayPreferences.autoConnect(this)) { DiPlayPreferences.saveAutoConnect(this, it) }
+            toggle(card, getString(R.string.settings_usb_device_auto_launch), getString(R.string.settings_usb_device_auto_launch_description), DiPlayPreferences.usbDeviceAutoLaunch(this)) { DiPlayPreferences.saveUsbDeviceAutoLaunch(this, it) }
             val connectionModes = DefaultConnectionMode.entries
             choice(card, getString(R.string.default_connection_mode), listOf(
                 getString(R.string.default_connection_last_used),
