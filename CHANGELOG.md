@@ -1,3 +1,11 @@
+# DiPlay 0.3.24 — 2026-11-14
+
+- Follow the app theme in the in-session three-finger settings menu and category rail.
+- Live-update CarPlay side panel (TextClock and battery) colors on app theme changes without reconnecting.
+- Preserve danger button contrast and video background readability across both light and dark themes.
+
+See [v0.3.24 release notes](docs/RELEASE-NOTES-0.3.24.md) for details.
+
 # DiPlay 0.3.23 — 2026-11-13
 
 - Follow Android system day/night mode for DiPlay's own theme (Display card: Follow system, Always dark, Always light).
