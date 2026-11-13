@@ -1,3 +1,12 @@
+# DiPlay 0.3.23 — 2026-11-13
+
+- Follow Android system day/night mode for DiPlay's own theme (Display card: Follow system, Always dark, Always light).
+- Live-update CarPlay waiting screen colors on app theme changes without reconnecting.
+- Prefer software AVC decoder for OMX.mtk.video.decoder.avc on AutoChips AC83xx chipsets (Issue #326).
+- Scope MTK decoder fallback strictly to AC83xx hardware (`Build.HARDWARE` containing `ac83`) so other MediaTek units retain working hardware video acceleration.
+
+See [v0.3.23 release notes](docs/RELEASE-NOTES-0.3.23.md) for details.
+
 # DiPlay 0.3.22 — 2026-11-13
 
 - Open DiPlay when a USB Bluetooth dongle or network sharing device is plugged in (IKUZ2R).
