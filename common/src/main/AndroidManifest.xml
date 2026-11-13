@@ -30,6 +30,9 @@
     <queries>
         <package android:name="com.byd.carsettings" />
         <intent>
+            <action android:name="com.anwsdk.service.AnwPhoneLink" />
+        </intent>
+        <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.HOME" />
         </intent>

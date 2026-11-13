@@ -47,7 +47,8 @@ class HybridBluetoothAdapter(
 
     override fun getAdapterName(): String {
         val parts = mutableListOf<String>()
-        if (hsae.isSupported()) parts.add("HSAE")
+        if (hsae.hasHsaeService()) parts.add("HSAE")
+        if (hsae.hasAnwPhoneLink()) parts.add("AnwPhoneLink")
         if (android.isSupported()) parts.add("Android")
         if (usbDongle?.isSupported() == true) parts.add("USB")
         return if (parts.isEmpty()) android.getAdapterName()

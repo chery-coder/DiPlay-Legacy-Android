@@ -1398,6 +1398,12 @@ class CarPlayController(
             val hybridBt = CarPlayBluetoothManager.get(appContext)
             wirelessChain(1, "Bluetooth adapter supported")
             if (!hybridBt.isSupported()) {
+                debugLog(
+                    "wireless Bluetooth stacks hsaeService=${hybridBt.hsae.hasHsaeService()} " +
+                        "anwPhoneLink=${hybridBt.hsae.hasAnwPhoneLink()} " +
+                        "android=${hybridBt.android.isSupported()} " +
+                        "usbDongle=${hybridBt.usbDongle?.isSupported() == true}",
+                )
                 // IKT54J: at cold boot a USB Bluetooth dongle can still be
                 // enumerating when the first bring-up runs, so "no adapter"
                 // here can be a race rather than a fact — the run used to
@@ -1810,6 +1816,21 @@ class CarPlayController(
                                 val paired = runCatching { hybridAdapter.getPairedDevices() }.getOrDefault(emptyList())
                                 paired.firstOrNull { it.name.contains("iPhone", ignoreCase = true) }
                                     ?: (if (paired.size == 1) paired.first() else null)
+                                    // Vendor-stack head units (e.g. ANW-only) expose no paired
+                                    // list and no framework adapter, so device selection
+                                    // above cannot run; a manually entered iPhone address
+                                    // is the only target. Same #157 rationale as the
+                                    // enable gate: discovery is not needed when the
+                                    // address is already known.
+                                    ?: config.wirelessBluetoothDeviceAddress
+                                        ?.takeIf { BluetoothAdapter.checkBluetoothAddress(it) }
+                                        ?.let {
+                                            com.shilapi.xcertplay.bluetooth.CarPlayBluetoothDevice(
+                                                name = "iPhone",
+                                                address = it,
+                                                isConnected = false,
+                                            )
+                                        }
                             }
                         }
                         if (targetDev != null && BluetoothAdapter.checkBluetoothAddress(targetDev.address)) {
