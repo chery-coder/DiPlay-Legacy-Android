@@ -1099,6 +1099,25 @@ internal class ParkingOutput(width: Int, height: Int) {
     }
 }
 
+/**
+ * Pure decision behind the video decoder ordering: true when the default AVC decoder is
+ * known to hang on dynamic CarPlay streams, so the software decoder must be tried first.
+ *
+ * Issue #326: OMX.atc.video.decoder.avc on AutoChips AC83xx head units hangs/deadlocks
+ * when decoding dynamic bitstreams. AC8317 field report (2026-11-13, Android 4.2.2):
+ * OMX.mtk.video.decoder.avc on the same AC83xx hardware shows the identical hang — the
+ * tuned configure is rejected, the untuned configure renders one frame, then the decoder
+ * stalls with frames arriving but 0 rendered until a keyframe arrives. The MTK branch is
+ * scoped to AC83xx hardware (Build.HARDWARE reports an ac83 token) so other MediaTek
+ * units keep their working hardware decoder.
+ */
+internal fun isBrokenHardwareAvcDecoder(decoderName: String?, hardware: String): Boolean {
+    if (decoderName == null) return false
+    if (decoderName.startsWith("OMX.atc.video.decoder", ignoreCase = true)) return true
+    if (!decoderName.startsWith("OMX.mtk.video.decoder", ignoreCase = true)) return false
+    return hardware.lowercase(java.util.Locale.US).contains("ac83")
+}
+
 /** Serial MediaCodec video decoder: one worker owns configure and frame feeding. */
 private class VideoDecoder(
     streamType: Int,
@@ -1381,7 +1400,9 @@ private class VideoDecoder(
         // Some vendor decoders (e.g. MediaTek c2.mtk.avc.decoder) reject the tuned
         // parameters with BAD_VALUE. Fall back to a minimal format, then to software.
         // Issue #326: AutoChips AC83xx chipsets (OMX.atc.video.decoder.avc) deadlock/hang on dynamic CarPlay AVC streams;
-        // on those, prioritize the software decoder fallback directly.
+        // on those, prioritize the software decoder fallback directly. AC8317 field report
+        // (2026-11-13): OMX.mtk.video.decoder.avc on the same AC83xx hardware hangs
+        // identically and is covered by the same rule, scoped to ac83 hardware.
         // Issue #324 follow-up: HiSilicon/K3v2 (OMX.k3.video.decoder.avc) is different.
         // Its hardware decoder aborts in ACodec (CHECK(def.nBufferSize >= size)) only
         // when KEY_MAX_INPUT_SIZE forces a port buffer larger than the OMX port's
@@ -1497,8 +1518,7 @@ private class VideoDecoder(
     private fun isKnownBrokenHardwareDecoder(mime: String): Boolean {
         if (mime != MediaFormat.MIMETYPE_VIDEO_AVC) return false
         val defaultDecoder = defaultDecoderName(mime) ?: return false
-        // OMX.atc.video.decoder.avc on AutoChips AC83xx head units hangs/deadlocks when decoding dynamic bitstreams.
-        return defaultDecoder.startsWith("OMX.atc.video.decoder", ignoreCase = true)
+        return isBrokenHardwareAvcDecoder(defaultDecoder, Build.HARDWARE)
     }
 
     /**
