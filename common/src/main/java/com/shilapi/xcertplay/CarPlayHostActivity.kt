@@ -758,6 +758,7 @@ class CarPlayHostActivity : ComponentActivity() {
     private val shuttingDown = AtomicBoolean(false)
     private val mainHandler = Handler(Looper.getMainLooper())
     private var sidePanel: LinearLayout? = null
+    private var sidePanelClock: android.widget.TextClock? = null
     private var sidePanelBattery: TextView? = null
     private var sidePanelShown = false
     private val sidePanelTick = object : Runnable {
@@ -2087,19 +2088,21 @@ class CarPlayHostActivity : ComponentActivity() {
             gravity = Gravity.CENTER
             isClickable = true
             visibility = View.GONE
-            setBackgroundColor(Color.rgb(16, 16, 18))
+            setBackgroundColor(MENU_BACKGROUND)
             setPadding(dp(24), dp(24), dp(24), dp(24))
         }
-        panel.addView(android.widget.TextClock(this).apply {
+        val clock = android.widget.TextClock(this).apply {
             format24Hour = "HH:mm"
             format12Hour = "h:mm"
             textSize = 72f
-            setTextColor(Color.WHITE)
+            setTextColor(MENU_TEXT)
             gravity = Gravity.CENTER
-        })
+        }
+        sidePanelClock = clock
+        panel.addView(clock)
         sidePanelBattery = TextView(this).apply {
             textSize = 30f
-            setTextColor(Color.rgb(200, 200, 205))
+            setTextColor(MENU_SECONDARY)
             gravity = Gravity.CENTER
             setPadding(0, dp(24), 0, dp(32))
         }
@@ -2110,6 +2113,14 @@ class CarPlayHostActivity : ComponentActivity() {
             setOnClickListener { showSidePanel(false) }
         })
         return panel
+    }
+
+    // Repaints the side panel for the current app theme without rebuilding it,
+    // so a theme flip never disturbs its placement or visibility.
+    private fun paintSidePanel() {
+        sidePanel?.setBackgroundColor(MENU_BACKGROUND)
+        sidePanelClock?.setTextColor(MENU_TEXT)
+        sidePanelBattery?.setTextColor(MENU_SECONDARY)
     }
 
     // The panel's strip of the stream, mapped through the video's layout in the window.
@@ -2161,6 +2172,34 @@ class CarPlayHostActivity : ComponentActivity() {
         sidePanelBattery?.text = battery?.let { "🔋 ${Math.round(it.batteryPercent)} %  ·  ${it.rangeKm} km" }.orEmpty()
     }
 
+    // The in-session menu and side panel follow the same app theme as the main
+    // settings UI (DiPlayActivity.appTheme): hostAppNight selects the overlay
+    // palette, so light mode repaints these surfaces instead of leaving them
+    // dark. The menu is rebuilt on every open and therefore always uses the
+    // current theme; a flip while it is open takes effect on the next open,
+    // because rebuilding mid-edit would discard unsaved changes.
+    private fun menuTheme(isOverlay: Boolean): SettingsTheme =
+        SettingsTheme.forSurface(isOverlay = isOverlay, night = hostAppNight)
+
+    private val MENU_BACKGROUND get() = menuTheme(isOverlay = true).background
+    private val MENU_SURFACE get() = menuTheme(isOverlay = true).surface
+    private val MENU_BUTTON get() = menuTheme(isOverlay = true).button
+    private val MENU_BORDER get() = menuTheme(isOverlay = true).border
+    private val MENU_TEXT get() = menuTheme(isOverlay = true).textPrimary
+    private val MENU_SECONDARY get() = menuTheme(isOverlay = true).textSecondary
+    private val MENU_ACCENT get() = menuTheme(isOverlay = true).accent
+    private val MENU_ACCENT_TRACK get() = menuTheme(isOverlay = true).accentTrack
+    private val MENU_TRACK_OFF get() = menuTheme(isOverlay = true).trackOff
+    private val MENU_BUTTON_TEXT get() = menuTheme(isOverlay = true).buttonText
+    private val MENU_RAIL_SELECTED get() = menuTheme(isOverlay = true).railSelected
+    private val MENU_RAIL_SELECTED_BORDER get() = menuTheme(isOverlay = true).railSelectedBorder
+
+    /** Dimmed backdrop behind the menu panel, tinted with the themed menu background. */
+    private fun menuScrimColor(): Int {
+        val bg = MENU_BACKGROUND
+        return Color.argb(220, Color.red(bg), Color.green(bg), Color.blue(bg))
+    }
+
     /** Card treatment matching the main settings UI: surface fill, 1dp border, 20dp corners. */
     private fun menuCardBackground(): GradientDrawable = GradientDrawable().apply {
         setColor(MENU_SURFACE)
@@ -2178,7 +2217,7 @@ class CarPlayHostActivity : ComponentActivity() {
 
     private fun buildSettingsMenu(): View {
         val overlay = FrameLayout(this).apply {
-            setBackgroundColor(Color.argb(220, 10, 14, 22))
+            setBackgroundColor(menuScrimColor())
             isClickable = true
         }
         val panel = LinearLayout(this).apply {
@@ -2198,7 +2237,7 @@ class CarPlayHostActivity : ComponentActivity() {
         }
 
         header.addView(
-            menuText(getString(R.string.carplay_settings), 20f, Color.WHITE, bold = true),
+            menuText(getString(R.string.carplay_settings), 20f, MENU_TEXT, bold = true),
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT),
         )
 
@@ -2207,9 +2246,9 @@ class CarPlayHostActivity : ComponentActivity() {
             setTextColor(MENU_ACCENT)
             typeface = Typeface.DEFAULT_BOLD
             background = GradientDrawable().apply {
-                setColor(Color.rgb(24, 54, 92))
+                setColor(MENU_RAIL_SELECTED)
                 cornerRadius = dp(10).toFloat()
-                setStroke(dp(1), Color.rgb(42, 82, 130))
+                setStroke(dp(1), MENU_RAIL_SELECTED_BORDER)
             }
             setPadding(dp(10), dp(4), dp(10), dp(4))
             text = getString(R.string.connection)
@@ -2245,7 +2284,7 @@ class CarPlayHostActivity : ComponentActivity() {
             text = "${getString(R.string.app_name)} ${getString(R.string.settings)}"
             isAllCaps = false
             textSize = 14f
-            setTextColor(Color.WHITE)
+            setTextColor(MENU_TEXT)
             background = menuButtonBackground(MENU_BUTTON, radiusDp = 14)
             minHeight = dp(38)
             setPadding(dp(14), 0, dp(14), 0)
@@ -2358,7 +2397,7 @@ class CarPlayHostActivity : ComponentActivity() {
         val wirelessRowResult = ConnectionSettingsSection.createWirelessCarPlayRow(
             context = this,
             checked = wirelessEnabled,
-            theme = SettingsTheme.CARD,
+            theme = menuTheme(isOverlay = false),
         ) { checked ->
             if (wirelessEnabled == checked) return@createWirelessCarPlayRow
             wirelessEnabled = checked
@@ -2428,7 +2467,7 @@ class CarPlayHostActivity : ComponentActivity() {
         val resolutionControl = DisplaySettingsSection.createResolutionSlider(
             context = this,
             initialPercent = displayScalePercent,
-            theme = SettingsTheme.CARD,
+            theme = menuTheme(isOverlay = false),
         ) { percent ->
             displayScalePercent = percent
             displayScaleTenths = CarPlayDisplayScale.sanitize((percent + 5) / 10)
@@ -2505,7 +2544,7 @@ class CarPlayHostActivity : ComponentActivity() {
         val hevcRow = DisplaySettingsSection.createHevcRow(
             context = this,
             checked = hevcEnabled,
-            theme = SettingsTheme.CARD,
+            theme = menuTheme(isOverlay = false),
         ) { checked ->
             if (hevcEnabled == checked) return@createHevcRow
             hevcEnabled = checked
@@ -2526,7 +2565,7 @@ class CarPlayHostActivity : ComponentActivity() {
         val softwareHevcRow = DisplaySettingsSection.createSoftwareHevcRow(
             context = this,
             checked = hevcSoftwareDecoderEnabled,
-            theme = SettingsTheme.CARD,
+            theme = menuTheme(isOverlay = false),
         ) { checked ->
             if (hevcSoftwareDecoderEnabled == checked) return@createSoftwareHevcRow
             hevcSoftwareDecoderEnabled = checked
@@ -2649,7 +2688,7 @@ class CarPlayHostActivity : ComponentActivity() {
         val gestureButton = Button(this).apply {
             isAllCaps = false
             textSize = 15f
-            setTextColor(Color.WHITE)
+            setTextColor(MENU_TEXT)
             background = menuButtonBackground(MENU_BUTTON, radiusDp = 14)
             minHeight = dp(46)
             setOnClickListener {
@@ -2664,7 +2703,7 @@ class CarPlayHostActivity : ComponentActivity() {
             text = getString(R.string.language_app_language)
             isAllCaps = false
             textSize = 15f
-            setTextColor(Color.WHITE)
+            setTextColor(MENU_TEXT)
             background = menuButtonBackground(MENU_BUTTON, radiusDp = 14)
             minHeight = dp(46)
             setOnClickListener { AppLocale.showPicker(this@CarPlayHostActivity) }
@@ -2676,7 +2715,7 @@ class CarPlayHostActivity : ComponentActivity() {
                 text = getString(if (sidePanelShown) R.string.side_panel_full_screen else R.string.side_panel_show)
                 isAllCaps = false
                 textSize = 15f
-                setTextColor(Color.WHITE)
+                setTextColor(MENU_TEXT)
                 background = menuButtonBackground(MENU_BUTTON, radiusDp = 14)
                 minHeight = dp(46)
                 setOnClickListener {
@@ -2757,9 +2796,9 @@ class CarPlayHostActivity : ComponentActivity() {
                 if (selected) {
                     entry.button.setTextColor(MENU_ACCENT)
                     entry.button.background = GradientDrawable().apply {
-                        setColor(Color.rgb(24, 54, 92))
+                        setColor(MENU_RAIL_SELECTED)
                         cornerRadius = dp(10).toFloat()
-                        setStroke(dp(1), Color.rgb(42, 82, 130))
+                        setStroke(dp(1), MENU_RAIL_SELECTED_BORDER)
                     }
                     categoryBadge.text = entry.title
                 } else {
@@ -2913,7 +2952,7 @@ class CarPlayHostActivity : ComponentActivity() {
         val targetChoice = ConnectionSettingsSection.createMfiTargetChoice(
             context = this,
             selected = mfiTarget,
-            theme = SettingsTheme.CARD,
+            theme = menuTheme(isOverlay = false),
         ) { target ->
             if (mfiTarget == target) return@createMfiTargetChoice
             mfiTarget = target
@@ -3097,7 +3136,7 @@ class CarPlayHostActivity : ComponentActivity() {
     }
 
     private fun settingsCategoryHeader(title: String): TextView =
-        SettingsWidgets.createCategoryHeader(this, title, SettingsTheme.CARD)
+        SettingsWidgets.createCategoryHeader(this, title, menuTheme(isOverlay = false))
 
     private fun buildLocationReportingSection(): View =
         LinearLayout(this).apply {
@@ -3118,7 +3157,7 @@ class CarPlayHostActivity : ComponentActivity() {
                     textOn = ""
                     textOff = ""
                 }
-                SettingsWidgets.styleSwitch(this, this@CarPlayHostActivity, SettingsTheme.OVERLAY)
+                SettingsWidgets.styleSwitch(this, this@CarPlayHostActivity, menuTheme(isOverlay = true))
                 setOnCheckedChangeListener { _, checked ->
                     onLocationReportingChanged(checked)
                 }
@@ -3214,7 +3253,7 @@ class CarPlayHostActivity : ComponentActivity() {
         val seekBar = SeekBar(this).apply {
             max = (values.size - 1).coerceAtLeast(0)
             progress = selectedIndex
-            SettingsWidgets.styleSeekBarThumb(this, this@CarPlayHostActivity, SettingsTheme.OVERLAY)
+            SettingsWidgets.styleSeekBarThumb(this, this@CarPlayHostActivity, menuTheme(isOverlay = true))
             if (realSdkInt() >= Build.VERSION_CODES.LOLLIPOP) {
                 splitTrack = false
                 progressTintList = ColorStateList.valueOf(MENU_ACCENT)
@@ -3277,7 +3316,7 @@ class CarPlayHostActivity : ComponentActivity() {
             Button(this).apply {
                 text = getString(R.string.preset_brand_icons)
                 isAllCaps = false
-                setTextColor(Color.WHITE)
+                setTextColor(MENU_TEXT)
                 background = menuButtonBackground(MENU_BUTTON)
                 setOnClickListener { showCarBrandPresetsDialog() }
             },
@@ -3290,7 +3329,7 @@ class CarPlayHostActivity : ComponentActivity() {
             Button(this).apply {
                 text = getString(R.string.choose_image)
                 isAllCaps = false
-                setTextColor(Color.WHITE)
+                setTextColor(MENU_TEXT)
                 background = menuButtonBackground(MENU_BUTTON)
                 setOnClickListener {
                     externalActivityInProgress = true
@@ -3316,7 +3355,7 @@ class CarPlayHostActivity : ComponentActivity() {
             Button(this).apply {
                 text = getString(R.string.default_icon)
                 isAllCaps = false
-                setTextColor(Color.WHITE)
+                setTextColor(MENU_TEXT)
                 background = menuButtonBackground(MENU_BUTTON)
                 setOnClickListener {
                     AirPlayPersistence.clearCustomAirPlayIcon(this@CarPlayHostActivity)
@@ -3418,8 +3457,8 @@ class CarPlayHostActivity : ComponentActivity() {
             RadioButton(this).apply {
                 id = View.generateViewId()
                 text = getString(labels.getValue(dock))
-                setTextColor(Color.WHITE)
-                SettingsWidgets.styleRadioButton(this, this@CarPlayHostActivity, SettingsTheme.OVERLAY)
+                setTextColor(MENU_TEXT)
+                SettingsWidgets.styleRadioButton(this, this@CarPlayHostActivity, menuTheme(isOverlay = true))
                 isChecked = carPlayDock == dock
             }.also { group.addView(it) }
         }
@@ -3464,15 +3503,15 @@ class CarPlayHostActivity : ComponentActivity() {
         val left = RadioButton(this).apply {
             id = View.generateViewId()
             text = getString(R.string.left_hand_drive)
-            setTextColor(Color.WHITE)
-            SettingsWidgets.styleRadioButton(this, this@CarPlayHostActivity, SettingsTheme.OVERLAY)
+            setTextColor(MENU_TEXT)
+            SettingsWidgets.styleRadioButton(this, this@CarPlayHostActivity, menuTheme(isOverlay = true))
             isChecked = !rightHandDrive
         }
         val right = RadioButton(this).apply {
             id = View.generateViewId()
             text = getString(R.string.right_hand_drive)
-            setTextColor(Color.WHITE)
-            SettingsWidgets.styleRadioButton(this, this@CarPlayHostActivity, SettingsTheme.OVERLAY)
+            setTextColor(MENU_TEXT)
+            SettingsWidgets.styleRadioButton(this, this@CarPlayHostActivity, menuTheme(isOverlay = true))
             isChecked = rightHandDrive
         }
         group.addView(left)
@@ -3553,7 +3592,7 @@ class CarPlayHostActivity : ComponentActivity() {
             Button(this).apply {
                 text = getString(R.string.set)
                 isAllCaps = false
-                setTextColor(Color.WHITE)
+                setTextColor(MENU_TEXT)
                 background = menuButtonBackground(MENU_BUTTON)
                 setOnClickListener { openSafeAreaEditor() }
             },
@@ -3563,7 +3602,7 @@ class CarPlayHostActivity : ComponentActivity() {
             Button(this).apply {
                 text = getString(R.string.reset)
                 isAllCaps = false
-                setTextColor(Color.WHITE)
+                setTextColor(MENU_TEXT)
                 background = menuButtonBackground(MENU_BUTTON)
                 setOnClickListener { resetSafeAreaForCurrentSize() }
             },
@@ -3629,7 +3668,7 @@ class CarPlayHostActivity : ComponentActivity() {
             Button(this).apply {
                 text = getString(R.string.cancel)
                 isAllCaps = false
-                setTextColor(Color.WHITE)
+                setTextColor(MENU_TEXT)
                 background = menuButtonBackground(MENU_BUTTON)
                 setOnClickListener { closeSafeAreaEditor() }
             },
@@ -3682,7 +3721,7 @@ class CarPlayHostActivity : ComponentActivity() {
             EditText(this@CarPlayHostActivity).apply {
                 setText(value)
                 textSize = 18f
-                setTextColor(Color.WHITE)
+                setTextColor(MENU_TEXT)
                 setHintTextColor(MENU_SECONDARY)
                 // Rounded filled field matching the main settings UI; the stock
                 // underline came from the framework background, whose tint needs
@@ -3723,7 +3762,7 @@ class CarPlayHostActivity : ComponentActivity() {
         label = label,
         description = description,
         checked = checked,
-        theme = SettingsTheme.CARD,
+        theme = menuTheme(isOverlay = false),
         contentDescription = description,
         onChanged = onChanged,
     ).rowView
@@ -3789,7 +3828,7 @@ class CarPlayHostActivity : ComponentActivity() {
                 text = label
                 textSize = 18f
                 setTextColor(MENU_SECONDARY)
-                SettingsWidgets.styleRadioButton(this, this@CarPlayHostActivity, SettingsTheme.OVERLAY)
+                SettingsWidgets.styleRadioButton(this, this@CarPlayHostActivity, menuTheme(isOverlay = true))
                 tag = mode
                 isChecked = wirelessHotspotMode == mode
             }
@@ -3908,7 +3947,7 @@ class CarPlayHostActivity : ComponentActivity() {
             ).apply { topMargin = dp(10) },
         )
 
-        val error = menuText("", 14f, Color.rgb(0xff, 0x7a, 0x7a)).apply {
+        val error = menuText("", 14f, MENU_DANGER).apply {
             visibility = View.GONE
         }
         manualFields.addView(
@@ -4154,7 +4193,7 @@ class CarPlayHostActivity : ComponentActivity() {
         label = label,
         options = options,
         selected = selected,
-        theme = SettingsTheme.CARD,
+        theme = menuTheme(isOverlay = false),
         onSelected = onSelected,
     ).container
 
@@ -5092,6 +5131,7 @@ class CarPlayHostActivity : ComponentActivity() {
         if (next != hostAppNight) {
             hostAppNight = next
             paintWaitingScreen()
+            paintSidePanel()
         }
     }
 
@@ -6683,18 +6723,9 @@ class CarPlayHostActivity : ComponentActivity() {
         const val SETTINGS_SWIPE_DISTANCE_DP = 72
         const val SETTINGS_SWIPE_DIRECTION_RATIO = 1.15f
         const val MAX_SETTINGS_MENU_WIDTH_PX = 1200
-        // The in-session menu shares the main settings palette (DiPlayActivity's
-        // BG/SURFACE/BUTTON/BORDER and the CARD theme), so the two settings
-        // surfaces read as one product.
-        val MENU_BACKGROUND = Color.rgb(12, 17, 27)
-        val MENU_SURFACE = Color.rgb(21, 30, 44)
-        val MENU_BUTTON = Color.rgb(31, 43, 61)
-        val MENU_BORDER = Color.rgb(42, 56, 75)
-        val MENU_SECONDARY = Color.rgb(168, 182, 202)
-        val MENU_ACCENT = Color.rgb(166, 200, 255)
-        val MENU_ACCENT_TRACK = Color.rgb(0x32, 0x58, 0x8c)
-        val MENU_TRACK_OFF = Color.rgb(42, 56, 75)
-        val MENU_BUTTON_TEXT = Color.rgb(12, 17, 27)
+        // The menu palette itself is resolved per theme in the MENU_* instance
+        // getters; only colors identical in both modes stay here. MENU_DANGER
+        // keeps white text readable as a fill on either theme.
         val MENU_DANGER = Color.rgb(190, 45, 45)
         val NO_VIDEO_BACKGROUND = Color.rgb(0x16, 0x16, 0x18)
     }
