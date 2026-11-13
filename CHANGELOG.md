@@ -1,3 +1,12 @@
+# DiPlay 0.3.21 — 2026-11-13
+
+- Accept ANW phone-link as a built-in Bluetooth stack on Hangsheng NTDA3 units (IKUZ2R).
+- Distinguish AnwPhoneLink from HSAE in diagnostics and hybrid adapter naming.
+- Fall back to manually entered iPhone Bluetooth MAC during wireless bring-up when no paired list or framework adapter exists.
+- Add `<queries>` declaration for ANW service visibility on API 30+.
+
+See [v0.3.21 release notes](docs/RELEASE-NOTES-0.3.21.md) for details.
+
 # DiPlay 0.3.20 — 2026-11-12
 
 - Accept USB-shared networks (RNDIS/ECM portable Wi-Fi or wired Ethernet) on the same LAN in Existing Wi-Fi mode when no Wi-Fi network is active, while keeping live Wi-Fi preferred (IKU53B).
