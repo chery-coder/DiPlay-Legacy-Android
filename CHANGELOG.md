@@ -1,3 +1,11 @@
+# DiPlay 0.3.22 — 2026-11-13
+
+- Open DiPlay when a USB Bluetooth dongle or network sharing device is plugged in (IKUZ2R).
+- Add opt-in setting in Connection > Automatic connection (off by default).
+- Match Bluetooth dongles via UsbBtDongleDetector and USB network devices via USB-IF class codes (RNDIS / CDC ECM/NCM/EEM), while safely excluding wired iPhones.
+
+See [v0.3.22 release notes](docs/RELEASE-NOTES-0.3.22.md) for details.
+
 # DiPlay 0.3.21 — 2026-11-13
 
 - Accept ANW phone-link as a built-in Bluetooth stack on Hangsheng NTDA3 units (IKUZ2R).
