@@ -149,7 +149,7 @@ class DiPlayActivity : ComponentActivity() {
     // every render(). The palette getters below are the single source of the settings
     // UI colors; they used to be fixed dark constants in the companion object.
     private var appTheme: SettingsTheme = SettingsTheme.CARD
-    private var appliedAppNight: Boolean = true
+    private var appliedAppNight: Boolean? = null
     private val BG get() = appTheme.background
     private val SURFACE get() = appTheme.surface
     // One step lighter than a card, so a button reads as a button even where its 1 px border is faint.
@@ -448,11 +448,12 @@ class DiPlayActivity : ComponentActivity() {
         if (enforceInterfaceSize()) render()
         // Some head units change uiMode without delivering onConfigurationChanged:
         // re-render when the resolved app theme changed while this activity was away.
-        if (resolveAppNight(
+        val lastAppNight = appliedAppNight
+        if (lastAppNight != null && resolveAppNight(
                 AirPlayPersistence.loadAppThemeMode(this),
                 nightModeOrNull(resources.configuration.uiMode),
-                appliedAppNight,
-            ) != appliedAppNight
+                lastAppNight,
+            ) != lastAppNight
         ) render()
         if (Build.VERSION.SDK_INT < 33 && AppLocale.preference(this) != languagePreferenceAtCreate) {
             recreate()
@@ -536,7 +537,7 @@ class DiPlayActivity : ComponentActivity() {
             night = resolveAppNight(
                 AirPlayPersistence.loadAppThemeMode(this),
                 nightModeOrNull(resources.configuration.uiMode),
-                appliedAppNight,
+                appliedAppNight ?: true,
             ),
         )
         appliedAppNight = appTheme.night
