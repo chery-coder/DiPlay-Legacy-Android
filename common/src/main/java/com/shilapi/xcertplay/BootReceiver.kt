@@ -16,11 +16,15 @@ class BootReceiver : BroadcastReceiver() {
         val launchEnabled = AirPlayPersistence.loadAutoStartOnBoot(context)
         StartupDiagnosticSnapshot.received(context, launchEnabled)
         if (launchEnabled) {
+            // REORDER_TO_FRONT: on some OEM launchers the started activity stays
+            // covered by the desktop after boot. Bringing an existing instance
+            // forward covers that case; it is a no-op when there is none.
             val launch = Intent(context, DiPlayActivity::class.java).apply {
                 addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or
                         Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP,
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT,
                 )
             }
             try {
