@@ -1,3 +1,11 @@
+# DiPlay 0.3.25 — 2026-11-14
+
+- Bring existing DiPlayActivity instance forward on boot auto-start by adding Intent.FLAG_ACTIVITY_REORDER_TO_FRONT.
+- Prevent OEM car launchers from covering DiPlay upon boot completion.
+- Maintain existing CLEAR_TOP and SINGLE_TOP intent behavior.
+
+See [v0.3.25 release notes](docs/RELEASE-NOTES-0.3.25.md) for details.
+
 # DiPlay 0.3.24 — 2026-11-14
 
 - Follow the app theme in the in-session three-finger settings menu and category rail.
