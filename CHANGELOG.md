@@ -1,3 +1,11 @@
+# DiPlay 0.3.28 — 2026-11-15
+
+- Make the app-theme night window start and end times customizable under Follow Android system.
+- Match CarPlay night schedule window semantics and boundary timer rescheduling on custom hours.
+- Fix NightModeSettingsTest control button matching across display settings sections.
+
+See [v0.3.28 release notes](docs/RELEASE-NOTES-0.3.28.md) for details.
+
 # DiPlay 0.3.27 — 2026-11-15
 
 - Draw settings switches in theme colors below API 23 instead of falling back to ROM stock switches.
