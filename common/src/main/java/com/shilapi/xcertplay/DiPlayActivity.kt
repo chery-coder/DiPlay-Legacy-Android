@@ -5270,7 +5270,7 @@ class DiPlayActivity : ComponentActivity() {
             label = title,
             description = description,
             checked = value,
-            theme = SettingsTheme.CARD,
+            theme = appTheme,
             contentDescription = title,
             enabled = enabled,
             onChanged = save,
