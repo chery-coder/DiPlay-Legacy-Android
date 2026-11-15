@@ -32,6 +32,15 @@ class SettingsWidgetsTest {
         }
     }
 
+    @Test @Config(sdk = [22]) fun preMarshmallowSwitchRowsDrawThemedThumbAndTrack() {
+        val row = SettingsWidgets.createSwitchRow(context, "Title", "Details", true,
+            SettingsTheme.CARD, onChanged = {})
+        assertTrue(row.switch.thumbDrawable is android.graphics.drawable.StateListDrawable)
+        assertTrue(row.switch.trackDrawable is android.graphics.drawable.StateListDrawable)
+        assertEquals("", row.switch.textOn)
+        assertEquals("", row.switch.textOff)
+    }
+
     @Test fun choicesEmitOnlyNewSelectionsAndIgnoreClearingTheSelection() {
         val saved = mutableListOf<MfiTarget>()
         val row = ConnectionSettingsSection.createMfiTargetChoice(context, MfiTarget.LOCAL,
