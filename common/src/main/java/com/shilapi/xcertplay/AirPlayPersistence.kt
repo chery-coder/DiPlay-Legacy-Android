@@ -102,6 +102,7 @@ object AirPlayPersistence {
     private const val KEY_CALL_MIC_COMPATIBILITY = "call_mic_compatibility"
     private const val KEY_SMOOTH_VIDEO = "smooth_video"
     private const val KEY_CAR_BLUETOOTH_AUDIO = "car_bluetooth_audio"
+    private const val KEY_BLUETOOTH_MUSIC_AUTO_OPEN = "bluetooth_music_auto_open"
     private const val KEY_DIRECT_SURFACE_VIEW = "direct_surface_view"
     private const val KEY_DIRECT_USBFS_MODE = "direct_usbfs_mode"
     private const val KEY_CLUSTER_MAP = "cluster_map_enabled"
@@ -723,6 +724,13 @@ object AirPlayPersistence {
 
     fun saveCarBluetoothAudio(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_CAR_BLUETOOTH_AUDIO, enabled).apply()
+    }
+
+    fun loadBluetoothMusicAutoOpen(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_BLUETOOTH_MUSIC_AUTO_OPEN, false)
+
+    fun saveBluetoothMusicAutoOpen(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_BLUETOOTH_MUSIC_AUTO_OPEN, enabled).apply()
     }
 
     fun loadSmoothVideo(context: Context): Boolean =

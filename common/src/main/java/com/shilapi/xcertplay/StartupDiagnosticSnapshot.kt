@@ -16,6 +16,15 @@ internal object StartupDiagnosticSnapshot {
         }
     }
 
+    /** Latest Bluetooth-music auto-open outcome line; sanitized like failureClass. */
+    fun bluetoothMusic(context: Context, outcome: String) {
+        runCatching {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString("bluetoothMusic", outcome.take(120)
+                    .replace(Regex("[^A-Za-z0-9_.:() -]"), "?")).apply()
+        }
+    }
+
     fun launchResult(context: Context, failure: RuntimeException? = null) {
         runCatching {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -34,7 +43,8 @@ internal object StartupDiagnosticSnapshot {
             "Boot diagnostics received=true receivedAtEpochMs=$receivedAt " +
                 "launchEnabledAtBoot=${prefs.getBoolean("launchEnabled", false)} " +
                 "launchResult=${prefs.getString("launchResult", "unknown")} " +
-                "failureClass=${prefs.getString("failureClass", "none") ?: "none"}; " +
+                "failureClass=${prefs.getString("failureClass", "none") ?: "none"} " +
+                "bluetoothMusic=${prefs.getString("bluetoothMusic", "not-attempted") ?: "not-attempted"}; " +
                 "startActivity-returned does not prove the OEM displayed the app."
         }
     }.getOrDefault("Boot diagnostics unavailable.")

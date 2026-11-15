@@ -1747,6 +1747,11 @@ class DiPlayActivity : ComponentActivity() {
                     reconnectIfRunning()
                 }
             }
+            toggle(card, getString(R.string.settings_bluetooth_music_auto_open), getString(R.string.settings_bluetooth_music_auto_open_description),
+                AirPlayPersistence.loadBluetoothMusicAutoOpen(this)) {
+                AirPlayPersistence.saveBluetoothMusicAutoOpen(this, it)
+                markReconnectNeeded()
+            }
         }
         // Firmware-specific opt-ins that change how the wired link itself is established.
         filteredSection(content, SettingsSection.ADVANCED_CONNECTION,

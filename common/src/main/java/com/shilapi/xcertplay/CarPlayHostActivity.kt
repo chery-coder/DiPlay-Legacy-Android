@@ -4728,6 +4728,20 @@ class CarPlayHostActivity : ComponentActivity() {
                     syncAirPlayDarkMode(ThemeModeDiagnostics.Source.SESSION_ACTIVE)
                     if (menuOpen) return@runOnUiThread
                     appendLog("AirPlay session active")
+                    // With the Bluetooth-music switch on, open the car's
+                    // Bluetooth music app so its audio source switches to
+                    // Bluetooth, then bring the CarPlay screen back.
+                    BluetoothMusicOpener.openIfConfigured(
+                        this@CarPlayHostActivity,
+                        { line -> appendLog(line) },
+                    ) {
+                        if (!isDestroyed && !isFinishing) {
+                            startActivity(
+                                Intent(this@CarPlayHostActivity, CarPlayHostActivity::class.java)
+                                    .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+                            )
+                        }
+                    }
                 }
             }
 

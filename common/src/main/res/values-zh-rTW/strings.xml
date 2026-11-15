@@ -689,6 +689,8 @@
     <string name="settings_car_bluetooth_audio_description">DiPlay 不向 iPhone 提供 CarPlay 音訊，因此音樂、導航和通話應透過 iPhone 與車輛的藍牙連線傳輸。請保持 iPhone 與車輛配對，並將車輛音源設為藍牙。如果聲音改從 iPhone 播放，請關閉此選項。變更後會重新連線至 CarPlay。</string>
     <string name="settings_car_bluetooth_audio_dongle_warning">偵測到外接 USB 藍牙適配器。外接適配器本身不能播放音訊——這個功能是讓聲音走 iPhone 與車機內建藍牙的連線。如果車機內建藍牙放不了聲音（這正是大多數人用外接適配器的原因），開啟後會完全沒有聲音。</string>
     <string name="settings_car_bluetooth_audio_enable_anyway">仍然開啟</string>
+    <string name="settings_bluetooth_music_auto_open">自動開啟車機藍牙音樂（實驗性）</string>
+    <string name="settings_bluetooth_music_auto_open_description">需先開啟「透過車輛藍牙播放 CarPlay 音訊」：開機和 CarPlay 連上時開啟車機內建的藍牙音樂，幾秒後把 DiPlay 頂回前台。下次連線時生效。聲音是否留在藍牙上取決於車機。</string>
     <string name="call_echo_cancellation">通話回音消除（實驗性）</string>
     <string name="call_echo_cancellation_description">嘗試減少 CarPlay 通話中傳送給對方的喇叭回音。效果取決於車用主機。下次連線至 CarPlay 時生效。</string>
     <string name="call_voice_filter">更清晰的通話人聲（實驗性）</string>

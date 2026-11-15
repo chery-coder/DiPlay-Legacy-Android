@@ -34,6 +34,19 @@ class BootReceiver : BroadcastReceiver() {
                 StartupDiagnosticSnapshot.launchResult(context, error)
                 Log.w(TAG, "Boot auto-start could not launch DiPlayActivity", error)
             }
+            // With the Bluetooth-music switch on, open the car's Bluetooth
+            // music app so the audio source is already on Bluetooth when
+            // CarPlay connects; DiPlay is brought back to the front after
+            // a short delay. Only when DiPlay itself auto-starts at boot.
+            BluetoothMusicOpener.openIfConfigured(
+                context,
+                { line ->
+                    Log.i(TAG, "Boot $line")
+                    StartupDiagnosticSnapshot.bluetoothMusic(context, line)
+                },
+            ) {
+                runCatching { context.startActivity(launch) }
+            }
         }
 
         healHotspotIfOptedIn(context)
