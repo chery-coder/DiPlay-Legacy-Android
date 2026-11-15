@@ -5125,7 +5125,10 @@ class CarPlayHostActivity : ComponentActivity() {
     private fun refreshAppTheme() {
         val next = resolveAppNight(
             AirPlayPersistence.loadAppThemeMode(this),
-            nightModeOrNull(resources.configuration.uiMode),
+            effectiveSystemNight(
+                nightModeOrNull(resources.configuration.uiMode),
+                AirPlayPersistence.loadAppThemeTimeWindow(this),
+            ),
             hostAppNight,
         )
         if (next != hostAppNight) {

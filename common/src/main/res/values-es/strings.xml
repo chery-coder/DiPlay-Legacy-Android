@@ -691,6 +691,8 @@
     <string name="settings_app_theme_system">Seguir el sistema Android</string>
     <string name="settings_app_theme_dark">Siempre oscuro</string>
     <string name="settings_app_theme_light">Siempre claro</string>
+    <string name="settings_app_theme_time_window">Usar la hora del día como alternativa</string>
+    <string name="settings_app_theme_time_window_description">Solo se aplica a «Seguir el sistema Android» y solo cuando la unidad principal no informa de ningún estado de día/noche: oscuro de 18:30 a 06:00, claro en el resto. Un estado informado por el sistema siempre prevalece.</string>
     <string name="settings_usb_bluetooth_needs_permission">Se requiere permiso USB — toca para solicitarlo</string>
     <string name="settings_usb_bluetooth_request_permission">Conceder permiso USB</string>
     <string name="settings_usb_bluetooth_start">Iniciar servicio y modo emparejamiento</string>

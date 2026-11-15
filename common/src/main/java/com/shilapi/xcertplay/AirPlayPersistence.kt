@@ -90,6 +90,7 @@ object AirPlayPersistence {
     private const val KEY_OEM_LABEL = "oem_label"
     private const val KEY_CARPLAY_NIGHT_MODE = "carplay_night_mode"
     private const val KEY_APP_THEME_MODE = "app_theme_mode"
+    private const val KEY_APP_THEME_TIME_WINDOW = "app_theme_time_window"
     private const val KEY_CARPLAY_NIGHT_START = "carplay_night_start_minute"
     private const val KEY_CARPLAY_NIGHT_END = "carplay_night_end_minute"
     private const val KEY_AMBIENT_LUX_THRESHOLD = "ambient_lux_threshold"
@@ -669,6 +670,15 @@ object AirPlayPersistence {
     fun saveAppThemeMode(context: Context, mode: AppThemeMode) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_APP_THEME_MODE, mode.key).apply()
+    }
+
+    fun loadAppThemeTimeWindow(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_APP_THEME_TIME_WINDOW, false)
+
+    fun saveAppThemeTimeWindow(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_APP_THEME_TIME_WINDOW, enabled).apply()
     }
 
     fun loadCarPlayNightSchedule(context: Context): CarPlayNightSchedule {

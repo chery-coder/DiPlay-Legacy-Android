@@ -691,6 +691,8 @@
     <string name="settings_app_theme_system">Как в системе Android</string>
     <string name="settings_app_theme_dark">Всегда тёмная</string>
     <string name="settings_app_theme_light">Всегда светлая</string>
+    <string name="settings_app_theme_time_window">Запасной вариант по времени суток</string>
+    <string name="settings_app_theme_time_window_description">Действует только для режима «Как в системе Android» и только когда головное устройство не сообщает состояние день/ночь: тёмная с 18:30 до 06:00, светлая в остальное время. Сообщённое системой состояние всегда важнее.</string>
     <string name="settings_usb_bluetooth_needs_permission">Требуется разрешение USB — нажмите для запроса</string>
     <string name="settings_usb_bluetooth_request_permission">Предоставить доступ к USB</string>
     <string name="settings_usb_bluetooth_start">Запустить службу и режим сопряжения</string>

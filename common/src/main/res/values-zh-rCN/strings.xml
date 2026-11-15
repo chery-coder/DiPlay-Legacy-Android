@@ -770,6 +770,8 @@
     <string name="settings_app_theme_system">跟随 Android 系统</string>
     <string name="settings_app_theme_dark">固定深色</string>
     <string name="settings_app_theme_light">固定浅色</string>
+    <string name="settings_app_theme_time_window">按时间判断（无系统状态时）</string>
+    <string name="settings_app_theme_time_window_description">仅在“跟随 Android 系统”且车机不报日间/夜间状态时生效：18:30 至次日 06:00 为深色，其余为浅色。车机上报的状态优先。</string>
     <string name="settings_usb_bluetooth_needs_permission">未获取 USB 访问权限 — 点击请求授权</string>
     <string name="settings_usb_bluetooth_request_permission">授予 USB 权限</string>
     <string name="settings_usb_bluetooth_start">启动外置蓝牙服务与广播配对</string>

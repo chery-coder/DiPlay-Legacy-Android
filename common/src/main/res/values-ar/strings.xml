@@ -691,6 +691,8 @@
     <string name="settings_app_theme_system">اتباع نظام Android</string>
     <string name="settings_app_theme_dark">داكن دائمًا</string>
     <string name="settings_app_theme_light">فاتح دائمًا</string>
+    <string name="settings_app_theme_time_window">الرجوع إلى وقت اليوم</string>
+    <string name="settings_app_theme_time_window_description">ينطبق فقط على «اتباع نظام Android» وعندما لا يبلّغ الجهاز عن حالة النهار/الليل: داكن من 18:30 إلى 06:00، وفاتح في غير ذلك. الحالة المُبلغ عنها من النظام لها الأولوية دائمًا.</string>
     <string name="settings_usb_bluetooth_needs_permission">إذن USB مطلوب — انقر لطلب الوصول</string>
     <string name="settings_usb_bluetooth_request_permission">منح إذن USB</string>
     <string name="settings_usb_bluetooth_start">بدء الخدمة وبث الاقتران</string>

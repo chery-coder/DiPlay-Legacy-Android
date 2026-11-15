@@ -451,7 +451,10 @@ class DiPlayActivity : ComponentActivity() {
         val lastAppNight = appliedAppNight
         if (lastAppNight != null && resolveAppNight(
                 AirPlayPersistence.loadAppThemeMode(this),
-                nightModeOrNull(resources.configuration.uiMode),
+                effectiveSystemNight(
+                    nightModeOrNull(resources.configuration.uiMode),
+                    AirPlayPersistence.loadAppThemeTimeWindow(this),
+                ),
                 lastAppNight,
             ) != lastAppNight
         ) render()
@@ -460,6 +463,7 @@ class DiPlayActivity : ComponentActivity() {
             return
         }
         handler.removeCallbacks(tick); handler.post(tick)
+        scheduleAppThemeBoundaryCheck()
         updater.onResume()
         // Back from the car settings: refresh the car hotspot reminder on the home page.
         if (!initialLaunch && !adbSwitchChangePending && !pausedForAdbSwitchChange &&
@@ -484,11 +488,13 @@ class DiPlayActivity : ComponentActivity() {
         cancelKeyLearning()
         pausedForAdbSwitchChange = adbSwitchChangePending
         handler.removeCallbacks(tick)
+        handler.removeCallbacks(appThemeBoundaryCheck)
         super.onPause()
     }
 
     override fun onDestroy() {
         handler.removeCallbacks(automaticUpdateCheck)
+        handler.removeCallbacks(appThemeBoundaryCheck)
         if (lazyUpdaterInitialized()) updater.close()
         hotspotJoinControls?.close()
         cancelUsbPermissionSetup()
@@ -529,6 +535,49 @@ class DiPlayActivity : ComponentActivity() {
             SettingsLayoutPolicy.isExpanded(it.screenWidthDp, it.screenHeightDp, it.fontScale)
         }
 
+    /**
+     * Fires at the next time-window boundary (06:00 / 18:30). Re-renders only
+     * when the resolved theme actually flipped; otherwise re-arms for the
+     * following boundary (the clock may have moved). Removed on pause and
+     * destroy, re-armed on resume and on every render.
+     */
+    private val appThemeBoundaryCheck = Runnable {
+        if (isDestroyed || isFinishing) return@Runnable
+        val next = resolveAppNight(
+            AirPlayPersistence.loadAppThemeMode(this),
+            effectiveSystemNight(
+                nightModeOrNull(resources.configuration.uiMode),
+                AirPlayPersistence.loadAppThemeTimeWindow(this),
+            ),
+            appliedAppNight ?: true,
+        )
+        if (next != appliedAppNight) render() else scheduleAppThemeBoundaryCheck()
+    }
+
+    /**
+     * Arms [appThemeBoundaryCheck] only when the time window can actually
+     * decide the theme: Follow-system mode, fallback enabled, and the unit
+     * reporting no night state. A reported state always wins, so no timer
+     * is needed while one exists.
+     */
+    private fun scheduleAppThemeBoundaryCheck() {
+        handler.removeCallbacks(appThemeBoundaryCheck)
+        if (AirPlayPersistence.loadAppThemeMode(this) != AppThemeMode.SYSTEM ||
+            !AirPlayPersistence.loadAppThemeTimeWindow(this) ||
+            nightModeOrNull(resources.configuration.uiMode) != null
+        ) return
+        val calendar = java.util.Calendar.getInstance()
+        handler.postDelayed(
+            appThemeBoundaryCheck,
+            millisUntilNextThemeBoundary(
+                calendar.get(java.util.Calendar.HOUR_OF_DAY) * 60 +
+                    calendar.get(java.util.Calendar.MINUTE),
+                calendar.get(java.util.Calendar.SECOND),
+                calendar.get(java.util.Calendar.MILLISECOND),
+            ),
+        )
+    }
+
     private fun render() {
         enforceInterfaceSize()
         // Resolve the app theme before rebuilding: every color below reads appTheme.
@@ -536,11 +585,15 @@ class DiPlayActivity : ComponentActivity() {
             isOverlay = false,
             night = resolveAppNight(
                 AirPlayPersistence.loadAppThemeMode(this),
-                nightModeOrNull(resources.configuration.uiMode),
+                effectiveSystemNight(
+                    nightModeOrNull(resources.configuration.uiMode),
+                    AirPlayPersistence.loadAppThemeTimeWindow(this),
+                ),
                 appliedAppNight ?: true,
             ),
         )
         appliedAppNight = appTheme.night
+        scheduleAppThemeBoundaryCheck()
         // A pending assignment belongs to the widgets being replaced, never to another page.
         cancelKeyLearning()
         // A restore still waiting for layout keeps its target: the old page was never laid out.
@@ -1518,6 +1571,11 @@ class DiPlayActivity : ComponentActivity() {
             card.addView(label(getString(R.string.settings_app_theme_description), 14, MUTED).apply {
                 setPadding(0, 0, 0, dp(18))
             })
+            toggle(card, getString(R.string.settings_app_theme_time_window), getString(R.string.settings_app_theme_time_window_description),
+                AirPlayPersistence.loadAppThemeTimeWindow(this)) { enabled ->
+                AirPlayPersistence.saveAppThemeTimeWindow(this, enabled)
+                render()
+            }
             card.addView(button(getString(R.string.picture_adjustments), false) {
                 startActivity(Intent(this, CarPlayHostActivity::class.java)
                     .putExtra("picture_controls", true).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
