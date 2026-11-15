@@ -1,3 +1,11 @@
+# DiPlay 0.3.27 — 2026-11-15
+
+- Draw settings switches in theme colors below API 23 instead of falling back to ROM stock switches.
+- Clear Holo ON/OFF track text across all API levels on legacy head units.
+- Add dimmed disabled state variants for custom-drawn switches.
+
+See [v0.3.27 release notes](docs/RELEASE-NOTES-0.3.27.md) for details.
+
 # DiPlay 0.3.26 — 2026-11-15
 
 - Optionally open the car's Bluetooth music app at boot and on connect to switch audio source.
