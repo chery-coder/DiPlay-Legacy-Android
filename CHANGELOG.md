@@ -1,3 +1,11 @@
+# DiPlay 0.3.29 — 2026-11-16
+
+- Let the app-theme time window override a stuck reported night state under Follow Android system.
+- Arm the boundary check timer unconditionally when the time window is enabled in Follow-system mode.
+- Update localized settings descriptions across all 7 supported languages.
+
+See [v0.3.29 release notes](docs/RELEASE-NOTES-0.3.29.md) for details.
+
 # DiPlay 0.3.28 — 2026-11-15
 
 - Make the app-theme night window start and end times customizable under Follow Android system.
