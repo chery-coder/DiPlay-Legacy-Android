@@ -693,8 +693,8 @@
     <string name="settings_app_theme_system">Seguir el sistema Android</string>
     <string name="settings_app_theme_dark">Siempre oscuro</string>
     <string name="settings_app_theme_light">Siempre claro</string>
-    <string name="settings_app_theme_time_window">Usar la hora del día como alternativa</string>
-    <string name="settings_app_theme_time_window_description">Solo se aplica a «Seguir el sistema Android» y solo cuando la unidad principal no informa de ningún estado de día/noche: oscuro durante las horas nocturnas fijadas abajo, claro en el resto. Un estado informado por el sistema siempre prevalece.</string>
+    <string name="settings_app_theme_time_window">Usar la hora del día</string>
+    <string name="settings_app_theme_time_window_description">Solo se aplica a «Seguir el sistema Android»: el tema sigue las horas nocturnas fijadas abajo en lugar del estado de día/noche informado por la unidad principal.</string>
     <string name="settings_app_theme_night_start">Inicio del modo noche</string>
     <string name="settings_app_theme_night_end">Fin del modo noche</string>
     <string name="settings_usb_bluetooth_needs_permission">Se requiere permiso USB — toca para solicitarlo</string>

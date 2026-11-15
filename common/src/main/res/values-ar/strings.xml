@@ -693,8 +693,8 @@
     <string name="settings_app_theme_system">اتباع نظام Android</string>
     <string name="settings_app_theme_dark">داكن دائمًا</string>
     <string name="settings_app_theme_light">فاتح دائمًا</string>
-    <string name="settings_app_theme_time_window">الرجوع إلى وقت اليوم</string>
-    <string name="settings_app_theme_time_window_description">ينطبق فقط على «اتباع نظام Android» وعندما لا يبلّغ الجهاز عن حالة النهار/الليل: داكن خلال ساعات الليل المحددة أدناه، وفاتح في غير ذلك. الحالة المُبلغ عنها من النظام لها الأولوية دائمًا.</string>
+    <string name="settings_app_theme_time_window">استخدام وقت اليوم</string>
+    <string name="settings_app_theme_time_window_description">ينطبق فقط على «اتباع نظام Android»: يتبع المظهر ساعات الليل المحددة أدناه بدلًا من حالة النهار/الليل المُبلغ عنها من الجهاز.</string>
     <string name="settings_app_theme_night_start">بداية الوضع الليلي</string>
     <string name="settings_app_theme_night_end">نهاية الوضع الليلي</string>
     <string name="settings_usb_bluetooth_needs_permission">إذن USB مطلوب — انقر لطلب الوصول</string>

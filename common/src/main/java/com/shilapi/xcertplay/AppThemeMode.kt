@@ -62,18 +62,19 @@ internal fun currentMinuteOfDay(): Int {
 }
 
 /**
- * Fills a missing reported night state from the local-time window when the
- * user enabled the fallback. A reported state (true/false) is returned
- * untouched — the head unit's own day/night state always wins. With the
- * fallback off, null stays null and the caller keeps the previously
- * applied theme.
+ * Decides the night state for Follow-system mode. With the time window
+ * enabled, the window always wins — the head unit's reported state is
+ * ignored, because some units report a stuck value (constant night)
+ * that would otherwise keep the fallback from ever engaging. With the
+ * window off, the reported state passes through untouched, and null
+ * stays null so the caller keeps the previously applied theme.
  */
 internal fun effectiveSystemNight(
     systemNight: Boolean?,
     useTimeWindow: Boolean,
     minuteOfDay: Int = currentMinuteOfDay(),
     window: AppThemeNightWindow = AppThemeNightWindow(),
-): Boolean? = systemNight ?: if (useTimeWindow) isNightByTimeWindow(minuteOfDay, window) else null
+): Boolean? = if (useTimeWindow) isNightByTimeWindow(minuteOfDay, window) else systemNight
 
 /**
  * Milliseconds from the given local wall-clock reading until the next

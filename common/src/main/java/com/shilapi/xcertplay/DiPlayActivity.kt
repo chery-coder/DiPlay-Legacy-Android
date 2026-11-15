@@ -558,15 +558,15 @@ class DiPlayActivity : ComponentActivity() {
 
     /**
      * Arms [appThemeBoundaryCheck] only when the time window can actually
-     * decide the theme: Follow-system mode, fallback enabled, and the unit
-     * reporting no night state. A reported state always wins, so no timer
-     * is needed while one exists.
+     * decide the theme: Follow-system mode with the window enabled. The
+     * reported state is deliberately not consulted: with the window on,
+     * the clock wins even on units that report a stuck night state, so
+     * the timer must fire at the boundaries regardless of the report.
      */
     private fun scheduleAppThemeBoundaryCheck() {
         handler.removeCallbacks(appThemeBoundaryCheck)
         if (AirPlayPersistence.loadAppThemeMode(this) != AppThemeMode.SYSTEM ||
-            !AirPlayPersistence.loadAppThemeTimeWindow(this) ||
-            nightModeOrNull(resources.configuration.uiMode) != null
+            !AirPlayPersistence.loadAppThemeTimeWindow(this)
         ) return
         val calendar = java.util.Calendar.getInstance()
         handler.postDelayed(

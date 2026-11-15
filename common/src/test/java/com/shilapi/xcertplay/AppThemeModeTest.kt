@@ -39,11 +39,17 @@ class AppThemeModeTest {
         assertEquals(true, isNightByTimeWindow(1439))
     }
 
-    @Test fun timeWindowOnlyFillsAnUndefinedReportedState() {
-        assertEquals(true, effectiveSystemNight(true, true, 720))
-        assertEquals(false, effectiveSystemNight(false, true, 0))
+    @Test fun timeWindowOverridesTheReportedStateWhenEnabled() {
+        // A unit stuck reporting night must not keep the window from engaging.
+        assertEquals(false, effectiveSystemNight(true, true, 720))
+        assertEquals(true, effectiveSystemNight(false, true, 0))
         assertEquals(true, effectiveSystemNight(null, true, 0))
         assertEquals(false, effectiveSystemNight(null, true, 720))
+    }
+
+    @Test fun reportedStatePassesThroughWhenTheWindowIsOff() {
+        assertEquals(true, effectiveSystemNight(true, false, 720))
+        assertEquals(false, effectiveSystemNight(false, false, 0))
         assertEquals(null, effectiveSystemNight(null, false, 0))
     }
 
@@ -78,7 +84,7 @@ class AppThemeModeTest {
         val window = AppThemeNightWindow(startMinute = 22 * 60, endMinute = 5 * 60)
         assertEquals(true, effectiveSystemNight(null, true, 0, window))
         assertEquals(false, effectiveSystemNight(null, true, 720, window))
-        assertEquals(false, effectiveSystemNight(false, true, 0, window))
+        assertEquals(true, effectiveSystemNight(false, true, 0, window))
     }
 
     @Test fun boundaryDelayUsesTheCustomWindow() {

@@ -705,8 +705,8 @@
     <string name="settings_app_theme_system">Як у системі Android</string>
     <string name="settings_app_theme_dark">Завжди темна</string>
     <string name="settings_app_theme_light">Завжди світла</string>
-    <string name="settings_app_theme_time_window">Запасний варіант за часом доби</string>
-    <string name="settings_app_theme_time_window_description">Діє лише для режиму «Як у системі Android» і лише коли головний пристрій не повідомляє стан день/ніч: темна в нічні години, задані нижче, світла в інший час. Повідомлений системою стан завжди важливіший.</string>
+    <string name="settings_app_theme_time_window">За часом доби</string>
+    <string name="settings_app_theme_time_window_description">Діє лише для режиму «Як у системі Android»: тема дотримується нічних годин, заданих нижче, а не повідомленого головним пристроєм стану день/ніч.</string>
     <string name="settings_app_theme_night_start">Початок нічного режиму</string>
     <string name="settings_app_theme_night_end">Кінець нічного режиму</string>
     <string name="settings_usb_bluetooth_needs_permission">Потрібен дозвіл USB — натисніть для запиту</string>
