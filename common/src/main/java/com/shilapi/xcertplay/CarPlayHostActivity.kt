@@ -5825,6 +5825,9 @@ class CarPlayHostActivity : ComponentActivity() {
             setConnectionStage(if (startupFailure == WirelessStartupFailure.HOTSPOT_CONFIGURATION) reason
                 else "$reason\n${getString(R.string.wireless_startup_retries_exhausted)}")
             appendLog("wireless startup recovery stopped generation=$restartGeneration reason=$startupFailure detail=$reason retries=${startupRetryBudget.retries}")
+            if (startupFailure != WirelessStartupFailure.HOTSPOT_CONFIGURATION) {
+                armSlowRetryAfterExhaustion(restartGeneration)
+            }
             return
         }
         reconnectScheduled = true
@@ -5853,6 +5856,54 @@ class CarPlayHostActivity : ComponentActivity() {
                 restartCarPlay("Reconnecting after $reason")
             },
             delayMillis,
+        )
+    }
+
+    /**
+     * Keeps paging the iPhone after the startup retry budget is spent.
+     *
+     * The budget latch used to be permanent: once five attempts failed, no
+     * automatic path ever cleared it, and the car never listens for an
+     * incoming RFCOMM connection, so a sleeping iPhone could only be reached
+     * again by user action (retry button, reopen, replug). After a car
+     * restart the phone is often simply slow to wake, and its first
+     * responses arrive after the budget is already gone — the driver then
+     * has to open the iPhone Bluetooth page to get a connection at all.
+     *
+     * This schedules one slow re-attempt. It fires only if the stop is
+     * still in place, the generation is unchanged (a manual retry or any
+     * other restart drops the stale runnable), no session started in the
+     * meantime, and no handshake reset is already running; behind an open
+     * settings menu it defers to the menu-close recovery instead of
+     * restarting underneath the menu. Firing mirrors the manual retry
+     * button (budget reset, stop cleared, full restart), and a fresh
+     * exhaustion re-arms it, so paging continues on a slow cadence until
+     * the phone answers or the user takes over. The wired deterministic
+     * stops and the hotspot-configuration latch never reach here, and the
+     * #359 hard gate is preserved: clearing the stop is this function's
+     * own act, only for the budget-exhausted episode it armed.
+     */
+    private fun armSlowRetryAfterExhaustion(generation: Int) {
+        appendLog("wireless startup budget exhausted; slow retry armed in ${SLOW_RETRY_AFTER_EXHAUSTED_MILLIS}ms generation=$generation")
+        mainHandler.postDelayed(
+            {
+                if (!CarPlayBackgroundSession.isOwner(this) || shuttingDown.get() ||
+                    generation != restartGeneration || handshakeResetInProgress
+                ) {
+                    return@postDelayed
+                }
+                if (menuOpen) {
+                    recoveryPendingAfterMenu = true
+                    return@postDelayed
+                }
+                if (!startupRetryStopped || activeAirPlaySession != null) return@postDelayed
+                appendLog("wireless slow retry after exhaustion firing generation=$generation")
+                startupRetryBudget.manualRetry()
+                reconnectAttempts = 0
+                clearStartupRetryStop()
+                restartCarPlay(getString(R.string.connecting_to_your_iphone))
+            },
+            SLOW_RETRY_AFTER_EXHAUSTED_MILLIS,
         )
     }
 
@@ -6685,6 +6736,11 @@ class CarPlayHostActivity : ComponentActivity() {
         const val DISPLAY_CHANGE_DEBOUNCE_MILLIS = 500L
         const val CONFIGURATION_POLL_INTERVAL_MILLIS = 2_000L
         const val RECONNECT_DELAY_MILLIS = 2_000L
+        // After the startup retry budget is spent on a phone-absence failure
+        // (FIRST_TCP_TIMEOUT / HOTSPOT_NOT_READY), keep paging the iPhone on
+        // this slow cadence instead of latching recovery off forever; see
+        // armSlowRetryAfterExhaustion.
+        const val SLOW_RETRY_AFTER_EXHAUSTED_MILLIS = 60_000L
         /** Issue #315: legacy reverse cold start waits this long after reverse exit before restarting the decoder. */
         const val LEGACY_REVERSE_COLD_START_DELAY_MILLIS = 2_500L
         /** Post-exit restore: debounce before the first focus check, then
