@@ -1,3 +1,12 @@
+# DiPlay 0.3.26 — 2026-11-15
+
+- Optionally open the car's Bluetooth music app at boot and on connect to switch audio source.
+- Fall back to the local-time window (18:30–06:00 dark) when the head unit reports no night state.
+- Keep paging the iPhone on a 60s cadence after the startup retry budget is exhausted.
+- Paint settings toggle rows with the resolved app theme to ensure readability in light mode.
+
+See [v0.3.26 release notes](docs/RELEASE-NOTES-0.3.26.md) for details.
+
 # DiPlay 0.3.25 — 2026-11-14
 
 - Bring existing DiPlayActivity instance forward on boot auto-start by adding Intent.FLAG_ACTIVITY_REORDER_TO_FRONT.
