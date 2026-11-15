@@ -762,7 +762,9 @@
     <string name="settings_app_theme_dark">固定深色</string>
     <string name="settings_app_theme_light">固定淺色</string>
     <string name="settings_app_theme_time_window">依時間判斷（無系統狀態時）</string>
-    <string name="settings_app_theme_time_window_description">僅在「依照 Android 系統」且車機不回報日間/夜間狀態時生效：18:30 至隔日 06:00 為深色，其餘為淺色。車機回報的狀態優先。</string>
+    <string name="settings_app_theme_time_window_description">僅在「依照 Android 系統」且車機不回報日間/夜間狀態時生效：按下方設定的夜間時段為深色，其餘為淺色。車機回報的狀態優先。</string>
+    <string name="settings_app_theme_night_start">夜間開始</string>
+    <string name="settings_app_theme_night_end">夜間結束</string>
     <string name="settings_usb_bluetooth_needs_permission">未取得 USB 存取權限 — 點擊請求授權</string>
     <string name="settings_usb_bluetooth_request_permission">授予 USB 權限</string>
     <string name="settings_usb_bluetooth_start">啟動外置藍牙服務與廣播配對</string>

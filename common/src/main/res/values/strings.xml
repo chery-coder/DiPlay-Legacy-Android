@@ -810,7 +810,9 @@
     <string name="settings_app_theme_dark">Always dark</string>
     <string name="settings_app_theme_light">Always light</string>
     <string name="settings_app_theme_time_window">Fall back to time of day</string>
-    <string name="settings_app_theme_time_window_description">Only applies to Follow Android system, and only when the head unit reports no day/night state: dark from 18:30 to 06:00, light otherwise. A reported system state always wins.</string>
+    <string name="settings_app_theme_time_window_description">Only applies to Follow Android system, and only when the head unit reports no day/night state: dark during the night hours set below, light otherwise. A reported system state always wins.</string>
+    <string name="settings_app_theme_night_start">Night starts</string>
+    <string name="settings_app_theme_night_end">Night ends</string>
     <string name="settings_usb_bluetooth_needs_permission">USB permission required — tap to request access</string>
     <string name="settings_usb_bluetooth_request_permission">Grant USB Permission</string>
     <string name="settings_usb_bluetooth_start">Start Service &amp; Discoverable Pairing</string>

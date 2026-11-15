@@ -5142,6 +5142,7 @@ class CarPlayHostActivity : ComponentActivity() {
             effectiveSystemNight(
                 nightModeOrNull(resources.configuration.uiMode),
                 AirPlayPersistence.loadAppThemeTimeWindow(this),
+                window = AirPlayPersistence.loadAppThemeNightWindow(this),
             ),
             hostAppNight,
         )

@@ -454,6 +454,7 @@ class DiPlayActivity : ComponentActivity() {
                 effectiveSystemNight(
                     nightModeOrNull(resources.configuration.uiMode),
                     AirPlayPersistence.loadAppThemeTimeWindow(this),
+                    window = AirPlayPersistence.loadAppThemeNightWindow(this),
                 ),
                 lastAppNight,
             ) != lastAppNight
@@ -548,6 +549,7 @@ class DiPlayActivity : ComponentActivity() {
             effectiveSystemNight(
                 nightModeOrNull(resources.configuration.uiMode),
                 AirPlayPersistence.loadAppThemeTimeWindow(this),
+                window = AirPlayPersistence.loadAppThemeNightWindow(this),
             ),
             appliedAppNight ?: true,
         )
@@ -574,6 +576,7 @@ class DiPlayActivity : ComponentActivity() {
                     calendar.get(java.util.Calendar.MINUTE),
                 calendar.get(java.util.Calendar.SECOND),
                 calendar.get(java.util.Calendar.MILLISECOND),
+                AirPlayPersistence.loadAppThemeNightWindow(this),
             ),
         )
     }
@@ -588,6 +591,7 @@ class DiPlayActivity : ComponentActivity() {
                 effectiveSystemNight(
                     nightModeOrNull(resources.configuration.uiMode),
                     AirPlayPersistence.loadAppThemeTimeWindow(this),
+                    window = AirPlayPersistence.loadAppThemeNightWindow(this),
                 ),
                 appliedAppNight ?: true,
             ),
@@ -1571,11 +1575,18 @@ class DiPlayActivity : ComponentActivity() {
             card.addView(label(getString(R.string.settings_app_theme_description), 14, MUTED).apply {
                 setPadding(0, 0, 0, dp(18))
             })
+            val timeWindowEnabled = AirPlayPersistence.loadAppThemeTimeWindow(this)
             toggle(card, getString(R.string.settings_app_theme_time_window), getString(R.string.settings_app_theme_time_window_description),
-                AirPlayPersistence.loadAppThemeTimeWindow(this)) { enabled ->
+                timeWindowEnabled) { enabled ->
                 AirPlayPersistence.saveAppThemeTimeWindow(this, enabled)
                 render()
             }
+            val timeWindowControls = column().apply {
+                visibility = if (timeWindowEnabled) View.VISIBLE else View.GONE
+            }
+            themeWindowTimeControl(timeWindowControls, start = true)
+            themeWindowTimeControl(timeWindowControls, start = false)
+            card.addView(timeWindowControls)
             card.addView(button(getString(R.string.picture_adjustments), false) {
                 startActivity(Intent(this, CarPlayHostActivity::class.java)
                     .putExtra("picture_controls", true).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
@@ -4368,6 +4379,32 @@ class DiPlayActivity : ComponentActivity() {
                         else current.copy(endMinute = updatedMinute)
                     AirPlayPersistence.saveCarPlayNightSchedule(this, updated)
                     control.text = labelFor(updatedMinute)
+                }
+            }, selected / 60, selected % 60, true).show()
+        }
+        parent.addView(control, matchButton(0, 60))
+        parent.addView(space(12))
+    }
+
+    private fun themeWindowTimeControl(parent: LinearLayout, start: Boolean) {
+        val title = getString(if (start) R.string.settings_app_theme_night_start else R.string.settings_app_theme_night_end)
+        fun labelFor(minute: Int) = "$title · ${String.format(Locale.getDefault(), "%02d:%02d", minute / 60, minute % 60)}"
+        val initial = AirPlayPersistence.loadAppThemeNightWindow(this)
+        val control = button(labelFor(if (start) initial.startMinute else initial.endMinute), false) {}
+        control.setOnClickListener {
+            val current = AirPlayPersistence.loadAppThemeNightWindow(this)
+            val selected = if (start) current.startMinute else current.endMinute
+            TimePickerDialog(this, { _, hour, minute ->
+                val updatedMinute = hour * 60 + minute
+                val other = if (start) current.endMinute else current.startMinute
+                if (updatedMinute == other) {
+                    toast(getString(R.string.carplay_night_schedule_same_time))
+                } else {
+                    val updated = if (start) current.copy(startMinute = updatedMinute)
+                        else current.copy(endMinute = updatedMinute)
+                    AirPlayPersistence.saveAppThemeNightWindow(this, updated)
+                    control.text = labelFor(updatedMinute)
+                    render()
                 }
             }, selected / 60, selected % 60, true).show()
         }

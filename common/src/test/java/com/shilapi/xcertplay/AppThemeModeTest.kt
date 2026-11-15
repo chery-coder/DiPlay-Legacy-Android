@@ -47,6 +47,48 @@ class AppThemeModeTest {
         assertEquals(null, effectiveSystemNight(null, false, 0))
     }
 
+    @Test fun customWindowWrapsPastMidnight() {
+        val window = AppThemeNightWindow(startMinute = 22 * 60, endMinute = 5 * 60)
+        assertEquals(true, isNightByTimeWindow(0, window))
+        assertEquals(true, isNightByTimeWindow(299, window))
+        assertEquals(false, isNightByTimeWindow(300, window))
+        assertEquals(false, isNightByTimeWindow(1319, window))
+        assertEquals(true, isNightByTimeWindow(1320, window))
+        assertEquals(true, isNightByTimeWindow(1439, window))
+    }
+
+    @Test fun customWindowWithoutWrapping() {
+        val window = AppThemeNightWindow(startMinute = 9 * 60, endMinute = 17 * 60)
+        assertEquals(false, isNightByTimeWindow(0, window))
+        assertEquals(false, isNightByTimeWindow(539, window))
+        assertEquals(true, isNightByTimeWindow(540, window))
+        assertEquals(true, isNightByTimeWindow(1019, window))
+        assertEquals(false, isNightByTimeWindow(1020, window))
+        assertEquals(false, isNightByTimeWindow(1439, window))
+    }
+
+    @Test fun equalStartAndEndMeansAlwaysDay() {
+        val window = AppThemeNightWindow(startMinute = 600, endMinute = 600)
+        assertEquals(false, isNightByTimeWindow(0, window))
+        assertEquals(false, isNightByTimeWindow(600, window))
+        assertEquals(false, isNightByTimeWindow(1439, window))
+    }
+
+    @Test fun effectiveSystemNightUsesTheCustomWindow() {
+        val window = AppThemeNightWindow(startMinute = 22 * 60, endMinute = 5 * 60)
+        assertEquals(true, effectiveSystemNight(null, true, 0, window))
+        assertEquals(false, effectiveSystemNight(null, true, 720, window))
+        assertEquals(false, effectiveSystemNight(false, true, 0, window))
+    }
+
+    @Test fun boundaryDelayUsesTheCustomWindow() {
+        val window = AppThemeNightWindow(startMinute = 22 * 60, endMinute = 5 * 60)
+        assertEquals(1_001L, millisUntilNextThemeBoundary(1319, 59, 999, window))
+        assertEquals(25_201_000L, millisUntilNextThemeBoundary(1320, 0, 0, window))
+        assertEquals(2_000L, millisUntilNextThemeBoundary(299, 59, 0, window))
+        assertEquals(61_201_000L, millisUntilNextThemeBoundary(300, 0, 0, window))
+    }
+
     @Test fun boundaryDelayLandsOneSecondPastTheNextBoundary() {
         assertEquals(45_001_000L, millisUntilNextThemeBoundary(360, 0, 0))
         assertEquals(1_001L, millisUntilNextThemeBoundary(1109, 59, 999))
