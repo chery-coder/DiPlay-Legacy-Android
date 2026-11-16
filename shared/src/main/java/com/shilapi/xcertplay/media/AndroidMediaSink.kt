@@ -165,6 +165,7 @@ internal class AudioFocusCoordinator(
     fun close() {
         if (closed) return
         closed = true
+        cancelRampLocked()
         active.clear()
         announcementDucking = false
         announcementTimerArmed = false
@@ -177,6 +178,7 @@ internal class AudioFocusCoordinator(
         val primary = active.values.maxByOrNull { it.channel.focusPriority() }
         if (primary == null) {
             focusGeneration += 1
+            cancelRampLocked()
             focusVolume = FULL_VOLUME
             mediaVolume = FULL_VOLUME
             abandonFocusLocked()
@@ -286,18 +288,30 @@ internal class AudioFocusCoordinator(
      */
     private fun setFocusVolume(volume: Float) {
         focusVolume = volume
-        setMediaVolume(if (announcementDucking) minOf(volume, DUCKED_VOLUME) else volume)
+        if (announcementDucking) {
+            cancelRampLocked()
+            setMediaVolume(minOf(volume, DUCKED_VOLUME))
+        } else if (volume < mediaVolume) {
+            cancelRampLocked()
+            setMediaVolume(volume)
+        } else if (volume > mediaVolume) {
+            if (announcementDuckEnabled) {
+                startRampLocked(volume)
+            } else {
+                setMediaVolume(volume)
+            }
+        }
     }
 
     /**
-     * Issue #364 (experimental, off by default): called from an announcement
+     * Issues #364 & IKVN7Z (experimental, off by default): called from an announcement
      * channel's audio writer on every accepted PCM write. CarPlay keeps the
      * navigation track resident for a whole session, so track lifetime is
      * the wrong signal — only frames actually flowing count as an
      * announcement. While frames flow, media is ducked to [DUCKED_VOLUME]
      * (composed with the focus side via [setFocusVolume]); about
      * [ANNOUNCEMENT_RELEASE_MILLIS] after the last frame, the release check
-     * restores whatever volume the focus side currently wants.
+     * restores whatever volume the focus side currently wants through a smooth ramp.
      */
     fun onAnnouncementFrame(channel: AudioChannel) {
         if (!announcementDuckEnabled || closed) return
@@ -308,9 +322,13 @@ internal class AudioFocusCoordinator(
             if (!announcementDucking) {
                 announcementDucking = true
                 announcementChannel = channel
+                cancelRampLocked()
                 val line = "Audio: announcement duck engaged channel=$channel"
                 Log.i(TAG, line)
                 runCatching { report(line) }
+                setMediaVolume(minOf(focusVolume, DUCKED_VOLUME))
+            } else if (rampTargetVolume != null) {
+                cancelRampLocked()
                 setMediaVolume(minOf(focusVolume, DUCKED_VOLUME))
             }
             if (announcementTimerArmed) return
@@ -326,7 +344,7 @@ internal class AudioFocusCoordinator(
             if (closed || !announcementDucking) return@Runnable
             val idleNanos = nowNs() - lastAnnouncementNanos
             if (idleNanos < ANNOUNCEMENT_RELEASE_NANOS) {
-                recheckMillis = (ANNOUNCEMENT_RELEASE_NANOS - idleNanos) / 1_000_000L + IDLE_RECHECK_MILLIS
+                recheckMillis = maxOf(20L, (ANNOUNCEMENT_RELEASE_NANOS - idleNanos) / 1_000_000L + ANNOUNCEMENT_RECHECK_MILLIS)
                 announcementTimerArmed = true
             } else {
                 announcementDucking = false
@@ -335,11 +353,59 @@ internal class AudioFocusCoordinator(
                 announcementChannel = null
                 Log.i(TAG, line)
                 runCatching { report(line) }
-                setMediaVolume(focusVolume)
+                startRampLocked(focusVolume)
                 return@Runnable
             }
         }
         idleHandler.postDelayed(announcementRelease, recheckMillis)
+    }
+
+    private var rampTargetVolume: Float? = null
+
+    private val volumeRampRunnable: Runnable = Runnable {
+        synchronized(this) {
+            if (closed || announcementDucking) {
+                rampTargetVolume = null
+                return@Runnable
+            }
+            val target = rampTargetVolume ?: return@Runnable
+            val remaining = target - mediaVolume
+            if (remaining <= 0.001f) {
+                rampTargetVolume = null
+                setMediaVolume(target)
+                return@Runnable
+            }
+            val step = if (remaining > 0.16f) RAMP_STEP_COARSE else RAMP_STEP_FINE
+            val nextVolume = minOf(target, mediaVolume + step)
+            setMediaVolume(nextVolume)
+            if (nextVolume < target) {
+                idleHandler.postDelayed(volumeRampRunnable, RAMP_STEP_INTERVAL_MILLIS)
+            } else {
+                rampTargetVolume = null
+            }
+        }
+    }
+
+    private fun startRampLocked(target: Float) {
+        if (closed || announcementDucking) {
+            cancelRampLocked()
+            return
+        }
+        if (target <= mediaVolume) {
+            cancelRampLocked()
+            setMediaVolume(target)
+            return
+        }
+        rampTargetVolume = target
+        idleHandler.removeCallbacks(volumeRampRunnable)
+        idleHandler.postDelayed(volumeRampRunnable, RAMP_STEP_INTERVAL_MILLIS)
+    }
+
+    private fun cancelRampLocked() {
+        if (rampTargetVolume != null) {
+            rampTargetVolume = null
+            runCatching { idleHandler.removeCallbacks(volumeRampRunnable) }
+        }
     }
 
     private fun setMediaVolume(volume: Float) {
@@ -366,10 +432,18 @@ internal class AudioFocusCoordinator(
         const val TAG = "DiPlay-AudioFocus"
         const val FULL_VOLUME = 1f
         const val DUCKED_VOLUME = 0.2f
-        /** Issue #364: hold the duck briefly past the last announcement frame
-         * so a prompt split into bursts does not pump the media volume. */
-        const val ANNOUNCEMENT_RELEASE_MILLIS = 1_500L
+        /**
+         * Issues #364 & IKVN7Z: hold the duck briefly past the last announcement frame
+         * so a prompt split into bursts does not pump the media volume. Shortened from
+         * 1,500ms to 200ms with a smooth volume ramp-up on release.
+         */
+        const val ANNOUNCEMENT_RELEASE_MILLIS = 200L
         const val ANNOUNCEMENT_RELEASE_NANOS = ANNOUNCEMENT_RELEASE_MILLIS * 1_000_000L
+        const val ANNOUNCEMENT_RECHECK_MILLIS = 50L
+        /** Volume ramp recovery step sizes and cadence (Issue IKVN7Z). */
+        const val RAMP_STEP_COARSE = 0.08f
+        const val RAMP_STEP_FINE = 0.04f
+        const val RAMP_STEP_INTERVAL_MILLIS = 25L
         /** CarPlay media may pause between songs; only a long silence gives focus back. */
         const val IDLE_RELEASE_MILLIS = 10_000L
         const val IDLE_RELEASE_NANOS = IDLE_RELEASE_MILLIS * 1_000_000L
