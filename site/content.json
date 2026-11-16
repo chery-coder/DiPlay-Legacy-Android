@@ -3,7 +3,7 @@
     "name": "English",
     "dir": "ltr",
     "tag": "Legacy Android compatibility edition (Android 4.2+)",
-    "badge": "v0.3.30 RELEASE",
+    "badge": "v0.3.31 RELEASE",
     "title": "Your iPhone.\nCarPlay for legacy Android head units.",
     "intro": "DiPlay Legacy brings wired and wireless CarPlay to older Android head units (Android 4.2 / API 17+), with native multi-architecture support (ARMv7, x86, ARM64).",
     "download": "Download APK",
@@ -25,11 +25,11 @@
     ],
     "adb": "Installation & connection help",
     "bssid": "ADB is not required for everyday use. APK installation options depend on the car. No manual MAC address entry.",
-    "whats": "New in v0.3.30",
+    "whats": "New in v0.3.31",
     "features": [
-      "Grace-period recheck before restarting on a lost USB-shared or existing-Wi-Fi network (IKU53B).",
-      "Adopt replacement network when the same link returns within 3s, avoiding session drops on portable hotspot blips.",
-      "Retain immediate restart when link properties differ or when loss exceeds the grace period."
+      "Smooth volume ramp-up after audio ducking ends instead of an abrupt jump back to full volume (IKVN7Z).",
+      "Shortened release hold window to 200ms with a linear 300ms volume ramp to prevent startle effect.",
+      "Cleanly cancels in-flight volume ramps if a new ducking request arrives."
     ],
     "compat": "Before you try it",
     "compatText": "Refactored and maintained for legacy head units. Install over an existing version only when the package and signing certificate match. Upstream or Debug-signed versions may require reinstalling; save your settings and reports first.",
@@ -52,7 +52,7 @@
     "name": "العربية",
     "dir": "rtl",
     "tag": "مشروع مجتمعي مستقل",
-    "badge": "v0.3.30",
+    "badge": "v0.3.31",
     "title": "آيفونك.\nعلى شاشة سيارتك.",
     "intro": "خرائطك وموسيقاك ومحادثاتك على شاشة السيارة. يوفّر DiPlay كار بلاي سلكياً ولاسلكياً لشاشات أندرويد المتوافقة، بواجهة مألوفة من DiAuto.",
     "download": "تنزيل APK",
@@ -74,11 +74,11 @@
     ],
     "adb": "دليل التثبيت والمساعدة في الاتصال",
     "bssid": "لا تحتاج إلى ADB للاستخدام اليومي. تختلف طريقة تثبيت APK حسب السيارة. لا حاجة لإدخال عنوان MAC يدوياً.",
-    "whats": "v0.3.30",
+    "whats": "v0.3.31",
     "features": [
-      "إعادة فحص فترة السماح قبل إعادة التشغيل عند فقدان شبكة Wi-Fi الحالية أو شبكة USB المشتركة (IKU53B).",
-      "اعتماد الشبكة البديلة إذا عادت نفس الوصلة خلال 3 ثوانٍ لتجنب انقطاع CarPlay عند تذبذب نقطة الاتصال المحمولة.",
-      "الحفاظ على سلوك إعادة الاتصال السلس عند الانقطاع الفعلي المستمر."
+      "تدرج سلس في رفع مستوى الصوت بعد انتهاء خفض الموسيقى بدلاً من الارتفاع المفاجئ (IKVN7Z).",
+      "تقليل فترة الانتظار إلى 200 مللي ثانية مع زيادة تدريجية في الصوت خلال 300 مللي ثانية لتجنب المفاجأة.",
+      "إلغاء التدرج الحالي بسلاسة إذا ورد طلب خفض صوت جديد."
     ],
     "compat": "قبل التجربة",
     "compatText": "نسخة تجريبية عامة غير معتمدة من Apple. تستخدم المصادقة هوية ملحق تجريبية مستخرجة من برنامج ثابت منشور، ولا يُضمن استمرار قبولها مستقبلاً. قد يستمر التقطّع أو عدم تطبيق حجم الأيقونات على بعض الشاشات. ابدأ بمعدل 30 إطاراً مع تعطيل HEVC، وجرّب دقة أقل عند الحاجة.",
@@ -101,7 +101,7 @@
     "name": "Русский",
     "dir": "ltr",
     "tag": "Независимый проект сообщества",
-    "badge": "v0.3.30",
+    "badge": "v0.3.31",
     "title": "Ваш iPhone.\nНа экране автомобиля.",
     "intro": "Карты, музыка и общение на экране автомобиля. DiPlay добавляет проводной и беспроводной CarPlay на совместимые головные устройства Android со знакомым интерфейсом DiAuto.",
     "download": "Скачать APK",
@@ -123,11 +123,11 @@
     ],
     "adb": "Инструкция и помощь с подключением",
     "bssid": "Для повседневной работы ADB не нужен. Способ установки APK зависит от автомобиля. Вводить MAC-адрес вручную не требуется.",
-    "whats": "v0.3.30",
+    "whats": "v0.3.31",
     "features": [
-      "Повторная проверка с льготным периодом перед перезапуском при потере сети USB-модема или существующего Wi-Fi (IKU53B).",
-      "Подхват сети на замену при возврате того же соединения в течение 3 с для предотвращения обрывов CarPlay из-за кратковременных сбоев мобильного хот-спота.",
-      "Сохранение корректного переподключения при реальном длительном отключении."
+      "Плавное нарастание громкости после приглушения музыки вместо резкого скачка на полную громкость (IKVN7Z).",
+      "Сокращено окно удержания до 200 мс с линейным нарастанием за 300 мс для предотвращения резкого звука.",
+      "Корректная отмена текущего нарастания громкости при поступлении нового запроса на приглушение."
     ],
     "compat": "Перед установкой",
     "compatText": "Предварительная версия для открытого тестирования, без сертификации Apple. Используется экспериментальная идентификация аксессуара из общедоступной прошивки; её принятие в будущем не гарантируется. На некоторых устройствах остаются рывки изображения или не применяется размер значков. Начните с 30 кадров/с и выключенного HEVC; при необходимости снизьте разрешение.",
@@ -150,7 +150,7 @@
     "name": "Українська",
     "dir": "ltr",
     "tag": "Незалежний проєкт спільноти",
-    "badge": "v0.3.30",
+    "badge": "v0.3.31",
     "title": "Ваш iPhone.\nЯк удома у вашому авто.",
     "intro": "Карти, музика й розмови на екрані автомобіля. DiPlay додає дротовий і бездротовий CarPlay на сумісні головні пристрої Android зі звичним інтерфейсом DiAuto.",
     "download": "Завантажити APK",
@@ -172,11 +172,11 @@
     ],
     "adb": "Довідка зі встановлення й підключення",
     "bssid": "Для щоденного користування ADB не потрібен. Способи встановлення APK залежать від автомобіля. Вводити MAC-адресу вручну не потрібно.",
-    "whats": "v0.3.30",
+    "whats": "v0.3.31",
     "features": [
-      "Повторна перевірка з пільговим періодом перед перезапуском у разі втрати мережі USB-модему або наявного Wi-Fi (IKU53B).",
-      "Підхоплення мережі на заміну, якщо те саме з'єднання повертається протягом 3 с, щоб уникнути розривів CarPlay через короткочасні збої мобільної точки доступу.",
-      "Збереження коректного перепідключення у разі тривалого відключення."
+      "Плавне відновлення гучності після завершення приглушення музики замість різкого стрибка (IKVN7Z).",
+      "Скорочено вікно очікування до 200 мс із лінійним набранням гучності за 300 мс для уникнення лякаючого ефекту.",
+      "Скасування поточного наростання гучності, якщо надходить новий запит на приглушення."
     ],
     "compat": "Перш ніж спробувати",
     "compatText": "Це відкрита попередня версія, а не продукт, сертифікований Apple. Автентифікація використовує експериментальну ідентичність аксесуара, відновлену з публічної прошивки; що вона працюватиме й надалі, не гарантовано. На деяких головних пристроях досі бувають ривки або не діє зміна розміру значків. Почніть із 30 кадрів/с і вимкненим HEVC; за потреби спробуйте нижчу роздільність.",
@@ -199,7 +199,7 @@
     "name": "Español",
     "dir": "ltr",
     "tag": "Proyecto comunitario independiente",
-    "badge": "v0.3.30",
+    "badge": "v0.3.31",
     "title": "Tu iPhone.\nEn la pantalla de tu coche.",
     "intro": "Mapas, música y conversaciones en la pantalla del coche. DiPlay ofrece CarPlay por USB e inalámbrico en unidades Android compatibles, con la interfaz familiar de DiAuto.",
     "download": "Descargar APK",
@@ -221,11 +221,11 @@
     ],
     "adb": "Guía de instalación y conexión",
     "bssid": "No necesitas ADB para el uso diario. El método de instalación del APK depende del coche. No hay que introducir direcciones MAC.",
-    "whats": "v0.3.30",
+    "whats": "v0.3.31",
     "features": [
-      "Revisión con período de gracia antes de reiniciar tras perder una red Wi-Fi existente o red compartida por USB (IKU53B).",
-      "Adopta la red de reemplazo si el mismo enlace regresa en 3s, evitando caídas de CarPlay por parpadeos de puntos de acceso portátiles.",
-      "Mantiene el comportamiento de reconexión fluida ante desconexiones reales y prolongadas."
+      "Restauración suave y progresiva del volumen tras finalizar la atenuación de música en lugar de un salto brusco (IKVN7Z).",
+      "Ventana de liberación reducida a 200 ms con una rampa lineal de 300 ms para evitar sobresaltos.",
+      "Cancelación inmediata de la rampa en curso si llega una nueva solicitud de atenuación."
     ],
     "compat": "Antes de probar",
     "compatText": "Versión preliminar pública sin certificación de Apple. Usa una identidad de accesorio experimental obtenida de firmware público; no se garantiza su aceptación futura. Algunos equipos aún presentan tirones o no aplican los cambios de tamaño de iconos. Empieza con 30 fps y HEVC desactivado; reduce la resolución si hace falta.",
@@ -248,7 +248,7 @@
     "name": "简体中文",
     "dir": "ltr",
     "tag": "深度兼容老款车机版本 (Android 4.2+)",
-    "badge": "v0.3.30 发布版",
+    "badge": "v0.3.31 发布版",
     "title": "你的 iPhone。\n老款安卓车机的 CarPlay 方案。",
     "intro": "DiPlay Legacy 专为老款 Android 车机（最低支持 Android 4.2 / API 17）深度优化，提供有线与无线 CarPlay 互联体验，支持 ARMv7、x86、ARM64 等多种硬件芯片架构。",
     "download": "下载 APK",
@@ -270,11 +270,11 @@
     ],
     "adb": "安装与连接指南",
     "bssid": "日常使用不需要 ADB。APK 安装方式取决于车机。无需手动输入 MAC 地址。",
-    "whats": "v0.3.30 更新亮点",
+    "whats": "v0.3.31 更新亮点",
     "features": [
-      "USB 共享网络或既有局域网连接断开时引入 3 秒宽限期重验机制（Issue IKU53B）。",
-      "随身 WiFi 等设备瞬时闪断并在 3 秒内恢复同网卡同地址时自动接管，避免无谓中断 CarPlay 会话。",
-      "真实离线超时后无缝平滑重置会话，保障无线连接的高稳定性与抗抖动能力。"
+      "高级设置开启“压低音乐”时，语音播报结束后支持平滑渐进恢复音量（Issue IKVN7Z）。",
+      "语音播报释放等待窗口从 1500ms 缩短为 200ms，并通过 300ms 线性 Ramp 梯度回升音量，彻底消除瞬间满声突兀感。",
+      "播报连续触发时自动中断在途渐增协程，保持音频压低与恢复的平稳无抖动。"
     ],
     "compat": "试用前请了解",
     "compatText": "本项目基于开源项目 xcertplay / DiPlay 深度重构与兼容，内置离线认证材料。同包名、同签名版本可覆盖升级；签名不同的上游或 Debug 版本可能需要重新安装，请先保存设置与诊断报告。老旧车机建议先使用 30 fps 并关闭 HEVC。",
@@ -297,7 +297,7 @@
     "name": "繁體中文（台灣）",
     "dir": "ltr",
     "tag": "深度相容老款車機版本 (Android 4.2+)",
-    "badge": "v0.3.30 發布版",
+    "badge": "v0.3.31 發布版",
     "title": "你的 iPhone。\n老款安卓車機的 CarPlay 方案。",
     "intro": "DiPlay Legacy 專為老款 Android 車機（最低支援 Android 4.2 / API 17）深度最佳化，提供有線與無線 CarPlay 互聯體驗，支援 ARMv7、x86、ARM64 等多種硬體架構。",
     "download": "下載 APK",
@@ -333,11 +333,11 @@
     "supportScope": "重點最佳化老款 Android 車機，支援各類車型有線與無線連線。",
     "newIssue": "建立新問題",
     "requires": "請安裝在車機上，支援 Android 4.2 (API 17) 及以上。老舊車機優先推薦使用有線 USB 連線（已針對全志 T3、MTK 等底層驅動與 GPU 硬體圖層渲染最佳化）。",
-    "whats": "v0.3.30 更新亮點",
+    "whats": "v0.3.31 更新亮點",
     "features": [
-      "USB 共享網絡或既有區域網路連線斷開時引入 3 秒寬限期重驗機制（Issue IKU53B）。",
-      "隨身 WiFi 等裝置瞬時閃斷並在 3 秒內恢復同網卡同位址時自動接管，避免無謂中斷 CarPlay 連線。",
-      "真實離線超時後無縫平滑重設連線，保障無線連線的高穩定性與抗抖動能力。"
+      "進階設定開啟「壓低音樂」時，語音播報結束後支援平滑漸進恢復音量（Issue IKVN7Z）。",
+      "語音播報釋放等待視窗由 1500ms 縮短為 200ms，並透過 300ms 線性 Ramp 梯度回升音量，徹底消除瞬間滿聲突兀感。",
+      "播報連續觸發時自動中斷在途漸增協程，保持音訊壓低與恢復的平穩無抖動。"
     ],
     "diagnosticsTitle": "問題回報與日誌收集",
     "diagnosticsText": "如遇到連線異常，請在「設定 → 診斷」中儲存診斷報告，並在 GitHub Issues 中提交回報：https://github.com/programmerguohuajing/DiPlay-Legacy-Android/issues"

@@ -1,3 +1,11 @@
+# DiPlay 0.3.31 — 2026-11-16
+
+- Smooth volume ramp-up after announcement ducking release instead of abrupt jump (IKVN7Z).
+- Shorten announcement duck release window from 1500ms to 200ms with progressive ramp recovery.
+- Guard against back-to-back announcement bursts and transient focus interruptions during volume ramp.
+
+See [v0.3.31 release notes](docs/RELEASE-NOTES-0.3.31.md) for details.
+
 # DiPlay 0.3.30 — 2026-11-16
 
 - Grace-period recheck before restarting on a lost USB-shared or existing-Wi-Fi network (IKU53B).
