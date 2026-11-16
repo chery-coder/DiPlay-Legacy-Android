@@ -138,8 +138,45 @@ class ExistingWifiManagerTest {
         doReturn(capabilities(NetworkCapabilities.TRANSPORT_ETHERNET)).`when`(connectivity).getNetworkCapabilities(network)
         manager().use {
             start(it)
+            `when`(connectivity.allNetworks).thenReturn(emptyArray())
             callback.onLost(network)
-            assertEquals(1, changes)
+            awaitChanges(1)
+        }
+    }
+
+    @Test fun transientUsbNetworkLossWithSameLinkReturningKeepsSession() {
+        doReturn(capabilities(NetworkCapabilities.TRANSPORT_ETHERNET)).`when`(connectivity).getNetworkCapabilities(network)
+        val replacement = mock(Network::class.java)
+        doReturn(capabilities(NetworkCapabilities.TRANSPORT_ETHERNET)).`when`(connectivity).getNetworkCapabilities(replacement)
+        `when`(connectivity.getLinkProperties(replacement)).thenAnswer { properties }
+        manager().use {
+            start(it)
+            `when`(connectivity.allNetworks).thenReturn(arrayOf(replacement))
+            callback.onLost(network)
+            awaitRecovery()
+            // Settle window: the grace thread clears its pending flag just after
+            // logging the recovery, and the next loss must arm a fresh grace.
+            Thread.sleep(200)
+            assertEquals(0, changes)
+            assertTrue(diagnostics.any { line -> line.contains("transient loss recovered") })
+            // The replacement is adopted: losing it restarts the session.
+            `when`(connectivity.allNetworks).thenReturn(emptyArray())
+            callback.onLost(replacement)
+            awaitChanges(1)
+        }
+    }
+
+    @Test fun usbNetworkLossWithDifferentLinkReturningRestartsSession() {
+        doReturn(capabilities(NetworkCapabilities.TRANSPORT_ETHERNET)).`when`(connectivity).getNetworkCapabilities(network)
+        val replacement = mock(Network::class.java)
+        doReturn(capabilities(NetworkCapabilities.TRANSPORT_ETHERNET)).`when`(connectivity).getNetworkCapabilities(replacement)
+        val otherLink = link("192.0.2.99/24")
+        `when`(connectivity.getLinkProperties(replacement)).thenReturn(otherLink)
+        manager().use {
+            start(it)
+            `when`(connectivity.allNetworks).thenReturn(arrayOf(replacement))
+            callback.onLost(network)
+            awaitChanges(1)
         }
     }
 
@@ -280,7 +317,21 @@ class ExistingWifiManagerTest {
     }
 
     private fun manager(password: String = "pocket-password") = ExistingWifiManager(context,
-        "Pocket Wi-Fi", password, diagnostics::add, { changes++ })
+        "Pocket Wi-Fi", password, diagnostics::add, { changes++ },
+        lostGraceMillis = 60, lostPollMillis = 10)
+
+    private fun awaitChanges(expected: Int, timeoutMillis: Long = 2000) {
+        val deadline = System.currentTimeMillis() + timeoutMillis
+        while (changes != expected && System.currentTimeMillis() < deadline) Thread.sleep(10)
+        assertEquals(expected, changes)
+    }
+
+    private fun awaitRecovery(timeoutMillis: Long = 2000) {
+        val deadline = System.currentTimeMillis() + timeoutMillis
+        while (diagnostics.none { it.contains("transient loss recovered") } &&
+            System.currentTimeMillis() < deadline) Thread.sleep(10)
+        assertTrue(diagnostics.any { it.contains("transient loss recovered") })
+    }
 
     private fun link(address: String) = LinkProperties().apply {
         interfaceName = iface.name
