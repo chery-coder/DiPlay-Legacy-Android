@@ -1,3 +1,11 @@
+# DiPlay 0.3.30 — 2026-11-16
+
+- Grace-period recheck before restarting on a lost USB-shared or existing-Wi-Fi network (IKU53B).
+- Adopt replacement network when the same link returns within 3s, avoiding session drops on portable hotspot blips.
+- Retain immediate restart when link properties differ or when loss exceeds the grace period.
+
+See [v0.3.30 release notes](docs/RELEASE-NOTES-0.3.30.md) for details.
+
 # DiPlay 0.3.29 — 2026-11-16
 
 - Let the app-theme time window override a stuck reported night state under Follow Android system.
