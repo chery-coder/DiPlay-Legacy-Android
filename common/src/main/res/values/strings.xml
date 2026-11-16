@@ -873,6 +873,17 @@
     <string name="aa_desktop_leave">Back to DiPlay</string>
     <string name="aa_desktop_show_log">Log</string>
     <string name="aa_desktop_open">Open the Android Auto desktop</string>
+    <string name="carlife_desktop_open">Open Baidu CarLife</string>
+    <string name="carlife_desktop_hint">Domestic Android phones: install Baidu CarLife App, enable USB debugging, and connect via cable or ADB.</string>
+    <string name="carlife_waiting_title">Baidu CarLife</string>
+    <string name="carlife_waiting_status">Connecting to phone CarLife service…</string>
+    <string name="carlife_waiting_usb_permission">Waiting for USB permission</string>
+    <string name="carlife_phone_unplugged">The phone was unplugged</string>
+    <string name="carlife_reconnecting">Reconnecting…</string>
+    <string name="carlife_video_ready">CarLife video stream ready</string>
+    <string name="carlife_disconnected">CarLife disconnected</string>
+    <string name="carlife_status_waiting">Waiting for phone CarLife App to respond</string>
+    <string name="carlife_status_connected">Connected to CarLife, streaming video</string>
     <string name="aa_injector_description">Lets the car head unit tap and swipe on this phone while its screen is mirrored.</string>
     <!-- Android Auto desktop: the car hands the whole screen to the phone's own car UI. -->
     <string name="settings_android_receiver_status">Android Auto receiver</string>

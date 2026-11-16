@@ -18,22 +18,23 @@ import org.junit.Test
 class PhoneLinkProtocolTest {
 
     @Test
-    fun onlyCarplayAndAndroidAutoAreOffered() {
+    fun carplayAndroidAutoAndCarlifeAreOffered() {
         assertEquals(
-            setOf(PhoneLinkProtocol.CARPLAY, PhoneLinkProtocol.ANDROID_AUTO),
+            setOf(PhoneLinkProtocol.CARPLAY, PhoneLinkProtocol.ANDROID_AUTO, PhoneLinkProtocol.CARLIFE),
             PhoneLinkProtocol.offered().toSet(),
         )
     }
 
     @Test
-    fun carlifeIsWiredButNotOffered() {
+    fun carlifeIsWiredAndExposed() {
         val carlife = PhoneLinkProtocol.CARLIFE
         assertTrue(carlife.available)
         assertTrue(carlife.wired)
-        assertFalse(carlife.exposed)
-        assertTrue(!carlife.hiddenReason.isNullOrBlank())
-        assertFalse(PhoneLinkProtocol.offered().contains(carlife))
-        assertEquals(listOf(carlife), PhoneLinkProtocol.wiredButHidden())
+        assertTrue(carlife.exposed)
+        assertNull(carlife.hiddenReason)
+        assertNull(carlife.blockedReason)
+        assertTrue(PhoneLinkProtocol.offered().contains(carlife))
+        assertEquals(emptyList<PhoneLinkProtocol>(), PhoneLinkProtocol.wiredButHidden())
     }
 
     @Test

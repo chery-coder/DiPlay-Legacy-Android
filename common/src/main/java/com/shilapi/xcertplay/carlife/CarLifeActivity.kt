@@ -1,0 +1,537 @@
+package com.shilapi.xcertplay.carlife
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.hardware.usb.UsbManager
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.Surface
+import android.view.SurfaceView
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.shilapi.xcertplay.AapVideoDecoder
+import com.shilapi.xcertplay.adb.AdbKeys
+import com.shilapi.xcertplay.adb.AdbSession
+import com.shilapi.xcertplay.adb.AdbTransport
+import com.shilapi.xcertplay.adb.TcpAdbTransport
+import com.shilapi.xcertplay.adb.UsbAdbTransport
+import com.shilapi.xcertplay.host.R
+import java.io.IOException
+
+/**
+ * The Baidu CarLife desktop activity for domestic Android phones.
+ *
+ * Runs the CarLife projection session on top of [CarLifeAdbSession] and [AdbSession].
+ * Renders video on a letterboxed SurfaceView, maps touches to the encoded frame, and
+ * forwards physical keys back to the mobile phone.
+ */
+class CarLifeActivity : Activity() {
+
+    private lateinit var root: FrameLayout
+    private lateinit var surfaceView: SurfaceView
+    private lateinit var waitingPanel: View
+    private lateinit var waitingTitle: TextView
+    private lateinit var waitingStatus: TextView
+    private lateinit var waitingDetail: TextView
+    private lateinit var waitingDot: View
+    private lateinit var controlBar: View
+    private lateinit var controlStatus: TextView
+    private lateinit var touchStrip: View
+
+    private val main = Handler(Looper.getMainLooper())
+    private var decoder: AapVideoDecoder? = null
+    private var surface: Surface? = null
+    private var carLifeSession: CarLifeAdbSession? = null
+    private var adbSession: AdbSession? = null
+    private var transport: AdbTransport? = null
+
+    private var videoWidth = 0
+    private var videoHeight = 0
+    private var lastTouchX = -1
+    private var lastTouchY = -1
+    private var projected = false
+    private var controlBarVisible = false
+    private var stopping = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        goImmersive()
+
+        root = FrameLayout(this).apply { setBackgroundColor(BACKGROUND) }
+        surfaceView = SurfaceView(this)
+        root.addView(
+            surfaceView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                Gravity.CENTER,
+            ),
+        )
+        root.addView(buildWaitingPanel())
+        root.addView(buildTouchStrip())
+        root.addView(buildControlBar())
+        setContentView(root)
+
+        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> layoutChrome() }
+        root.post { layoutChrome() }
+
+        decoder = AapVideoDecoder(
+            log = { log("decoder: $it") },
+            onFirstFrame = {
+                main.post {
+                    projected = true
+                    waitingPanel.visibility = View.GONE
+                    showControlBar(temporarily = true)
+                }
+            },
+        )
+
+        surfaceView.holder.addCallback(object : android.view.SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: android.view.SurfaceHolder) {
+                surface = holder.surface
+                if (videoWidth > 0 && videoHeight > 0) {
+                    decoder?.setSurface(holder.surface, videoWidth, videoHeight)
+                }
+            }
+
+            override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, width: Int, height: Int) {
+                surface = holder.surface
+                layoutSurface()
+            }
+
+            override fun surfaceDestroyed(holder: android.view.SurfaceHolder) {
+                surface = null
+                decoder?.reset()
+            }
+        })
+        surfaceView.setOnTouchListener { view, event -> onVideoTouch(view, event) }
+
+        startFrom(intent)
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        intent?.let {
+            stopSession()
+            projected = false
+            showWaiting(getString(R.string.carlife_reconnecting))
+            startFrom(it)
+        }
+    }
+
+    override fun onDestroy() {
+        stopSession()
+        super.onDestroy()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) goImmersive()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (projected) {
+            when (keyCode) {
+                KeyEvent.KEYCODE_BACK -> {
+                    carLifeSession?.sendHardKey(keyCode)
+                    return true
+                }
+                KeyEvent.KEYCODE_HOME -> {
+                    carLifeSession?.sendHardKey(keyCode)
+                    return true
+                }
+            }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    private fun startFrom(intent: Intent?) {
+        stopping = false
+        val deviceId = intent?.getIntExtra(EXTRA_USB_DEVICE_ID, -1) ?: -1
+        if (deviceId >= 0) {
+            val usb = getSystemService(Context.USB_SERVICE) as? UsbManager
+            val device = usb?.deviceList?.values?.firstOrNull { it.deviceId == deviceId }
+            if (usb == null || device == null) {
+                waitingTitle.text = getString(R.string.carlife_phone_unplugged)
+                waitingStatus.text = ""
+                waitingDot.setBackgroundColor(WARN)
+                return
+            }
+            if (!usb.hasPermission(device)) {
+                waitingStatus.text = getString(R.string.carlife_waiting_usb_permission)
+                usb.requestPermission(device, null)
+                return
+            }
+            connectUsb(usb, device)
+            return
+        }
+
+        val host = intent?.getStringExtra(EXTRA_HOST) ?: "127.0.0.1"
+        val port = intent?.getIntExtra(EXTRA_PORT, DEFAULT_PORT) ?: DEFAULT_PORT
+        connectTcp(host, port)
+    }
+
+    private fun connectTcp(host: String, port: Int) {
+        showWaiting(getString(R.string.carlife_waiting_status))
+        Thread({
+            try {
+                log("Connecting ADB over TCP $host:$port")
+                val t = TcpAdbTransport.connect(host, port)
+                runCarLifeOnTransport(t)
+            } catch (e: Exception) {
+                log("TCP connect failed: ${e.message}")
+                onSessionFailed(e.message ?: "Connection failed")
+            }
+        }, "carlife-tcp").start()
+    }
+
+    private fun connectUsb(usb: UsbManager, device: android.hardware.usb.UsbDevice) {
+        showWaiting(getString(R.string.carlife_waiting_status))
+        Thread({
+            try {
+                val connection = usb.openDevice(device) ?: throw IOException("Could not open USB device")
+                val t = UsbAdbTransport.open(device, connection)
+                    ?: throw IOException("No ADB bulk endpoints found")
+                runCarLifeOnTransport(t)
+            } catch (e: Exception) {
+                log("USB connect failed: ${e.message}")
+                onSessionFailed(e.message ?: "USB connection failed")
+            }
+        }, "carlife-usb").start()
+    }
+
+    private fun runCarLifeOnTransport(t: AdbTransport) {
+        transport = t
+        val keys = AdbKeys.load(this)
+        val adb = AdbSession(t, keys) { log("adb: $it") }
+        adbSession = adb
+
+        main.post { waitingStatus.text = getString(R.string.carlife_status_waiting) }
+        val state = adb.connect()
+        if (state != AdbSession.State.READY) {
+            throw IOException("ADB handshake rejected or not ready ($state)")
+        }
+
+        val carlife = CarLifeAdbSession(adb) { log("carlife: $it") }
+        carLifeSession = carlife
+
+        val screenW = resources.displayMetrics.widthPixels
+        val screenH = resources.displayMetrics.heightPixels
+        val targetW = if (maxOf(screenW, screenH) > 1024) 1280 else 800
+        val targetH = if (maxOf(screenW, screenH) > 1024) 720 else 480
+
+        val matched = carlife.handshake(
+            deviceInfo = CarLifeDeviceInfo(
+                os = "Android",
+                board = "DiPlay",
+                manufacturer = "DiPlay",
+                model = "DiPlayHU",
+            ),
+            width = targetW,
+            height = targetH,
+            frameRate = 30,
+        )
+
+        if (!matched) {
+            throw IOException("CarLife protocol handshake timed out or refused")
+        }
+
+        videoWidth = carlife.videoWidth.takeIf { it > 0 } ?: targetW
+        videoHeight = carlife.videoHeight.takeIf { it > 0 } ?: targetH
+
+        main.post {
+            layoutSurface()
+            surface?.let { decoder?.setSurface(it, videoWidth, videoHeight) }
+            waitingStatus.text = getString(R.string.carlife_status_connected)
+        }
+
+        carlife.pumpVideo { nal ->
+            if (!stopping) {
+                decoder?.queue(nal, 0, nal.size, System.nanoTime() / 1_000)
+            }
+        }
+    }
+
+    private fun onSessionFailed(reason: String) {
+        main.post {
+            projected = false
+            waitingTitle.text = getString(R.string.carlife_disconnected)
+            waitingStatus.text = reason
+            waitingDot.setBackgroundColor(WARN)
+            waitingPanel.visibility = View.VISIBLE
+            waitingPanel.alpha = 1f
+        }
+    }
+
+    private fun stopSession() {
+        stopping = true
+        carLifeSession?.close()
+        carLifeSession = null
+        adbSession?.close()
+        adbSession = null
+        transport?.close()
+        transport = null
+        decoder?.release()
+    }
+
+    private fun onVideoTouch(view: View, event: MotionEvent): Boolean {
+        val session = carLifeSession ?: return false
+        val rect = surfaceRect()
+        if (rect.width() <= 0 || rect.height() <= 0) return false
+
+        val rawX = event.x.toInt()
+        val rawY = event.y.toInt()
+
+        if (rawX < rect.left || rawX > rect.right || rawY < rect.top || rawY > rect.bottom) {
+            return false
+        }
+
+        val frameX = ((rawX - rect.left) * videoWidth / rect.width()).coerceIn(0, videoWidth - 1)
+        val frameY = ((rawY - rect.top) * videoHeight / rect.height()).coerceIn(0, videoHeight - 1)
+
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                lastTouchX = frameX
+                lastTouchY = frameY
+                session.sendTouch(CarLifeTouchGesture.DOWN, frameX, frameY)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (frameX == lastTouchX && frameY == lastTouchY) return true
+                lastTouchX = frameX
+                lastTouchY = frameY
+                session.sendTouch(CarLifeTouchGesture.MOVE, frameX, frameY)
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                lastTouchX = -1
+                lastTouchY = -1
+                session.sendTouch(CarLifeTouchGesture.UP, frameX, frameY)
+            }
+        }
+        return true
+    }
+
+    private fun showWaiting(status: String) {
+        waitingTitle.text = getString(R.string.carlife_waiting_title)
+        waitingStatus.text = status
+        waitingDetail.text = getString(R.string.carlife_desktop_hint)
+        waitingDot.setBackgroundColor(ACCENT)
+        waitingPanel.visibility = View.VISIBLE
+        waitingPanel.alpha = 1f
+    }
+
+    private fun layoutSurface() {
+        if (videoWidth <= 0 || videoHeight <= 0) return
+        val rect = surfaceRect()
+        val params = surfaceView.layoutParams as? FrameLayout.LayoutParams ?: return
+        params.width = rect.width()
+        params.height = rect.height()
+        params.gravity = Gravity.CENTER
+        surfaceView.layoutParams = params
+    }
+
+    private fun surfaceRect(): android.graphics.Rect {
+        val availableW = root.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+        val availableH = root.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
+        if (videoWidth <= 0 || videoHeight <= 0) return android.graphics.Rect(0, 0, availableW, availableH)
+
+        val targetRatio = videoWidth.toFloat() / videoHeight.toFloat()
+        val screenRatio = availableW.toFloat() / availableH.toFloat()
+
+        return if (screenRatio > targetRatio) {
+            val w = (availableH * targetRatio).toInt()
+            val left = (availableW - w) / 2
+            android.graphics.Rect(left, 0, left + w, availableH)
+        } else {
+            val h = (availableW / targetRatio).toInt()
+            val top = (availableH - h) / 2
+            android.graphics.Rect(0, top, availableW, top + h)
+        }
+    }
+
+    private fun layoutChrome() {
+        layoutSurface()
+    }
+
+    private fun buildWaitingPanel(): View {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(BACKGROUND)
+        }
+        waitingDot = View(this).apply { background = circle(16f, ACCENT) }
+        panel.addView(waitingDot, LinearLayout.LayoutParams(dp(32), dp(32)).apply { bottomMargin = dp(20) })
+
+        waitingTitle = TextView(this).apply {
+            text = getString(R.string.carlife_waiting_title)
+            setTextColor(INK)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            gravity = Gravity.CENTER
+        }
+        panel.addView(waitingTitle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        waitingStatus = TextView(this).apply {
+            text = getString(R.string.carlife_waiting_status)
+            setTextColor(MUTED)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            gravity = Gravity.CENTER
+        }
+        panel.addView(waitingStatus, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(8)
+        })
+
+        waitingDetail = TextView(this).apply {
+            text = getString(R.string.carlife_desktop_hint)
+            setTextColor(FAINT)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            gravity = Gravity.CENTER
+        }
+        panel.addView(waitingDetail, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(16)
+        })
+
+        panel.addView(capsuleButton(getString(R.string.aa_desktop_leave), quiet = true) {
+            finish()
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)).apply {
+            topMargin = dp(24)
+        })
+
+        waitingPanel = panel
+        return panel
+    }
+
+    private fun buildTouchStrip(): View {
+        touchStrip = View(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            setOnClickListener { showControlBar(temporarily = true) }
+        }
+        return touchStrip
+    }
+
+    private fun buildControlBar(): View {
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded(24f, CAPSULE, stroke = 1f, strokeColor = CAPSULE_STROKE)
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            visibility = View.GONE
+        }
+        controlStatus = TextView(this).apply {
+            text = "Baidu CarLife"
+            setTextColor(INK)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        }
+        bar.addView(controlStatus, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        bar.addView(capsuleButton(getString(R.string.aa_desktop_leave), quiet = true, compact = true) {
+            finish()
+        })
+        controlBar = bar
+        return bar
+    }
+
+    private fun showControlBar(temporarily: Boolean) {
+        controlBarVisible = true
+        controlBar.visibility = View.VISIBLE
+        controlBar.alpha = 1f
+        if (temporarily) {
+            main.removeCallbacks(hideControlRunnable)
+            main.postDelayed(hideControlRunnable, 4_000L)
+        }
+    }
+
+    private val hideControlRunnable = Runnable {
+        controlBarVisible = false
+        controlBar.visibility = View.GONE
+    }
+
+    private fun goImmersive() {
+        window.decorView.systemUiVisibility = (
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        )
+    }
+
+    private fun log(message: String) {
+        android.util.Log.d("CarLifeActivity", message)
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun rounded(radiusDp: Float, fill: Int, stroke: Float = 0f, strokeColor: Int = Color.TRANSPARENT) =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(radiusDp.toInt()).toFloat()
+            setColor(fill)
+            if (stroke > 0f) setStroke(dp(stroke.toInt()).coerceAtLeast(1), strokeColor)
+        }
+
+    private fun circle(radiusDp: Float, fill: Int) = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL
+        setColor(fill)
+        setSize(dp(radiusDp.toInt() * 2), dp(radiusDp.toInt() * 2))
+    }
+
+    private fun capsuleButton(
+        text: String,
+        quiet: Boolean = false,
+        compact: Boolean = false,
+        onClick: () -> Unit,
+    ): TextView = TextView(this).apply {
+        this.text = text
+        gravity = Gravity.CENTER
+        isClickable = true
+        isFocusable = true
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 13f else 14f)
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        if (quiet) {
+            setTextColor(MUTED)
+            background = rounded(19f, QUIET)
+        } else {
+            setTextColor(Color.rgb(9, 14, 22))
+            background = rounded(19f, ACCENT)
+        }
+        setOnClickListener { onClick() }
+    }
+
+    companion object {
+        private const val EXTRA_HOST = "host"
+        private const val EXTRA_PORT = "port"
+        private const val EXTRA_USB_DEVICE_ID = "usb_device_id"
+
+        const val DEFAULT_PORT = 5555
+
+        private val BACKGROUND = Color.rgb(8, 12, 19)
+        private val INK = Color.rgb(241, 245, 252)
+        private val MUTED = Color.rgb(168, 182, 202)
+        private val FAINT = Color.rgb(122, 137, 158)
+        private val ACCENT = Color.rgb(166, 200, 255)
+        private val WARN = Color.rgb(255, 176, 120)
+        private val CAPSULE = Color.argb(232, 14, 21, 32)
+        private val CAPSULE_STROKE = Color.argb(46, 190, 210, 240)
+        private val QUIET = Color.argb(28, 255, 255, 255)
+
+        fun intentForTcp(context: Context, host: String = "127.0.0.1", port: Int = DEFAULT_PORT): Intent =
+            Intent(context, CarLifeActivity::class.java).putExtra(EXTRA_HOST, host).putExtra(EXTRA_PORT, port)
+
+        fun intentForUsb(context: Context, deviceId: Int): Intent =
+            Intent(context, CarLifeActivity::class.java).putExtra(EXTRA_USB_DEVICE_ID, deviceId)
+    }
+}

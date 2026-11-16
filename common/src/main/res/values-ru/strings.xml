@@ -755,6 +755,17 @@
     <string name="aa_desktop_leave">Назад в DiPlay</string>
     <string name="aa_desktop_show_log">Журнал</string>
     <string name="aa_desktop_open">Открыть рабочий стол Android Auto</string>
+    <string name="carlife_desktop_open">Открыть Baidu CarLife</string>
+    <string name="carlife_desktop_hint">Телефоны Android: установите Baidu CarLife и включите отладку по USB для подключения.</string>
+    <string name="carlife_waiting_title">Baidu CarLife</string>
+    <string name="carlife_waiting_status">Подключение к службе CarLife телефона…</string>
+    <string name="carlife_waiting_usb_permission">Ожидание разрешения USB</string>
+    <string name="carlife_phone_unplugged">Телефон отключен</string>
+    <string name="carlife_reconnecting">Повторное подключение…</string>
+    <string name="carlife_video_ready">Видеопоток CarLife готов</string>
+    <string name="carlife_disconnected">CarLife отключен</string>
+    <string name="carlife_status_waiting">Ожидание ответа приложения CarLife</string>
+    <string name="carlife_status_connected">Подключено к CarLife, идет видеопоток</string>
     <string name="aa_injector_description">Позволяет головному устройству нажимать и проводить по этому телефону во время зеркалирования экрана.</string>
     <string name="settings_android_receiver_status">Приёмник Android Auto</string>
     <string name="aa_receiver_state_off">Выкл.</string>

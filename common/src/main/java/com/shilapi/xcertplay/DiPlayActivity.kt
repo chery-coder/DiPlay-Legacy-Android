@@ -1365,6 +1365,12 @@ class DiPlayActivity : ComponentActivity() {
                     setPadding(0, dp(4), 0, 0)
                 })
             }
+            card.addView(button(getString(R.string.carlife_desktop_open), true) {
+                startActivity(com.shilapi.xcertplay.carlife.CarLifeActivity.intentForTcp(this@DiPlayActivity))
+            }, matchButton(12, 60))
+            card.addView(label(getString(R.string.carlife_desktop_hint), 14, MUTED).apply {
+                setPadding(0, dp(4), 0, 0)
+            })
         }
         filteredSection(content, SettingsSection.USB_BLUETOOTH,
             getString(R.string.settings_usb_bluetooth_title), R.drawable.ic_dp_connection, ::usbBluetoothSettings)

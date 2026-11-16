@@ -755,6 +755,17 @@
     <string name="aa_desktop_leave">العودة إلى DiPlay</string>
     <string name="aa_desktop_show_log">السجل</string>
     <string name="aa_desktop_open">فتح سطح مكتب Android Auto</string>
+    <string name="carlife_desktop_open">فتح Baidu CarLife</string>
+    <string name="carlife_desktop_hint">هواتف أندرويد: قم بتثبيت تطبيق Baidu CarLife وتفعيل تصحيح USB للاتصال.</string>
+    <string name="carlife_waiting_title">Baidu CarLife</string>
+    <string name="carlife_waiting_status">جارٍ الاتصال بخدمة CarLife على الهاتف…</string>
+    <string name="carlife_waiting_usb_permission">بانتظار إذن USB</string>
+    <string name="carlife_phone_unplugged">تم فصل الهاتف</string>
+    <string name="carlife_reconnecting">جارٍ إعادة الاتصال…</string>
+    <string name="carlife_video_ready">تدفق فيديو CarLife جاهز</string>
+    <string name="carlife_disconnected">تم قطع اتصال CarLife</string>
+    <string name="carlife_status_waiting">بانتظار استجابة تطبيق CarLife</string>
+    <string name="carlife_status_connected">متصل بـ CarLife، يتم بث الفيديو</string>
     <string name="aa_injector_description">يتيح لوحدة السيارة النقر والسحب على هذا الهاتف أثناء عكس شاشته.</string>
     <string name="settings_android_receiver_status">مستقبل Android Auto</string>
     <string name="aa_receiver_state_off">متوقف</string>

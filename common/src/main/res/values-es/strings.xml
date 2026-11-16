@@ -755,6 +755,17 @@
     <string name="aa_desktop_leave">Volver a DiPlay</string>
     <string name="aa_desktop_show_log">Registro</string>
     <string name="aa_desktop_open">Abrir el escritorio de Android Auto</string>
+    <string name="carlife_desktop_open">Abrir Baidu CarLife</string>
+    <string name="carlife_desktop_hint">Teléfonos Android: instale la aplicación Baidu CarLife y active la depuración USB para conectar.</string>
+    <string name="carlife_waiting_title">Baidu CarLife</string>
+    <string name="carlife_waiting_status">Conectando al servicio CarLife del teléfono…</string>
+    <string name="carlife_waiting_usb_permission">Esperando permiso USB</string>
+    <string name="carlife_phone_unplugged">El teléfono fue desconectado</string>
+    <string name="carlife_reconnecting">Reconectando…</string>
+    <string name="carlife_video_ready">Flujo de video de CarLife listo</string>
+    <string name="carlife_disconnected">CarLife desconectado</string>
+    <string name="carlife_status_waiting">Esperando respuesta de la aplicación CarLife</string>
+    <string name="carlife_status_connected">Conectado a CarLife, transmitiendo video</string>
     <string name="aa_injector_description">Permite que el equipo del coche toque y deslice en este teléfono mientras se duplica su pantalla.</string>
     <string name="settings_android_receiver_status">Receptor de Android Auto</string>
     <string name="aa_receiver_state_off">Apagado</string>

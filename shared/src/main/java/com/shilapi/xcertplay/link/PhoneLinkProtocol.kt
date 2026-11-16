@@ -79,19 +79,18 @@ enum class PhoneLinkProtocol(
      * channel ports and the `adb forward` wiring, so this one is implemented in
      * `com.shilapi.xcertplay.carlife` rather than merely planned.
      *
-     * It has no screen yet: the code sits behind [wired] with no button anywhere in the app, so the
-     * settings page must not claim it as something the driver can pick. That is what [exposed] is for.
+     * Served by [com.shilapi.xcertplay.carlife.CarLifeActivity] over ADB (USB or TCP). The driver can
+     * launch it from the settings screen or via ADB.
      *
-     * The phone needs Baidu's CarLife app, which is a normal install — the same kind of "you need the
-     * app" CarPlay avoids only because Apple ships it in the OS.
+     * The phone needs Baidu's CarLife app, which is a normal install from domestic app stores.
      */
     CARLIFE(
         "百度 CarLife",
         available = true,
         wired = true,
-        exposed = false,
+        exposed = true,
         blockedReason = null,
-        hiddenReason = "传输层与六通道已实现，但还没有设置页入口",
+        hiddenReason = null,
     ),
 
     /**

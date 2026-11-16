@@ -767,6 +767,17 @@
     <string name="aa_desktop_leave">Назад до DiPlay</string>
     <string name="aa_desktop_show_log">Журнал</string>
     <string name="aa_desktop_open">Відкрити робочий стіл Android Auto</string>
+    <string name="carlife_desktop_open">Відкрити Baidu CarLife</string>
+    <string name="carlife_desktop_hint">Телефони Android: встановіть Baidu CarLife та увімкніть налагодження через USB для підключення.</string>
+    <string name="carlife_waiting_title">Baidu CarLife</string>
+    <string name="carlife_waiting_status">Підключення до служби CarLife на телефоні…</string>
+    <string name="carlife_waiting_usb_permission">Очікування дозволу USB</string>
+    <string name="carlife_phone_unplugged">Телефон від\'єднано</string>
+    <string name="carlife_reconnecting">Повторне підключення…</string>
+    <string name="carlife_video_ready">Відеопотік CarLife готовий</string>
+    <string name="carlife_disconnected">CarLife від\'єднано</string>
+    <string name="carlife_status_waiting">Очікування відповіді програми CarLife</string>
+    <string name="carlife_status_connected">Підключено до CarLife, іде відео</string>
     <string name="aa_injector_description">Дозволяє головному пристрою натискати й проводити по цьому телефону під час дзеркалення екрана.</string>
     <string name="settings_android_receiver_status">Приймач Android Auto</string>
     <string name="aa_receiver_state_off">Вимкн.</string>

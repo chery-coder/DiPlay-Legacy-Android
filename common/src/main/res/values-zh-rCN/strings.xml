@@ -834,6 +834,17 @@
     <string name="aa_desktop_leave">返回 DiPlay</string>
     <string name="aa_desktop_show_log">日志</string>
     <string name="aa_desktop_open">打开 Android Auto 桌面</string>
+    <string name="carlife_desktop_open">打开 百度 CarLife</string>
+    <string name="carlife_desktop_hint">国产安卓手机：手机安装百度 CarLife App 并开启 USB 调试，插线即可快速投屏互联。</string>
+    <string name="carlife_waiting_title">百度 CarLife</string>
+    <string name="carlife_waiting_status">正在连接手机端 CarLife 服务…</string>
+    <string name="carlife_waiting_usb_permission">等待 USB 授权</string>
+    <string name="carlife_phone_unplugged">手机已拔出</string>
+    <string name="carlife_reconnecting">正在重新连接…</string>
+    <string name="carlife_video_ready">CarLife 视频通道已就绪</string>
+    <string name="carlife_disconnected">CarLife 已断开</string>
+    <string name="carlife_status_waiting">正在等待手机端 CarLife App 响应</string>
+    <string name="carlife_status_connected">CarLife 已连接，正在接收画面</string>
     <string name="aa_injector_description">允许车机在镜像屏幕时点击和滑动这台手机。</string>
     <!-- Android Auto 桌面：车机把整块屏幕交给手机自己的车载界面。 -->
     <string name="settings_android_receiver_status">Android Auto 接收器</string>
