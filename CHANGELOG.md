@@ -1,3 +1,12 @@
+# DiPlay 0.3.32 — 2026-11-17
+
+- Connection self-check lights and next-step diagnostics in the connection panel (IKTCRS).
+- Measured decode stats (rx fps median, decode p90) and explainable tier grading in hardware report (IKT54J G).
+- Bluetooth source selection (Built-in / USB dongle / Auto), saved phone management & polling, and Wi-Fi foreground trigger.
+- Route Bluetooth-music re-front through launcher activity with NEW_TASK to ensure reliable app resume.
+
+See [v0.3.32 release notes](docs/RELEASE-NOTES-0.3.32.md) for details.
+
 # DiPlay 0.3.31 — 2026-11-16
 
 - Smooth volume ramp-up after announcement ducking release instead of abrupt jump (IKVN7Z).
