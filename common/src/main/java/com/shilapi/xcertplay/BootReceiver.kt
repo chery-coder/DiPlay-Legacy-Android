@@ -30,6 +30,7 @@ class BootReceiver : BroadcastReceiver() {
             try {
                 context.startActivity(launch)
                 StartupDiagnosticSnapshot.launchResult(context)
+                startBootFrontingWatchdog(context.applicationContext)
             } catch (error: RuntimeException) {
                 StartupDiagnosticSnapshot.launchResult(context, error)
                 Log.w(TAG, "Boot auto-start could not launch DiPlayActivity", error)
@@ -87,6 +88,22 @@ class BootReceiver : BroadcastReceiver() {
                 pending.finish()
             }
         }, "boot-hotspot-heal").start()
+    }
+
+    private fun startBootFrontingWatchdog(context: Context) {
+        val appContext = context.applicationContext
+        Thread({
+            val checkDelays = longArrayOf(6_000L, 8_000L, 10_000L)
+            for (delay in checkDelays) {
+                try {
+                    Thread.sleep(delay)
+                } catch (_: InterruptedException) {
+                    break
+                }
+                if (!AirPlayPersistence.loadAutoStartOnBoot(appContext)) break
+                WifiForegroundTrigger.bringToForeground(appContext)
+            }
+        }, "boot-fronting-watchdog").apply { isDaemon = true; start() }
     }
 
     private companion object {

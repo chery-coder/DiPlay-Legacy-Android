@@ -719,7 +719,7 @@
     <string name="settings_hostapd_apple_vendor_ie">Elemento de proveedor Apple en el punto de acceso root (experimental)</string>
     <string name="settings_hostapd_apple_vendor_ie_description">Añade el elemento de proveedor Apple al beacon del punto de acceso root (hostapd) para que los iPhone se unan automáticamente. Sin él, los iPhone nunca se asocian por sí solos aunque tocar manualmente la red funcione. Solo afecta al modo de punto de acceso root. Se aplica en la próxima conexión.</string>
     <string name="settings_carplay_auto_disconnect_bt">Desconectar el Bluetooth del teléfono al conectar CarPlay (experimental)</string>
-    <string name="settings_carplay_auto_disconnect_bt_description">Después de conectar CarPlay inalámbrico, apaga el Bluetooth de la unidad para que deje de aparecer la pantalla de llamada del Bluetooth nativo; el Bluetooth se vuelve a encender al terminar la sesión. Solo inalámbrico. Se aplica en la próxima conexión. Si la aplicación se cierra de forma anormal, el Bluetooth puede quedar apagado: vuelve a encenderlo en los ajustes del sistema.</string>
+    <string name="settings_carplay_auto_disconnect_bt_description">Después de conectar CarPlay inalámbrico, desconecta los enlaces de Bluetooth nativos (HFP/A2DP en Honda DA+ y similares) para evitar pantallas de llamada nativas; el Bluetooth se restaura al terminar la sesión. Solo inalámbrico.</string>
     <string name="settings_telephony_downlink_via_music">Dirigir el audio descendente de la llamada por el flujo de música (experimental)</string>
     <string name="settings_telephony_downlink_via_music_description">Dirigir el audio descendente de la llamada por el flujo de música en lugar del flujo de telefonía, sin cambiar el modo de llamada ni el micrófono. Úsalo solo si el audio descendente de la llamada no se oye en el flujo de telefonía mientras el audio multimedia funciona. Se aplica en la próxima conexión.</string>
     <string name="settings_announcement_duck_media">Atenuar los medios durante los avisos (experimental)</string>
@@ -744,4 +744,17 @@
     <string name="settings_hardware_info_title">Información del hardware del equipo</string>
     <string name="settings_hardware_info_subtitle">CPU, memoria, pantalla y decodificador de este equipo en una tarjeta de texto. No contiene identificadores del dispositivo.</string>
     <string name="settings_hardware_info_hint">Fotografía esta tarjeta o cópiala para comparar equipos con otros propietarios.</string>
+    <string name="settings_bluetooth_source_title">Fuente de Bluetooth</string>
+    <string name="settings_bluetooth_source_description">Elija si desea usar el Bluetooth integrado o un adaptador USB externo para la conexión inalámbrica. Se aplica al reconectar.</string>
+    <string name="settings_bluetooth_source_auto">Automático</string>
+    <string name="settings_bluetooth_source_builtin">Integrado</string>
+    <string name="settings_bluetooth_source_usb_dongle">Adaptador USB</string>
+    <string name="settings_wifi_foreground_trigger_title">Traer al primer plano al conectar Wi-Fi</string>
+    <string name="settings_wifi_foreground_trigger_description">Trae DiPlay automáticamente al primer plano al conectarse a la red Wi-Fi, evitando que el iniciador del sistema oculte la app al iniciar.</string>
+    <string name="settings_saved_phone_options_title">Administrar teléfono</string>
+    <string name="settings_phone_connect_action">Seleccionar y conectar</string>
+    <string name="settings_rename_phone">Renombrar alias</string>
+    <string name="settings_phone_alias_hint">Nombre personalizado (ej. Teléfono de trabajo)</string>
+    <string name="settings_delete_phone">Eliminar dispositivo</string>
+    <string name="settings_delete_phone_confirm">¿Eliminar este teléfono de la lista guardada?</string>
 </resources>

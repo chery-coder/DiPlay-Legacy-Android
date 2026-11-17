@@ -835,7 +835,7 @@
     <string name="settings_hostapd_apple_vendor_ie">Apple vendor IE on Root hotspot (experimental)</string>
     <string name="settings_hostapd_apple_vendor_ie_description">Adds the Apple vendor information element to the Root hotspot (hostapd) beacon, so iPhones auto-join it. Without it, iPhones never associate on their own even though a manual tap connects fine. Only affects Root hotspot mode. Applies at the next connection.</string>
     <string name="settings_carplay_auto_disconnect_bt">Auto-disconnect phone Bluetooth after CarPlay connects (experimental)</string>
-    <string name="settings_carplay_auto_disconnect_bt_description">After wireless CarPlay connects, disconnects the phone Bluetooth link (the head unit Bluetooth is turned off) so the native Bluetooth call screen stops popping up; Bluetooth is turned back on when the session ends. Wireless only, applies at the next connection. If the app exits abnormally, Bluetooth may stay off: turn it back on in system settings.</string>
+    <string name="settings_carplay_auto_disconnect_bt_description">After wireless CarPlay connects, disconnects native phone Bluetooth links (HFP and A2DP on Honda DA+ and similar units) to prevent native call popups; Bluetooth is restored at session end. Wireless only, applies at the next connection.</string>
     <string name="settings_telephony_downlink_via_music">Route the call downlink through the music stream (experimental)</string>
     <string name="settings_telephony_downlink_via_music_description">Route the call downlink through the music stream instead of the telephony stream, while call mode and the microphone uplink stay unchanged. Use this only if the call downlink is silent on the telephony stream while media audio works. Applies at the next connection.</string>
     <string name="settings_announcement_duck_media">Duck media for announcements (experimental)</string>
@@ -858,4 +858,17 @@
     <string name="settings_hardware_info_title">Head-unit hardware info</string>
     <string name="settings_hardware_info_subtitle">CPU, memory, display and decoder of this head unit as one text card. Contains no device identifiers.</string>
     <string name="settings_hardware_info_hint">Photograph this card or copy it to compare head units with other owners.</string>
+    <string name="settings_bluetooth_source_title">Bluetooth source</string>
+    <string name="settings_bluetooth_source_description">Choose whether to use built-in Bluetooth or an external USB adapter for wireless connection. Applies at reconnect.</string>
+    <string name="settings_bluetooth_source_auto">Auto</string>
+    <string name="settings_bluetooth_source_builtin">Built-in</string>
+    <string name="settings_bluetooth_source_usb_dongle">USB dongle</string>
+    <string name="settings_wifi_foreground_trigger_title">Bring to front on Wi-Fi connection</string>
+    <string name="settings_wifi_foreground_trigger_description">Automatically bring DiPlay to the foreground when connected to the car or phone Wi-Fi network, preventing the home launcher from hiding the app at startup.</string>
+    <string name="settings_saved_phone_options_title">Manage phone</string>
+    <string name="settings_phone_connect_action">Select and connect</string>
+    <string name="settings_rename_phone">Rename alias</string>
+    <string name="settings_phone_alias_hint">Custom name (e.g. Work phone)</string>
+    <string name="settings_delete_phone">Delete device</string>
+    <string name="settings_delete_phone_confirm">Remove this phone from the saved list?</string>
 </resources>

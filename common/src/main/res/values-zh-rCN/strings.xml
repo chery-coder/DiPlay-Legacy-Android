@@ -798,7 +798,7 @@
     <string name="settings_hostapd_apple_vendor_ie">Root 热点 Apple 厂商信息元（实验性）</string>
     <string name="settings_hostapd_apple_vendor_ie_description">给 Root 热点（hostapd）的信标加上 Apple 厂商信息元，iPhone 才会自动加入。没有它时 iPhone 不会自动关联（手动点选却能连上）。仅影响 Root 热点模式。下次连接时生效。</string>
     <string name="settings_carplay_auto_disconnect_bt">连上 CarPlay 后自动断开手机蓝牙（实验性）</string>
-    <string name="settings_carplay_auto_disconnect_bt_description">无线 CarPlay 连上后，关闭车机蓝牙，让手机不再弹出原生蓝牙通话界面；会话结束时再把蓝牙打开。仅无线连接生效，下次连接时生效。如果应用异常退出，蓝牙可能保持关闭，需在系统设置里手动重新打开。</string>
+    <string name="settings_carplay_auto_disconnect_bt_description">无线 CarPlay 连上后，自动断开车机原生蓝牙电话及音频通道（解决本田 DA+ 等车机来电弹出原车通话界面的问题）；会话结束时再把蓝牙打开。仅无线连接生效，下次连接时生效。</string>
     <string name="settings_telephony_downlink_via_music">通话下行改走音乐流（实验性）</string>
     <string name="settings_telephony_downlink_via_music_description">通话下行改走音乐流而不是通话流，通话模式和麦克风上行不变。仅当通话流下行无声、而媒体音频有声时使用。下次连接时生效。</string>
     <string name="settings_announcement_duck_media">播报时压低媒体音量（实验性）</string>
@@ -821,4 +821,17 @@
     <string name="settings_hardware_info_title">车机硬件信息</string>
     <string name="settings_hardware_info_subtitle">把这台车机的 CPU、内存、屏幕和解码器整理成一张文本卡，不含任何设备标识。</string>
     <string name="settings_hardware_info_hint">可以拍照发到群里，或复制文本与其它车主横向对比配置。</string>
+    <string name="settings_bluetooth_source_title">蓝牙来源</string>
+    <string name="settings_bluetooth_source_description">选择使用车机内置蓝牙或外置 USB 蓝牙棒建立无线连接；下次连接时生效。</string>
+    <string name="settings_bluetooth_source_auto">自动</string>
+    <string name="settings_bluetooth_source_builtin">内置</string>
+    <string name="settings_bluetooth_source_usb_dongle">外置棒</string>
+    <string name="settings_wifi_foreground_trigger_title">Wi-Fi 连上时置顶前台</string>
+    <string name="settings_wifi_foreground_trigger_description">当车机或手机 Wi-Fi 连通时自动将 DiPlay 拉至前台，解决开机自启被系统桌面或其它应用挤到后台的问题。</string>
+    <string name="settings_saved_phone_options_title">手机管理</string>
+    <string name="settings_phone_connect_action">选择并连接</string>
+    <string name="settings_rename_phone">修改别名</string>
+    <string name="settings_phone_alias_hint">自定义备注（如：爸爸的手机）</string>
+    <string name="settings_delete_phone">删除设备</string>
+    <string name="settings_delete_phone_confirm">确定将此手机从保存列表中移除？</string>
 </resources>

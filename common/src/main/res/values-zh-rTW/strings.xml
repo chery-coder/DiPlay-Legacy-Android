@@ -787,7 +787,7 @@
     <string name="settings_hostapd_apple_vendor_ie">Root 熱點 Apple 廠商資訊元（實驗性）</string>
     <string name="settings_hostapd_apple_vendor_ie_description">給 Root 熱點（hostapd）的信標加上 Apple 廠商資訊元，iPhone 才會自動加入。沒有它時 iPhone 不會自動關聯（手動點選卻能連上）。僅影響 Root 熱點模式。下次連接時生效。</string>
     <string name="settings_carplay_auto_disconnect_bt">連上 CarPlay 後自動斷開手機藍牙（實驗性）</string>
-    <string name="settings_carplay_auto_disconnect_bt_description">無線 CarPlay 連上後，關閉車機藍牙，讓手機不再彈出原生藍牙通話介面；工作階段結束時再把藍牙打開。僅無線連線生效，下次連線時生效。如果應用程式異常退出，藍牙可能保持關閉，需在系統設定裡手動重新打開。</string>
+    <string name="settings_carplay_auto_disconnect_bt_description">無線 CarPlay 連上後，自動斷開車機原生藍牙電話及音訊通道（解決本田 DA+ 等車機來電彈出原車通話介面的問題）；工作階段結束時再把藍牙打開。僅無線連線生效，下次連線時生效。</string>
     <string name="settings_telephony_downlink_via_music">通話下行改走音樂流（實驗性）</string>
     <string name="settings_telephony_downlink_via_music_description">通話下行改走音樂流而不是通話流，通話模式和麥克風上行不變。僅當通話流下行無聲、而媒體音訊有聲時使用。下次連線時生效。</string>
     <string name="settings_announcement_duck_media">播報時壓低媒體音量（實驗性）</string>
@@ -810,4 +810,17 @@
     <string name="settings_hardware_info_title">車機硬體資訊</string>
     <string name="settings_hardware_info_subtitle">把這台車機的 CPU、記憶體、螢幕和解碼器整理成一張文字卡，不含任何裝置標識。</string>
     <string name="settings_hardware_info_hint">可以拍照發到群裡，或複製文字與其他車主橫向對比配置。</string>
+    <string name="settings_bluetooth_source_title">藍牙來源</string>
+    <string name="settings_bluetooth_source_description">選擇使用車機內建藍牙或外接 USB 藍牙棒建立無線連線；下次連線時生效。</string>
+    <string name="settings_bluetooth_source_auto">自動</string>
+    <string name="settings_bluetooth_source_builtin">內建</string>
+    <string name="settings_bluetooth_source_usb_dongle">外接棒</string>
+    <string name="settings_wifi_foreground_trigger_title">Wi-Fi 連上時置頂前景</string>
+    <string name="settings_wifi_foreground_trigger_description">當車機或手機 Wi-Fi 連通時自動將 DiPlay 拉至前景，解決開機自啟被系統桌面或其它應用擠到背景的問題。</string>
+    <string name="settings_saved_phone_options_title">手機管理</string>
+    <string name="settings_phone_connect_action">選擇並連線</string>
+    <string name="settings_rename_phone">修改別名</string>
+    <string name="settings_phone_alias_hint">自訂備註（如：公務手機）</string>
+    <string name="settings_delete_phone">刪除裝置</string>
+    <string name="settings_delete_phone_confirm">確定將此手機從已儲存清單中移除？</string>
 </resources>

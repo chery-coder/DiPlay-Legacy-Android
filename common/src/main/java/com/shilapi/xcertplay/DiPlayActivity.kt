@@ -1491,6 +1491,12 @@ class DiPlayActivity : ComponentActivity() {
                 permissions = { listOf(CarHotspotSetup.Permission.BOOT_LAUNCH) }) {
                 AirPlayPersistence.saveAutoStartOnBoot(this, it)
             }
+            toggle(
+                card,
+                getString(R.string.settings_wifi_foreground_trigger_title),
+                getString(R.string.settings_wifi_foreground_trigger_description),
+                AirPlayPersistence.loadWifiForegroundTrigger(this),
+            ) { AirPlayPersistence.saveWifiForegroundTrigger(this, it) }
             val autoConfirmActive = UsbPermissionSetup.Permission.ACCESSIBILITY.granted(this)
             toggle(
                 card,
@@ -4474,11 +4480,7 @@ class DiPlayActivity : ComponentActivity() {
             val devices = fetchSystemBluetoothDevices(adapter)
             runOnUiThread {
                 if (isFinishing || (Build.VERSION.SDK_INT >= 17 && isDestroyed)) return@runOnUiThread
-                if (devices.isNotEmpty()) {
-                    showChoosePhoneDialog(devices)
-                } else {
-                    promptManualBluetoothInput()
-                }
+                showChoosePhoneDialog(devices)
             }
         }
     }
@@ -4587,25 +4589,99 @@ class DiPlayActivity : ComponentActivity() {
     }
 
     private fun showChoosePhoneDialog(devices: List<DiscoveredBluetoothDevice>) {
-        val items = devices.map { device ->
-            val status = if (device.isConnected) " · ${getString(R.string.bluetooth_device_connected)}" else ""
-            val duplicate = devices.count { it.name == device.name } > 1
-            val disambiguation = if (duplicate) " (${device.address.takeLast(5)})" else ""
-            "${device.name}$disambiguation$status"
-        }.toTypedArray()
+        val knownPhones = DiPlayPreferences.knownPhones(this)
+        val knownAddresses = knownPhones.map { it.address.uppercase(java.util.Locale.US) }.toSet()
+        val newDiscovered = devices.filterNot { it.address.uppercase(java.util.Locale.US) in knownAddresses }
 
+        data class DialogEntry(
+            val label: String,
+            val known: com.shilapi.xcertplay.bluetooth.KnownPhone?,
+            val discovered: DiscoveredBluetoothDevice?,
+        )
+
+        val entries = mutableListOf<DialogEntry>()
+        for ((idx, phone) in knownPhones.withIndex()) {
+            val match = devices.firstOrNull { it.address.equals(phone.address, ignoreCase = true) }
+            val status = if (match?.isConnected == true) " · ${getString(R.string.bluetooth_device_connected)}" else ""
+            val prefix = if (idx == 0) "★ " else "   "
+            val aliasSuffix = if (phone.alias != null) " (${phone.name})" else ""
+            val text = "$prefix${phone.displayName()}$aliasSuffix (${phone.address.takeLast(5)})$status"
+            entries.add(DialogEntry(text, phone, match))
+        }
+        for (dev in newDiscovered) {
+            val status = if (dev.isConnected) " · ${getString(R.string.bluetooth_device_connected)}" else ""
+            val text = "[+] ${dev.name} (${dev.address.takeLast(5)})$status"
+            entries.add(DialogEntry(text, null, dev))
+        }
+
+        if (entries.isEmpty()) {
+            promptManualBluetoothInput()
+            return
+        }
+
+        val items = entries.map { it.label }.toTypedArray()
         AlertDialog.Builder(this)
             .setTitle(getString(R.string.choose_your_iphone))
             .setItems(items) { _, index ->
-                val device = devices[index]
-                DiPlayPreferences.savePhone(this, device.address, device.name)
-                val start = pendingWireless
-                pendingWireless = false
-                render()
-                if (start) connect(true)
+                val entry = entries[index]
+                if (entry.known != null) {
+                    showManageKnownPhoneDialog(entry.known)
+                } else if (entry.discovered != null) {
+                    DiPlayPreferences.savePhone(this, entry.discovered.address, entry.discovered.name)
+                    val start = pendingWireless
+                    pendingWireless = false
+                    render()
+                    if (start) connect(true)
+                }
             }
             .setNeutralButton(getString(R.string.manual_input_mac)) { _, _ -> promptManualBluetoothInput() }
             .setNegativeButton(getString(R.string.cancel)) { _, _ -> pendingWireless = false }
+            .show()
+    }
+
+    private fun showManageKnownPhoneDialog(phone: com.shilapi.xcertplay.bluetooth.KnownPhone) {
+        val options = arrayOf(
+            getString(R.string.settings_phone_connect_action),
+            getString(R.string.settings_rename_phone),
+            getString(R.string.settings_delete_phone),
+        )
+        AlertDialog.Builder(this)
+            .setTitle(phone.displayName())
+            .setItems(options) { _, optionIndex ->
+                when (optionIndex) {
+                    0 -> {
+                        DiPlayPreferences.selectPrimaryPhone(this, phone.address)
+                        val start = pendingWireless
+                        pendingWireless = false
+                        render()
+                        if (start) connect(true)
+                    }
+                    1 -> promptRenamePhone(phone)
+                    2 -> {
+                        DiPlayPreferences.removeKnownPhone(this, phone.address)
+                        render()
+                    }
+                }
+            }
+            .setNegativeButton(getString(R.string.cancel), null)
+            .show()
+    }
+
+    private fun promptRenamePhone(phone: com.shilapi.xcertplay.bluetooth.KnownPhone) {
+        val input = EditText(this).apply {
+            hint = getString(R.string.settings_phone_alias_hint)
+            setText(phone.alias ?: "")
+            setSingleLine()
+        }
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.settings_rename_phone))
+            .setView(input)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val newAlias = input.text.toString().trim()
+                DiPlayPreferences.updatePhoneAlias(this, phone.address, newAlias)
+                render()
+            }
+            .setNegativeButton(getString(R.string.cancel), null)
             .show()
     }
 
@@ -4699,27 +4775,28 @@ class DiPlayActivity : ComponentActivity() {
         val appContext = applicationContext
         val usbDongle = CarPlayBluetoothManager.get(appContext).usbDongle
 
-        card.addView(label(getString(R.string.settings_usb_bluetooth_subtitle), 14, MUTED))
-
         val statusLabel = label("", 15, TEXT).apply {
             setPadding(0, dp(8), 0, dp(4))
         }
-        card.addView(statusLabel)
-
         val actionLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-        card.addView(actionLayout)
 
         fun refreshCard() {
             if (isFinishing || isDestroyed) return
             actionLayout.removeAllViews()
+            val currentSource = AirPlayPersistence.loadBluetoothSource(this)
             val status = usbDongle?.getStatus()
             val dev = status?.device
             val isSupported = status?.isSupported == true
             val hasPerm = status?.hasPermission == true
             val isEnabled = status?.isEnabled == true
             val bdAddr = status?.localBdAddr
+
+            if (currentSource == com.shilapi.xcertplay.bluetooth.BluetoothSource.BUILTIN) {
+                statusLabel.text = "${getString(R.string.settings_bluetooth_source_title)}: ${getString(R.string.settings_bluetooth_source_builtin)}"
+                return
+            }
 
             if (!isSupported || dev == null) {
                 statusLabel.text = getString(R.string.settings_usb_bluetooth_not_detected)
@@ -4776,8 +4853,33 @@ class DiPlayActivity : ComponentActivity() {
                     actionLayout.addView(startBtn, matchButton(8, 60))
                 }
             }
-
         }
+
+        val sources = com.shilapi.xcertplay.bluetooth.BluetoothSource.entries
+        val sourceTitles = listOf(
+            getString(R.string.settings_bluetooth_source_auto),
+            getString(R.string.settings_bluetooth_source_builtin),
+            getString(R.string.settings_bluetooth_source_usb_dongle),
+        )
+        choice(
+            card,
+            getString(R.string.settings_bluetooth_source_title),
+            sourceTitles,
+            sources.indexOf(AirPlayPersistence.loadBluetoothSource(this)),
+            reconnects = true,
+        ) { index ->
+            AirPlayPersistence.saveBluetoothSource(this, sources[index])
+            CarPlayBluetoothManager.sourceModeProvider = { sources[index] }
+            markReconnectNeeded()
+            refreshCard()
+        }
+        card.addView(label(getString(R.string.settings_bluetooth_source_description), 14, MUTED).apply {
+            setPadding(0, dp(4), 0, dp(8))
+        })
+
+        card.addView(label(getString(R.string.settings_usb_bluetooth_subtitle), 14, MUTED))
+        card.addView(statusLabel)
+        card.addView(actionLayout)
 
         refreshCard()
         val refresh = object : Runnable {

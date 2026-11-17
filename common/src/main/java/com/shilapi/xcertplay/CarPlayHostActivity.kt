@@ -215,6 +215,7 @@ class CarPlayHostActivity : ComponentActivity() {
         hostName = "diplay-" + DiPlayBootstrap.deviceId(airPlayIdentity).replace(":", "").lowercase(),
         hostMac = DiPlayBootstrap.deviceId(airPlayIdentity).split(":").map { it.toInt(16).toByte() }.toByteArray(),
         wirelessBluetoothDeviceAddress = DiPlayPreferences.phoneAddress(this),
+        wirelessCandidateAddresses = DiPlayPreferences.knownPhones(this).map { it.address },
         transport = if (wirelessEnabled) CarPlayTransport.WIRELESS else CarPlayTransport.WIRED,
         wirelessHotspotMode = wirelessHotspotMode,
         wifiP2pPreferredChannel = AirPlayPersistence.loadWifiP2pPreferredChannel(this),
@@ -4939,6 +4940,9 @@ class CarPlayHostActivity : ComponentActivity() {
         if (status is CarPlayStatus.Failed) setFailedConnectionStage(status.message)
         else setConnectionStage(description, exact = true)
         when (status) {
+            is CarPlayStatus.RunningWireless, is CarPlayStatus.WirelessActive -> {
+                WifiForegroundTrigger.onWifiConnected(applicationContext, "CarPlay wireless active")
+            }
             // The phone is gone (or was replugged): a fresh attach episode starts,
             // so the legacy wired no-TCP budget starts over (issues #275/#243).
             is CarPlayStatus.WaitingForIphone -> {
@@ -5143,6 +5147,11 @@ class CarPlayHostActivity : ComponentActivity() {
             },
         )
         controller = next
+        next.onPhoneConnected = { address, name ->
+            runOnUiThread {
+                DiPlayPreferences.recordPhoneConnected(applicationContext, address, name)
+            }
+        }
         // Issues #327/#350: on a video-only recovery attempt, re-ask the phone
         // for the screen (changeModes Take Screen); wireless sessions no-op
         // inside takeMainAudioAndScreen by design.

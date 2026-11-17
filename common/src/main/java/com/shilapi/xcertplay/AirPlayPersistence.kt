@@ -81,6 +81,8 @@ object AirPlayPersistence {
     private const val KEY_HOSTAPD_CHANNEL = "hostapd_channel"
     private const val KEY_HOSTAPD_APPLE_VENDOR_IE = "hostapd_apple_vendor_ie"
     private const val KEY_CARPLAY_AUTO_DISCONNECT_BT = "carplay_auto_disconnect_bt"
+    private const val KEY_BLUETOOTH_SOURCE = "bluetooth_source"
+    private const val KEY_WIFI_FOREGROUND_TRIGGER = "wifi_foreground_trigger"
     private const val KEY_TELEPHONY_DOWNLINK_VIA_MUSIC = "telephony_downlink_via_music"
     private const val KEY_ANNOUNCEMENT_DUCK_MEDIA = "announcement_duck_media"
     private const val KEY_DOCK_BAR_REFRONT = "dock_bar_refront"
@@ -408,6 +410,28 @@ object AirPlayPersistence {
     fun saveUsbBtAutoStart(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean(KEY_USB_BT_AUTO_START, enabled)
+            .apply()
+    }
+
+    fun loadBluetoothSource(context: Context): com.shilapi.xcertplay.bluetooth.BluetoothSource {
+        val stored = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_BLUETOOTH_SOURCE, null)
+        return com.shilapi.xcertplay.bluetooth.BluetoothSource.fromKey(stored)
+    }
+
+    fun saveBluetoothSource(context: Context, source: com.shilapi.xcertplay.bluetooth.BluetoothSource) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_BLUETOOTH_SOURCE, source.key)
+            .apply()
+    }
+
+    fun loadWifiForegroundTrigger(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_WIFI_FOREGROUND_TRIGGER, true)
+
+    fun saveWifiForegroundTrigger(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_WIFI_FOREGROUND_TRIGGER, enabled)
             .apply()
     }
 

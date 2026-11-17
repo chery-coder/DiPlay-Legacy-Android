@@ -249,6 +249,8 @@ class CarPlayController(
     private var mfiResetLogged = false
     private var lastNoIphoneDevicesLogNanos = 0L
 
+    @Volatile var onPhoneConnected: ((address: String, name: String) -> Unit)? = null
+
     @Volatile private var closed = false
     @Volatile private var phase = Phase.IDLE
     @Volatile private var wiredAborted = false
@@ -1843,6 +1845,7 @@ class CarPlayController(
                                 onStatus(CarPlayStatus.ConnectingBluetooth)
                                 stage = "Bluetooth RFCOMM connection (inbound/connected)"
                                 val s = hybridAdapter.openRfcommStream(targetDev.address, IAP2_IPHONE_UUID)
+                                onPhoneConnected?.invoke(targetDev.address, targetDev.name)
                                 lateStream = s
                                 try { Thread.sleep(150L) } catch (_: InterruptedException) { if (isStaleWirelessRun(generation)) break }
                                 val ch = Iap2Session.openWireless(
@@ -1934,22 +1937,33 @@ class CarPlayController(
                 var attempt = 0
                 val maxAttempts = 4
 
+                val candidateAddresses = if (config.wirelessCandidateAddresses.isNotEmpty()) {
+                    config.wirelessCandidateAddresses.filter { BluetoothAdapter.checkBluetoothAddress(it) }
+                } else listOf(device.address)
+
                 while (attempt < maxAttempts && !isStaleWirelessRun(generation)) {
                     attempt++
                     if (activeSession != null || wirelessActiveReported.get()) {
                         debugLog("AirPlay session active over Wi-Fi; continuing without Bluetooth bootstrap")
                         break
                     }
+                    val targetAddr = candidateAddresses[(attempt - 1) % candidateAddresses.size]
+                    val targetDevice = if (targetAddr.equals(device.address, ignoreCase = true)) {
+                        device
+                    } else {
+                        runCatching { adapter?.getRemoteDevice(targetAddr) }.getOrNull() ?: device
+                    }
                     try {
                         onStatus(CarPlayStatus.ConnectingBluetooth)
                         stage = "Bluetooth RFCOMM connection"
                         wirelessChain(3, "RFCOMM connecting to iPhone (attempt $attempt/$maxAttempts)")
-                        debugLog("wireless RFCOMM connecting (attempt $attempt/$maxAttempts) address=${device.address} uuid=$IAP2_IPHONE_UUID")
-                        logBluetoothConnectionSnapshot(device, "before-connect-$attempt")
-                        val currentStream = hybridAdapter.openRfcommStream(device.address, IAP2_IPHONE_UUID)
+                        debugLog("wireless RFCOMM connecting (attempt $attempt/$maxAttempts) address=${targetDevice.address} uuid=$IAP2_IPHONE_UUID")
+                        logBluetoothConnectionSnapshot(targetDevice, "before-connect-$attempt")
+                        val currentStream = hybridAdapter.openRfcommStream(targetDevice.address, IAP2_IPHONE_UUID)
                         bluetoothStream = currentStream
                         stream = currentStream
-                        debugLog("wireless RFCOMM connected address=${device.address}")
+                        debugLog("wireless RFCOMM connected address=${targetDevice.address}")
+                        onPhoneConnected?.invoke(targetDevice.address, targetDevice.name ?: "iPhone")
 
                         // Issue #218: GOC and serial-bridged Bluetooth modules on legacy head units
                         // (e.g. Allwinner Astar Y3 / KitKat) need a brief settling period after RFCOMM
@@ -2483,9 +2497,9 @@ class CarPlayController(
                                 connectedBluetoothDevices(adapter, BluetoothProfile.HEADSET, BluetoothHeadset::class.java)
                             }.getOrDefault(emptySet())
                             debugLog("autoBtDisconnect=hfpDevices=${hfpDevices.size}")
-                            val hfpReleased = releaseHfpLinks(adapter, hfpDevices)
+                            val hfpReleased = releaseNativeBluetoothConnections(adapter, hfpDevices)
                             if (hfpReleased) {
-                                debugLog("autoBtDisconnect=hfp-released (native HFP link dropped, Bluetooth stays on)")
+                                debugLog("autoBtDisconnect=native-released (Honda DA+ / native phone link dropped, Bluetooth stays on)")
                             } else {
                                 runCatching { adapter.disable() }
                                 autoBtDisabled.set(true)
@@ -4095,27 +4109,38 @@ class CarPlayController(
     }
 
     /**
-     * Issue #343: try to drop just the phone's native HFP link instead of
+     * Issue #343 / #372: drop the phone's native HFP and A2DP links (the car's native
+     * call screen rides them, e.g. Honda DA+) over reflection instead of
      * turning the whole head-unit Bluetooth off. There is no public API for
-     * this — BluetoothHeadset.disconnect is hidden — so this is best-effort:
+     * this — BluetoothHeadset.disconnect and BluetoothA2dp.disconnect are hidden — so this is best-effort:
      * invoke it by reflection, verify the link is actually gone, and fall
      * back to the whole-adapter-off path on any failure. Returns true only
      * on a verified release.
      */
-    private fun releaseHfpLinks(adapter: BluetoothAdapter, targets: Set<BluetoothDevice>): Boolean {
-        if (targets.isEmpty()) return false
+    private fun releaseNativeBluetoothConnections(adapter: BluetoothAdapter, targets: Set<BluetoothDevice>): Boolean {
+        val effectiveTargets = if (targets.isNotEmpty()) targets else {
+            val addr = config.wirelessBluetoothDeviceAddress
+            if (!addr.isNullOrBlank() && BluetoothAdapter.checkBluetoothAddress(addr)) {
+                setOfNotNull(runCatching { adapter.getRemoteDevice(addr) }.getOrNull())
+            } else emptySet()
+        }
+        if (effectiveTargets.isEmpty()) return false
         val latch = CountDownLatch(1)
         val released = AtomicBoolean(false)
         val listener = object : BluetoothProfile.ServiceListener {
             override fun onServiceConnected(profileId: Int, proxy: BluetoothProfile) {
                 try {
                     if (proxy is BluetoothHeadset) {
-                        for (device in targets) {
+                        for (device in effectiveTargets) {
                             val invoked = runCatching {
                                 val method = proxy.javaClass.getMethod("disconnect", BluetoothDevice::class.java)
                                 method.invoke(proxy, device) as? Boolean == true
                             }.getOrDefault(false)
-                            if (!invoked) continue
+                            if (invoked) released.set(true)
+                            runCatching {
+                                val devMethod = device.javaClass.getMethod("disconnect")
+                                devMethod.invoke(device)
+                            }
                             var gone = false
                             for (attempt in 0 until 3) {
                                 if (proxy.connectedDevices.orEmpty().none { it.address == device.address }) {
@@ -4145,8 +4170,29 @@ class CarPlayController(
             }
         }
         val ok = runCatching { adapter.getProfileProxy(appContext, listener, BluetoothProfile.HEADSET) }.getOrDefault(false)
-        if (!ok) return false
-        latch.await(4, TimeUnit.SECONDS)
+
+        // Issue #372: Also disconnect A2DP profile on Honda DA+ and similar head units
+        val a2dpListener = object : BluetoothProfile.ServiceListener {
+            override fun onServiceConnected(profileId: Int, proxy: BluetoothProfile) {
+                try {
+                    for (device in effectiveTargets) {
+                        runCatching {
+                            val method = proxy.javaClass.getMethod("disconnect", BluetoothDevice::class.java)
+                            method.invoke(proxy, device)
+                        }
+                    }
+                } catch (_: Throwable) {
+                } finally {
+                    runCatching { adapter.closeProfileProxy(profileId, proxy) }
+                }
+            }
+            override fun onServiceDisconnected(profileId: Int) {}
+        }
+        runCatching { adapter.getProfileProxy(appContext, a2dpListener, BluetoothProfile.A2DP) }
+
+        if (ok) {
+            latch.await(4, TimeUnit.SECONDS)
+        }
         return released.get()
     }
 

@@ -214,6 +214,15 @@
             </intent-filter>
         </receiver>
 
+        <receiver
+            android:name="com.shilapi.xcertplay.WifiStateReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.net.wifi.STATE_CHANGE" />
+            </intent-filter>
+        </receiver>
+
         <service
             android:name="com.shilapi.xcertplay.UsbAutoConfirmService"
             android:exported="true"

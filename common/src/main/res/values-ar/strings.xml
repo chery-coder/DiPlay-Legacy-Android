@@ -719,7 +719,7 @@
     <string name="settings_hostapd_apple_vendor_ie">عنصر بائع Apple في نقطة اتصال الجذر (تجريبي)</string>
     <string name="settings_hostapd_apple_vendor_ie_description">يضيف عنصر بائع Apple إلى إشارة نقطة اتصال الجذر (hostapd) حتى تنضم هواتف iPhone تلقائيًا. بدونه لا ترتبط هواتف iPhone من تلقاء نفسها رغم أن النقر اليدوي ينجح. يؤثر على وضع نقطة اتصال الجذر فقط. يُطبق عند الاتصال التالي.</string>
     <string name="settings_carplay_auto_disconnect_bt">فصل بلوتوث الهاتف تلقائيًا بعد اتصال CarPlay (تجريبي)</string>
-    <string name="settings_carplay_auto_disconnect_bt_description">بعد اتصال CarPlay اللاسلكي، يوقف بلوتوث وحدة السيارة حتى لا تظهر شاشة مكالمات البلوتوث الأصلية؛ ويُعاد تشغيل البلوتوث عند انتهاء الجلسة. لاسلكي فقط، ويُطبق عند الاتصال التالي. إذا خرج التطبيق بشكل غير طبيعي، قد يبقى البلوتوث مطفأً — أعد تشغيله يدويًا من إعدادات النظام.</string>
+    <string name="settings_carplay_auto_disconnect_bt_description">بعد اتصال CarPlay اللاسلكي، يفصل روابط البلوتوث الأصلية (HFP و A2DP في Honda DA+ والوحدات المماثلة) لمنع ظهور شاشة المكالمات الأصلية؛ ويُعاد تشغيل البلوتوث عند انتهاء الجلسة. لاسلكي فقط.</string>
     <string name="settings_telephony_downlink_via_music">توجيه الصوت الهابط للمكالمة عبر دفق الموسيقى (تجريبي)</string>
     <string name="settings_telephony_downlink_via_music_description">توجيه الصوت الهابط للمكالمة عبر دفق الموسيقى بدلا من دفق الاتصال، مع بقاء وضع المكالمة ورفع الميكروفون دون تغيير. استخدم هذا فقط إذا كان الصوت الهابط للمكالمة صامتا على دفق الاتصال بينما يعمل صوت الوسائط. يسري عند الاتصال التالي.</string>
     <string name="settings_announcement_duck_media">خفض صوت الوسائط أثناء التنبيهات الصوتية (تجريبي)</string>
@@ -744,4 +744,17 @@
     <string name="settings_hardware_info_title">معلومات عتاد وحدة السيارة</string>
     <string name="settings_hardware_info_subtitle">وحدة المعالجة والذاكرة والشاشة ووحدة فك الترميز لهذا الجهاز في بطاقة نصية واحدة. لا تحتوي على أي معرّفات للجهاز.</string>
     <string name="settings_hardware_info_hint">صوّر هذه البطاقة أو انسخها لمقارنة الأجهزة مع مالكين آخرين.</string>
+    <string name="settings_bluetooth_source_title">مصدر البلوتوث</string>
+    <string name="settings_bluetooth_source_description">اختر ما إذا كنت تريد استخدام البلوتوث المدمج أو محول USB خارجي للاتصال اللاسلكي. يُطبق عند إعادة الاتصال.</string>
+    <string name="settings_bluetooth_source_auto">تلقائي</string>
+    <string name="settings_bluetooth_source_builtin">مدمج</string>
+    <string name="settings_bluetooth_source_usb_dongle">دونجل USB</string>
+    <string name="settings_wifi_foreground_trigger_title">إظهار في المقدمة عند اتصال Wi-Fi</string>
+    <string name="settings_wifi_foreground_trigger_description">جلب DiPlay تلقائيًا إلى المقدمة عند الاتصال بشبكة Wi-Fi، مما يمنع شاشة النظام من إخفاء التطبيق عند بدء التشغيل.</string>
+    <string name="settings_saved_phone_options_title">إدارة الهاتف</string>
+    <string name="settings_phone_connect_action">تحديد والاتصال</string>
+    <string name="settings_rename_phone">إعادة تسمية الاسم المستعار</string>
+    <string name="settings_phone_alias_hint">اسم مخصص (مثل: هاتف العمل)</string>
+    <string name="settings_delete_phone">حذف الجهاز</string>
+    <string name="settings_delete_phone_confirm">هل تريد إزالة هذا الهاتف من القائمة المحفوظة؟</string>
 </resources>

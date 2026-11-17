@@ -719,7 +719,7 @@
     <string name="settings_hostapd_apple_vendor_ie">Apple vendor IE в Root-точке доступа (экспериментально)</string>
     <string name="settings_hostapd_apple_vendor_ie_description">Добавляет элемент Apple vendor в маяк Root-точки доступа (hostapd), чтобы iPhone подключались автоматически. Без него iPhone сами не ассоциируются, хотя ручное подключение работает. Влияет только на режим Root-точки доступа. Применится при следующем подключении.</string>
     <string name="settings_carplay_auto_disconnect_bt">Отключать Bluetooth телефона после подключения CarPlay (экспериментально)</string>
-    <string name="settings_carplay_auto_disconnect_bt_description">После подключения беспроводного CarPlay отключает Bluetooth головного устройства, чтобы экран вызова штатного Bluetooth больше не появлялся; при завершении сеанса Bluetooth включается обратно. Только беспроводное подключение, действует со следующего подключения. При аварийном завершении приложения Bluetooth может остаться выключенным — включите его вручную в настройках системы.</string>
+    <string name="settings_carplay_auto_disconnect_bt_description">После подключения беспроводного CarPlay отключает штатные профили Bluetooth (HFP и A2DP на Honda DA+ и аналогичных ГУ), чтобы экран вызова штатного Bluetooth больше не появлялся; при завершении сеанса связь восстанавливается. Только беспроводное подключение.</string>
     <string name="settings_telephony_downlink_via_music">Направлять нисходящий звук вызова через музыкальный поток (экспериментально)</string>
     <string name="settings_telephony_downlink_via_music_description">Направлять нисходящий звук вызова через музыкальный поток вместо потока телефонии, не меняя режим вызова и микрофон. Используйте только если нисходящий звук вызова не слышен в потоке телефонии, а звук мультимедиа работает. Действует со следующего подключения.</string>
     <string name="settings_announcement_duck_media">Приглушать мультимедиа во время подсказок (экспериментально)</string>
@@ -744,4 +744,17 @@
     <string name="settings_hardware_info_title">Сведения об оборудовании автомобиля</string>
     <string name="settings_hardware_info_subtitle">Процессор, память, экран и декодер этого устройства в виде текстовой карточки. Без идентификаторов устройства.</string>
     <string name="settings_hardware_info_hint">Сфотографируйте эту карточку или скопируйте её, чтобы сравнить устройства с другими владельцами.</string>
+    <string name="settings_bluetooth_source_title">Источник Bluetooth</string>
+    <string name="settings_bluetooth_source_description">Выберите, использовать ли встроенный Bluetooth или внешний USB-адаптер для беспроводного подключения. Применяется при переподключении.</string>
+    <string name="settings_bluetooth_source_auto">Авто</string>
+    <string name="settings_bluetooth_source_builtin">Встроенный</string>
+    <string name="settings_bluetooth_source_usb_dongle">USB-адаптер</string>
+    <string name="settings_wifi_foreground_trigger_title">На передний план при подключении Wi-Fi</string>
+    <string name="settings_wifi_foreground_trigger_description">Автоматически выводит DiPlay на передний план при подключении к Wi-Fi, предотвращая скрытие приложения штатным лаунчером при загрузке.</string>
+    <string name="settings_saved_phone_options_title">Управление телефоном</string>
+    <string name="settings_phone_connect_action">Выбрать и подключить</string>
+    <string name="settings_rename_phone">Изменить псевдоним</string>
+    <string name="settings_phone_alias_hint">Пользовательское имя (напр. Рабочий телефон)</string>
+    <string name="settings_delete_phone">Удалить устройство</string>
+    <string name="settings_delete_phone_confirm">Удалить этот телефон из сохраненного списка?</string>
 </resources>
