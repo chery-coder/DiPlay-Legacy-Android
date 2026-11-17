@@ -24,6 +24,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Optional: the dashboard map as a card over the home screen. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Pre-Lollipop only: the boot fronting watchdog reads the foreground task to tell a home
+         screen from another app before re-pulling DiPlay forward (IKTCRS). No effect on API 21+,
+         where getRunningTasks no longer reports other apps' tasks. -->
+    <uses-permission android:name="android.permission.GET_TASKS" />
     <!-- Optional, owner-enabled Usage Access for the verified DiLink 5.1 cluster profile. -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <!-- The centre card also follows whichever launcher is the default home. -->

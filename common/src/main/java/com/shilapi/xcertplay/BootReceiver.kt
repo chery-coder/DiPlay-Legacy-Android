@@ -90,19 +90,49 @@ class BootReceiver : BroadcastReceiver() {
         }, "boot-hotspot-heal").start()
     }
 
+    /**
+     * Boot fronting watchdog (IKTCRS §1): BOOT_COMPLETED fires before some OEM
+     * desktops finish loading, so the first launch can end up covered by the
+     * desktop even though startActivity returned. Re-check a few times after
+     * boot; each check only re-pulls when the foreground is a home screen
+     * (or unknown on API 21+), never over another app, and stops as soon as
+     * DiPlay itself is in front. Every decision is logged, and the last
+     * outcome lands in the boot diagnostics snapshot.
+     */
     private fun startBootFrontingWatchdog(context: Context) {
         val appContext = context.applicationContext
         Thread({
             val checkDelays = longArrayOf(6_000L, 8_000L, 10_000L)
+            val homePackages = HomeScreenMonitor.queryHomePackages(appContext)
+            var outcome = "retries-exhausted"
             for (delay in checkDelays) {
                 try {
                     Thread.sleep(delay)
                 } catch (_: InterruptedException) {
                     break
                 }
-                if (!AirPlayPersistence.loadAutoStartOnBoot(appContext)) break
-                WifiForegroundTrigger.bringToForeground(appContext)
+                if (!AirPlayPersistence.loadAutoStartOnBoot(appContext)) {
+                    outcome = "disabled"
+                    break
+                }
+                val foreground = HomeScreenMonitor.foregroundPackage(appContext)
+                val decision = BootFrontingPolicy.decide(foreground, appContext.packageName, homePackages)
+                Log.i(TAG, "Boot fronting watchdog: foreground=${foreground ?: "unknown"} decision=$decision")
+                when (decision) {
+                    BootFrontingPolicy.Decision.STOP -> {
+                        outcome = "already-front"
+                        break
+                    }
+                    BootFrontingPolicy.Decision.SKIP -> {
+                        outcome = "skipped:other-app"
+                    }
+                    BootFrontingPolicy.Decision.RETRY -> {
+                        WifiForegroundTrigger.bringToForeground(appContext)
+                        outcome = "re-pulled"
+                    }
+                }
             }
+            StartupDiagnosticSnapshot.bootWatchdog(appContext, outcome)
         }, "boot-fronting-watchdog").apply { isDaemon = true; start() }
     }
 
