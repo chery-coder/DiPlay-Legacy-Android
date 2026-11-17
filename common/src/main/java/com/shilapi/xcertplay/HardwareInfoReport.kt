@@ -11,7 +11,9 @@ import android.os.StatFs
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import com.shilapi.xcertplay.compat.realSdkInt
+import com.shilapi.xcertplay.media.MeasuredDecodeStats
 import java.io.File
+import java.util.Locale
 
 /**
  * IKT54J suggestion G: a shareable hardware-configuration snapshot of the
@@ -29,21 +31,88 @@ import java.io.File
  */
 internal object HardwareInfoReport {
 
-    /** Static-spec performance tier (the measured half of the IKT54J proposal
-     * already lives in the per-session video/audio stats lines). Calibrated
-     * against the reporter's own reference unit: an NTDA3 (1 GB, quad-core,
-     * 996 MHz) is his worked "medium" example, so clock speed alone must not
-     * demote a quad-core 1 GB unit to low. */
-    fun tierFor(ramTotalMb: Long, cpuCores: Int, cpuMaxMhz: Long?): String = when {
-        ramTotalMb <= 512L || cpuCores <= 2 -> "low"
-        ramTotalMb >= 2048L && cpuCores >= 4 && (cpuMaxMhz == null || cpuMaxMhz >= 1500L) -> "high"
-        else -> "medium"
+    /** The tier plus the rules that fired, so the report can say *why* the
+     * unit graded this way (IKT54J §9.3.5) instead of only giving a verdict.
+     * [basis] is `static-specs-only` before any video window has been
+     * measured, `static+measured` once real decode numbers exist. */
+    data class TierDecision(
+        val tier: String,
+        val reasons: List<String>,
+        val basis: String,
+    )
+
+    /** Static-spec performance tier. Calibrated against the reporter's own
+     * reference unit: an NTDA3 (1 GB, quad-core, 996 MHz) is his worked
+     * "medium" example, so clock speed alone must not demote a quad-core
+     * 1 GB unit to low — the proposal's clock rule is deliberately not
+     * applied as a low trigger. Prefer [decideTier] when measured decode
+     * numbers are available. */
+    fun tierFor(ramTotalMb: Long, cpuCores: Int, cpuMaxMhz: Long?): String =
+        decideTier(ramTotalMb, cpuCores, cpuMaxMhz, measured = null, targetFps = 0).tier
+
+    /**
+     * IKT54J §9.3.5 grading: any low rule fires the low tier (small memory,
+     * few cores, fps attainment under 60%, or decode p90 over 60 ms); the
+     * high tier needs the static spec *and* good measured numbers when any
+     * have been recorded; anything else is medium. [targetFps] is the
+     * configured frame rate the attainment is measured against; 0 or less
+     * disables the attainment rules.
+     */
+    fun decideTier(
+        ramTotalMb: Long,
+        cpuCores: Int,
+        cpuMaxMhz: Long?,
+        measured: MeasuredDecodeStats.Snapshot?,
+        targetFps: Int,
+    ): TierDecision {
+        val basis = if (measured == null) "static-specs-only" else "static+measured"
+        val attainmentPct = if (measured != null && targetFps > 0) {
+            measured.rxFpsMedian / targetFps * 100.0
+        } else {
+            null
+        }
+        val p90 = measured?.decodeP90MedianMs
+        val lowReasons = ArrayList<String>()
+        if (ramTotalMb <= 512L) lowReasons += "ram_total_mb=${ramTotalMb}<=512"
+        if (cpuCores <= 2) lowReasons += "cpu_cores=${cpuCores}<=2"
+        if (attainmentPct != null && attainmentPct < 60.0) {
+            lowReasons += "fps_attainment=${attainmentPct.toInt()}%<60%"
+        }
+        if (p90 != null && p90 > 60) lowReasons += "decode_p90=${p90}ms>60ms"
+        if (lowReasons.isNotEmpty()) return TierDecision("low", lowReasons, basis)
+        val staticHigh = ramTotalMb >= 2048L && cpuCores >= 4 &&
+            (cpuMaxMhz == null || cpuMaxMhz >= 1500L)
+        val measuredGood = measured == null ||
+            (attainmentPct != null && attainmentPct > 85.0 && p90 != null && p90 < 30)
+        if (staticHigh && measuredGood) {
+            val reason = if (measured == null) {
+                "ram>=2048&cores>=4&clock-ok&no-measured-data"
+            } else {
+                "ram>=2048&cores>=4&clock-ok&fps_attainment>85%&decode_p90<30ms"
+            }
+            return TierDecision("high", listOf(reason), basis)
+        }
+        val reason = if (staticHigh && measured != null) {
+            "high-blocked-by-measured:fps_attainment=${attainmentPct?.toInt()}%" +
+                "/decode_p90=${p90}ms"
+        } else {
+            "no-low-rule;below-high"
+        }
+        return TierDecision("medium", listOf(reason), basis)
     }
 
     fun recommendFor(tier: String): String = when (tier) {
         "low" -> "legacy-rescue"
         "high" -> "quality"
         else -> "balanced"
+    }
+
+    /** Concrete preset values behind [recommendFor] (IKT54J §9.3.5 table).
+     * Recommendation text only — nothing here applies settings. */
+    fun presetFor(tier: String): String = when (tier) {
+        "low" -> "30fps / 2.5Mbps / audio queue 20 / minimal logging"
+        "high" -> "45-60fps / 4Mbps / audio queue 40"
+        else -> "45fps / 3Mbps / audio queue 30"
     }
 
     private class Snapshot(
@@ -91,11 +160,26 @@ internal object HardwareInfoReport {
         add("decoder", decoder)
         add("decoder_hw", decoder?.let { if (isHardwareDecoderName(it)) "yes" else "no" })
         add("root", if (suPresent()) "su-present" else "none-detected")
-        val tier = tierFor(ramTotalMb, cores, cpuMaxMhz)
-        add("tier", tier)
-        add("tier_basis", "static-specs-only")
-        add("recommend", recommendFor(tier))
-        return Snapshot(fields, tier)
+        val measured = runCatching { MeasuredDecodeStats.snapshot() }.getOrNull()
+        val targetFps = runCatching { AirPlayPersistence.loadFps(context) }.getOrDefault(0)
+        val decision = decideTier(ramTotalMb, cores, cpuMaxMhz, measured, targetFps)
+        add("tier", decision.tier)
+        add("tier_basis", decision.basis)
+        add("tier_reasons", decision.reasons.joinToString(","))
+        add("recommend", recommendFor(decision.tier))
+        add("recommend_preset", presetFor(decision.tier))
+        if (measured != null) {
+            add("measured_windows", measured.windowCount.toString())
+            add("measured_rx_fps", "%.1f".format(Locale.US, measured.rxFpsMedian))
+            add("measured_decode_p90_ms", measured.decodeP90MedianMs?.toString())
+            add("measured_decode_max_ms", measured.decodeMaxMs?.toString())
+            add("measured_recoveries", measured.recoveriesTotal.toString())
+            if (targetFps > 0) {
+                val attainment = (measured.rxFpsMedian / targetFps * 100.0).toInt()
+                add("measured_fps_attainment_pct", attainment.toString())
+            }
+        }
+        return Snapshot(fields, decision.tier)
     }
 
     /** One compact line for the diagnostic report header. */

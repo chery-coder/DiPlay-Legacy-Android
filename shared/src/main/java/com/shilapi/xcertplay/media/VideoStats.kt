@@ -6,6 +6,10 @@ import android.util.Log
 internal class VideoStats(
     private val label: String = "",
     private val nanoTime: () -> Long = System::nanoTime,
+    /** Invoked with each active (non-idle) window's numbers, before the
+     * counters reset. Idle windows are excluded: a static screen legitimately
+     * receives ~0 fps and must not drag the decode-capability median down. */
+    private val onWindow: (VideoWindowStats) -> Unit = {},
 ) {
     private var windowStartNs = nanoTime()
     private var lastArrivalNs = 0L
@@ -96,12 +100,18 @@ internal class VideoStats(
         return degenerate
     }
 
-    private fun decodeSummary(): String {
-        if (decodeSamples == 0) return ""
+    /** p50/p90/max decode latency in ms, or null when no frame was decoded this window. */
+    private fun decodePercentiles(): Triple<Int, Int, Int>? {
+        if (decodeSamples == 0) return null
         val sorted = decodeMicros.copyOf(decodeSamples).also { it.sort() }
         fun percentileMs(p: Int) = sorted[(decodeSamples - 1) * p / 100] / 1000
+        return Triple(percentileMs(50), percentileMs(90), sorted[decodeSamples - 1] / 1000)
+    }
+
+    private fun decodeSummary(): String {
+        val percentiles = decodePercentiles() ?: return ""
         val delay = if (pacingDelayNanos > 0) " delay=%dms".format(pacingDelayNanos / 1_000_000) else ""
-        return " decode p50=%dms p90=%dms late=%d".format(percentileMs(50), percentileMs(90), late) + delay
+        return " decode p50=%dms p90=%dms late=%d".format(percentiles.first, percentiles.second, late) + delay
     }
 
     @Synchronized fun logIfDue(): String? {
@@ -128,6 +138,19 @@ internal class VideoStats(
             (bytes * 8 / 1000 / seconds).toLong(), recoveries,
             touchAvgMs, maxTouchLatencyNs / 1_000_000, touchSamples, TouchLatencyProbe.maxSendNs / 1_000_000,
         ) + decodeSummary()
+        runCatching {
+            val percentiles = decodePercentiles()
+            onWindow(
+                VideoWindowStats(
+                    rxFps = received / seconds,
+                    shownFps = rendered / seconds,
+                    decodeP50Ms = percentiles?.first,
+                    decodeP90Ms = percentiles?.second,
+                    decodeMaxMs = percentiles?.third,
+                    recoveries = recoveries,
+                ),
+            )
+        }
         TouchLatencyProbe.maxSendNs = 0
         Log.i(TAG, line)
         windowStartNs = now

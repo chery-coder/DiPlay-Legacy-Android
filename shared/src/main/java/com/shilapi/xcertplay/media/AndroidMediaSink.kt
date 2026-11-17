@@ -1254,7 +1254,12 @@ private class VideoDecoder(
     private var lastOutputRenderedNs = 0L
     private var surfaceAttachedAtNs = 0L
     // The main screen keeps the historical log format; other screens are labelled.
-    private val stats = VideoStats(statsLabel ?: if (streamType == MAIN_SCREEN_TYPE) "" else " stream=$streamType")
+    private val stats = VideoStats(
+        statsLabel ?: if (streamType == MAIN_SCREEN_TYPE) "" else " stream=$streamType",
+        onWindow = { window ->
+            if (streamType == MAIN_SCREEN_TYPE) runCatching { MeasuredDecodeStats.record(window) }
+        },
+    )
     private val thread = Thread(::run, "carplay-video").apply { isDaemon = true }
 
     fun start() { thread.start() }

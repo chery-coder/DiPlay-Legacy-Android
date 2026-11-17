@@ -42,4 +42,43 @@ class VideoStatsTest {
         assertEquals(-1L, stats.lastArrivalMsAgo)
         assertEquals(-1L, stats.lastRenderedMsAgo)
     }
+
+    @Test
+    fun windowCallbackReceivesActiveWindowNumbers() {
+        var simulatedNow = 1_000_000_000L
+        val windows = ArrayList<VideoWindowStats>()
+        val stats = VideoStats(label = "", nanoTime = { simulatedNow }, onWindow = { windows.add(it) })
+
+        repeat(45) { stats.onReceived(1000) }
+        repeat(10) { stats.onDecodeLatency(50_000_000L) }
+        stats.onRecovery()
+        simulatedNow += 5_500_000_000L
+        val line = stats.logIfDue()
+        assertNotNull(line)
+        assertTrue(line!!.contains("rx=8.2fps"))
+        assertTrue(line.contains("p90=50ms"))
+        assertEquals(1, windows.size)
+        assertEquals(45.0 / 5.5, windows[0].rxFps, 0.001)
+        assertEquals(50, windows[0].decodeP90Ms)
+        assertEquals(50, windows[0].decodeMaxMs)
+        assertEquals(1, windows[0].recoveries)
+    }
+
+    @Test
+    fun windowCallbackSkipsIdleWindows() {
+        var simulatedNow = 1_000_000_000L
+        val windows = ArrayList<VideoWindowStats>()
+        val stats = VideoStats(label = "", nanoTime = { simulatedNow }, onWindow = { windows.add(it) })
+
+        stats.onReceived(1000)
+        simulatedNow += 5_500_000_000L
+        stats.logIfDue()
+        assertEquals(1, windows.size)
+
+        simulatedNow += 5_500_000_000L
+        val idleLog = stats.logIfDue()
+        assertNotNull(idleLog)
+        assertTrue(idleLog!!.contains("idle rx=0.0fps"))
+        assertEquals(1, windows.size)
+    }
 }
