@@ -44,6 +44,25 @@
 | 项 | 值 |
 | --- | --- |
 | Release 标题 | `DiPlay v0.3.19-pre3 — 百度 CarLife 协议修复与双端触摸视频实测闭环` |
-| 包名 | `com.shihab.diplay`（正式发布包） / `com.shihab.diplay.hudtest`（测试包） |
-| versionName / Code | `0.3.19` / 141 |
+| 文件名 | `DiPlay-v0.3.19-pre3-hudtest-debug.apk` |
+| 包名 | `com.shihab.diplay.hudtest`（**可与正式版共存**） |
+| 应用名 | DiPlay HUD Test |
+| versionName / Code | `0.3.19-hud-test` / 141 |
 | minSdk / targetSdk | 17 / 37 |
+| 大小 | 30,463,782 字节 |
+| SHA-256 | `e1b378923598153262ecf98f88a31a0667178232b6696edf7be353e2e9580fd3` |
+| 签名 | Android Debug 证书 |
+
+---
+
+## 建议测试重点
+
+1. **CarLife 协议握手与投屏**：
+   - 车机打开【设置】→【连接】→「打开 百度 CarLife」；
+   - 手机端打开正版「百度 CarLife」App，开启 USB 调试连接车机；
+   - 确认版本匹配顺利完成，车机端流畅显示投屏画面（1280×720 / 800×480）。
+2. **触摸与按键控制**：
+   - 在车机 SurfaceView 上滑动与点击地图、音乐、导航等控件，确认手机端实时响应；
+   - 测试车机返回键与底栏退出胶囊按钮。
+3. **Android Auto 桌面与 CarPlay 链路回归**：
+   - 确认原有「打开 Android Auto 桌面」（TCP 5277）入口与 CarPlay 有线/无线互联功能正常。
