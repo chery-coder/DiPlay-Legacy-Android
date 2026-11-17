@@ -430,9 +430,29 @@ class HostapdHotspotManager(
                     HostapdConfig.killStaleScript() + "; " + HostapdConfig.removeGeneratedFilesScript(),
                     10_000,
                 )
+                // IKVWMF: the reload used to be fire-and-forget. On Honda
+                // 4.2.2 firmware `svc` can be a hollow stub (issue #301(a)
+                // proved it for enable), so a reload that never happened
+                // left the driver residue behind and every later hostapd
+                // died before writing a byte — until a reboot. Verify each
+                // half: fall back to the privileged helper when `svc`
+                // demonstrably did not move the radio, and wait for the
+                // interface to come back before the next start binds.
                 RootShell.run("svc wifi disable", 10_000)
                 runCatching { Thread.sleep(wifiReloadSettleMillis) }
+                if (readFrameworkWifiOn()) {
+                    val helper = WifiRadioHelper.run(appContext, WifiRadioHelper.RadioAction.DISABLE)
+                    onDiagnostic("hostapd: svc wifi disable left the radio on; helper disable ok=${helper.ok} (${helper.raw})")
+                    runCatching { Thread.sleep(wifiReloadSettleMillis) }
+                }
                 RootShell.run("svc wifi enable", 10_000)
+                awaitInterface(15_000) { interfaceExists() }
+                if (!interfaceExists()) {
+                    val helper = WifiRadioHelper.run(appContext, WifiRadioHelper.RadioAction.ENABLE)
+                    onDiagnostic("hostapd: svc wifi enable left ${HostapdConfig.INTERFACE_NAME} absent after reload; helper ok=${helper.ok} (${helper.raw})")
+                    awaitInterface(15_000) { interfaceExists() }
+                }
+                onDiagnostic("hostapd: radio reload finished interfacePresent=${interfaceExists()}")
             }
         }
         started = false

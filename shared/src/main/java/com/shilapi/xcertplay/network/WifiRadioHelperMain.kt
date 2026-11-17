@@ -5,14 +5,14 @@ import kotlin.system.exitProcess
 
 /**
  * Privileged Wi-Fi radio helper (issue #301(a)): runs under `app_process` as root
- * (or shell uid) and enables the framework Wi-Fi radio directly through the
+ * (or shell uid) and toggles the framework Wi-Fi radio directly through the
  * framework API, instead of going through the `svc` command — which is a hollow
  * stub on some firmware (Civic 4.2.2): it exits 0 but never powers the radio.
  *
  * The caller ([WifiRadioHelper], used by HostapdHotspotManager) only runs this
- * after `svc wifi enable` left wlan0 absent, and only proceeds to hostapd if
- * the interface then appears — so a helper that cannot enable the radio
- * changes nothing about the outcome, it only adds its own evidence line.
+ * after `svc` demonstrably failed to move the radio, and only proceeds to
+ * hostapd if the interface then appears — so a helper that cannot move the
+ * radio changes nothing about the outcome, it only adds its own evidence line.
  *
  * Prints ONLY the protocol result: no exception text, parcels or credentials.
  */
@@ -29,18 +29,20 @@ object WifiRadioHelperMain {
     private fun execute(args: Array<String>): Boolean {
         val uid = Process.myUid()
         require(uid == 0 || uid == 2000)
-        require(args.size == 2 && args[1] == "enable")
+        require(args.size == 2 && (args[1] == "enable" || args[1] == "disable"))
         require(args[0].matches(Regex("[a-zA-Z][a-zA-Z0-9_]*(?:\\.[a-zA-Z0-9_]+)+")))
+        val enable = args[1] == "enable"
         val wifi = wifiManager() ?: return false
         val iface = Class.forName("android.net.wifi.IWifiManager")
         val setWifiEnabled = iface.getMethod("setWifiEnabled", Boolean::class.javaPrimitiveType)
         val getState = iface.getMethod("getWifiEnabledState")
         // A rejected call returns false; the state change itself is async, so
-        // poll for ENABLED (3) before reporting success.
-        if (setWifiEnabled.invoke(wifi, true) as? Boolean == false) return false
+        // poll for the target state (ENABLED=3, DISABLED=1) before reporting success.
+        if (setWifiEnabled.invoke(wifi, enable) as? Boolean == false) return false
+        val targetState = if (enable) 3 else 1
         val end = System.nanoTime() + 10_000_000_000L
         while (System.nanoTime() < end) {
-            if ((getState.invoke(wifi) as? Int) == 3) return true
+            if ((getState.invoke(wifi) as? Int) == targetState) return true
             Thread.sleep(500)
         }
         return false

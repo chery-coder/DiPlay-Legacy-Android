@@ -31,4 +31,21 @@ class WifiRadioHelperTest {
         assertFalse(WifiRadioHelper.parse("DIPLAY_WIFI_RADIO_V1|OKAY"))
         assertFalse(WifiRadioHelper.parse("DIPLAY_WIFI_RADIO_V1|OK|extra"))
     }
+
+    @Test fun commandEndsWithEnableAction() {
+        val cmd = WifiRadioHelper.command("/data/app/x.apk", "com.example", WifiRadioHelper.RadioAction.ENABLE)
+        assertTrue(cmd.endsWith("com.example enable"))
+        assertTrue(cmd.contains("app_process /system/bin "))
+        assertTrue(cmd.contains("WifiRadioHelperMain"))
+    }
+
+    @Test fun commandEndsWithDisableAction() {
+        val cmd = WifiRadioHelper.command("/data/app/x.apk", "com.example", WifiRadioHelper.RadioAction.DISABLE)
+        assertTrue(cmd.endsWith("com.example disable"))
+    }
+
+    @Test fun commandQuotesCodePathWithApostrophe() {
+        val cmd = WifiRadioHelper.command("/data/app/o'clock.apk", "com.example", WifiRadioHelper.RadioAction.ENABLE)
+        assertTrue(cmd.startsWith("CLASSPATH='/data/app/o'\"'\"'clock.apk' "))
+    }
 }
