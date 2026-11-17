@@ -205,6 +205,38 @@ object CarLifeProto {
         return writer.build()
     }
 
+    data class StatisticsInfo(
+        val channel: String = "20042101",
+        val cuid: String = "DiPlay-HU-01",
+        val versionName: String = "0.3.19",
+        val versionCode: Int = 1,
+    )
+
+    fun encodeStatisticsInfo(info: StatisticsInfo = StatisticsInfo()): ByteArray = CarLifeWire.Writer()
+        .string(FIELD_STAT_CUID, info.cuid)
+        .string(FIELD_STAT_VERSION_NAME, info.versionName)
+        .int32(FIELD_STAT_VERSION_CODE, info.versionCode)
+        .string(FIELD_STAT_CHANNEL, info.channel)
+        .build()
+
+    fun decodeStatisticsInfo(payload: ByteArray): StatisticsInfo {
+        var cuid = ""
+        var versionName = ""
+        var versionCode = 0
+        var channel = ""
+        val reader = CarLifeWire.Reader(payload)
+        while (true) {
+            val field = reader.next() ?: break
+            when (field.number) {
+                FIELD_STAT_CUID -> cuid = field.bytesValue?.toString(Charsets.UTF_8).orEmpty()
+                FIELD_STAT_VERSION_NAME -> versionName = field.bytesValue?.toString(Charsets.UTF_8).orEmpty()
+                FIELD_STAT_VERSION_CODE -> versionCode = field.intValue.toInt()
+                FIELD_STAT_CHANNEL -> channel = field.bytesValue?.toString(Charsets.UTF_8).orEmpty()
+            }
+        }
+        return StatisticsInfo(channel = channel, cuid = cuid, versionName = versionName, versionCode = versionCode)
+    }
+
     fun decodeDeviceInfo(payload: ByteArray): CarLifeDeviceInfo {
         var info = CarLifeDeviceInfo()
         val reader = CarLifeWire.Reader(payload)
@@ -256,6 +288,11 @@ object CarLifeProto {
     private const val FIELD_INFO_RELEASE = 19
     private const val FIELD_INFO_SDK = 20
     private const val FIELD_INFO_SDK_INT = 21
+
+    private const val FIELD_STAT_CUID = 1
+    private const val FIELD_STAT_VERSION_NAME = 2
+    private const val FIELD_STAT_VERSION_CODE = 3
+    private const val FIELD_STAT_CHANNEL = 4
 }
 
 data class CarLifeProtocolVersion(val major: Int, val minor: Int)

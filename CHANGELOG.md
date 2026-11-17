@@ -1,3 +1,12 @@
+# DiPlay 0.3.19-pre3 (Pre-release) — 2026-11-17
+
+- Corrected Baidu CarLife protocol framing to official specifications: Big-Endian network byte order, 8-byte control channel headers vs 12-byte streaming channel headers with timestamps.
+- Implemented `MD_FEATURE_CONFIG_REQUEST` handling, foreground keepalive pinging (`VEHICLE_FOREGROUND`), and non-data video heartbeat filtering.
+- Fixed headunit touch event processing: asynchronous control writer to eliminate `NetworkOnMainThreadException`, dynamic SurfaceView coordinate scaling, and touch strip layout pass optimization.
+- Validated end-to-end functionality via local dual-emulator testing running official Baidu CarLife client and DiPlay headunit receiver.
+
+See [v0.3.19-pre3 release notes](docs/RELEASE-NOTES-0.3.19-pre3.md) for details.
+
 # DiPlay 0.3.19-pre2 (Pre-release) — 2026-11-16
 
 - Completed Baidu CarLife end-to-end integration: added `CarLifeActivity` with letterbox SurfaceView rendering, Annex-B H.264 decoding, touch coordinates projection and hard key forwarding over ADB.

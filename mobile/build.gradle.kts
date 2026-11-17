@@ -33,7 +33,7 @@ android {
         multiDexEnabled = true
         multiDexKeepProguard = file("multidex-config.pro")
         testInstrumentationRunner = "com.shilapi.xcertplay.T3LegacyInstrumentation"
-        versionCode = 140
+        versionCode = 141
         versionName = "0.3.19"
     }
 

@@ -27,14 +27,14 @@ class CarLifeFramesTest {
     }
 
     @Test
-    fun headerIsLittleEndianSizeThenType() {
+    fun headerIsBigEndianSizeThenType() {
         val head = CarLifeFrames.encodeHead(
             CarLifeChannel.CMD,
             CarLifeHead(type = CarLifeMessage.HU_PROTOCOL_VERSION, dataSize = 0x1234),
         )
-        // size 0x1234 -> 34 12 00 00, type 0x00018001 -> 01 80 01 00
+        // size 0x1234 -> 12 34 00 00 (uint16 len + uint16 reserved), type 0x00018001 -> 00 01 80 01
         assertArrayEquals(
-            byteArrayOf(0x34, 0x12, 0x00, 0x00, 0x01, 0x80.toByte(), 0x01, 0x00),
+            byteArrayOf(0x12, 0x34, 0x00, 0x00, 0x00, 0x01, 0x80.toByte(), 0x01),
             head,
         )
     }
@@ -47,9 +47,9 @@ class CarLifeFramesTest {
         )
         assertArrayEquals(
             byteArrayOf(
-                0xe8.toByte(), 0x03, 0x00, 0x00, // size 1000
-                0x0d, 0x0c, 0x0b, 0x0a, // timestamp
-                0x01, 0x00, 0x02, 0x00, // type 0x00020001
+                0x00, 0x00, 0x03, 0xe8.toByte(), // size 1000 (Big-Endian uint32)
+                0x0a, 0x0b, 0x0c, 0x0d, // timestamp (Big-Endian uint32)
+                0x00, 0x02, 0x00, 0x01, // type 0x00020001 (Big-Endian uint32)
             ),
             head,
         )
@@ -81,14 +81,13 @@ class CarLifeFramesTest {
     @Test
     fun aHeaderThatClaimsTooMuchIsRejectedOnDecode() {
         val head = ByteArray(8)
-        head[0] = 0x00
-        head[1] = 0x00
-        head[2] = 0x01 // 65536 bytes, more than the control channel allows
+        head[0] = 0x4e.toByte()
+        head[1] = 0x20.toByte() // 20000 bytes, more than the 10 KiB control channel allows
         try {
             CarLifeFrames.decodeHead(CarLifeChannel.CTRL, head)
             fail("expected a desynchronised header to be refused")
         } catch (expected: IOException) {
-            assertTrue(expected.message!!.contains("limit"))
+            assertTrue(expected.message!!.contains("claims"))
         }
     }
 

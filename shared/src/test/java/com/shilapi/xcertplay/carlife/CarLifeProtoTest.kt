@@ -58,10 +58,10 @@ class CarLifeProtoTest {
 
     @Test
     fun matchStatusIsReadWhateverFieldNumberThePhoneUses() {
-        // { matchStatus = 0 } as field 1, and the same value as field 7: both must read as 0.
+        // { matchStatus = 0 } as field 1, and status 1 as match ok
         assertEquals(0, CarLifeProto.decodeSingleInt(byteArrayOf(0x08, 0x00)))
         assertEquals(0, CarLifeProto.decodeSingleInt(byteArrayOf(0x38, 0x00)))
-        assertEquals(CarLifeMessage.VERSION_MATCH_OK, CarLifeProto.decodeSingleInt(byteArrayOf(0x08, 0x00)))
+        assertEquals(CarLifeMessage.VERSION_MATCH_OK, CarLifeProto.decodeSingleInt(byteArrayOf(0x08, 0x01)))
         assertNull(CarLifeProto.decodeSingleInt(ByteArray(0)))
     }
 
@@ -104,6 +104,19 @@ class CarLifeProtoTest {
         assertEquals(500 to 540, inPicture)
         assertNull(CarLifeTouch.toFrame(100f, 540f, 460, 0, 1000, 1080, 1000, 1080))
         assertNull(CarLifeTouch.toFrame(960f, 540f, 460, 0, 0, 1080, 1000, 1080))
+    }
+
+    @Test
+    fun statisticsInfoRoundTrips() {
+        val stat = CarLifeProto.StatisticsInfo(
+            channel = "20042101",
+            cuid = "DiPlay-01",
+            versionName = "0.3.19",
+            versionCode = 1,
+        )
+        val encoded = CarLifeProto.encodeStatisticsInfo(stat)
+        val decoded = CarLifeProto.decodeStatisticsInfo(encoded)
+        assertEquals(stat, decoded)
     }
 
     @Test

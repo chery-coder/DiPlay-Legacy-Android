@@ -8,9 +8,9 @@ import java.io.OutputStream
 /**
  * One CarLife message: a fixed header followed by `dataSize` bytes of payload.
  *
- * The header is little-endian, which is not an assumption — the reference head unit writes it with
- * `memcpy` of `struct analyzedHead { u32 dataSize; u32 timeStamp; u32 headType; }` on ARM and on x86, so
- * every field goes out least-significant byte first.
+ * The official Baidu CarLife specification and native implementations use network byte order
+ * (Big-Endian). Control channels (CMD, CTRL) use an 8-byte header: `[uint16 length, uint16 reserved, uint32 type]`.
+ * Media streaming channels (VIDEO, MEDIA, etc.) use a 12-byte header: `[uint32 length, uint32 timestamp, uint32 type]`.
  */
 data class CarLifeHead(
     /** Message type, one of [CarLifeMessage]. */
@@ -22,11 +22,7 @@ data class CarLifeHead(
 )
 
 /**
- * Encodes and decodes the CarLife header.
- *
- * Kept as an object over fake streams so the byte order and the two header shapes are pinned by tests
- * instead of by a cable: a swapped field does not fail loudly, it makes the phone answer with a version
- * mismatch and the screen stay black.
+ * Encodes and decodes the CarLife header in Big-Endian network byte order.
  */
 object CarLifeFrames {
 
@@ -37,54 +33,68 @@ object CarLifeFrames {
             "${channel.name} payload ${head.dataSize} exceeds ${channel.maxPayload}"
         }
         val out = ByteArray(channel.headLength)
-        putInt(out, 0, head.dataSize)
         if (channel.hasTimestamp) {
+            putInt(out, 0, head.dataSize)
             putInt(out, 4, head.timestamp)
             putInt(out, 8, head.type)
         } else {
+            putShort(out, 0, head.dataSize)
+            putShort(out, 2, 0)
             putInt(out, 4, head.type)
         }
         return out
     }
 
     /**
-     * Reads a header out of [bytes] at [offset].
+     * Reads a header out of [bytes] starting at [offset].
      *
-     * Throws rather than returning a best guess: a payload longer than the channel allows means the
-     * stream is desynchronised, and continuing would spend the rest of the session reading garbage.
+     * Throws [IOException] on a message that claims more payload than [CarLifeChannel.maxPayload]
+     * allows. That happens only after byte drift; letting it through would make the reader allocate
+     * a multi-megabyte buffer and fail with OOM instead of dropping the connection.
      */
     fun decodeHead(channel: CarLifeChannel, bytes: ByteArray, offset: Int = 0): CarLifeHead {
-        if (bytes.size - offset < channel.headLength) {
-            throw IllegalArgumentException(
-                "need ${channel.headLength} header bytes, have ${bytes.size - offset}",
-            )
+        if (offset + channel.headLength > bytes.size) {
+            throw IOException("short header: need ${channel.headLength} bytes, have ${bytes.size - offset}")
         }
-        val size = getInt(bytes, offset)
         val head = if (channel.hasTimestamp) {
-            CarLifeHead(type = getInt(bytes, offset + 8), dataSize = size, timestamp = getInt(bytes, offset + 4))
+            val size = getInt(bytes, offset)
+            val stamp = getInt(bytes, offset + 4)
+            val type = getInt(bytes, offset + 8)
+            CarLifeHead(type = type, dataSize = size, timestamp = stamp)
         } else {
-            CarLifeHead(type = getInt(bytes, offset + 4), dataSize = size)
+            val size = getShort(bytes, offset)
+            val type = getInt(bytes, offset + 4)
+            CarLifeHead(type = type, dataSize = size)
         }
         if (head.dataSize < 0 || head.dataSize > channel.maxPayload) {
             throw IOException(
-                "${channel.name} header claims ${head.dataSize} bytes, limit ${channel.maxPayload}",
+                "${channel.name} header claims ${head.dataSize} bytes (max ${channel.maxPayload}); byte drift"
             )
         }
         return head
     }
 
     private fun putInt(target: ByteArray, offset: Int, value: Int) {
-        target[offset] = (value and 0xff).toByte()
-        target[offset + 1] = ((value ushr 8) and 0xff).toByte()
-        target[offset + 2] = ((value ushr 16) and 0xff).toByte()
-        target[offset + 3] = ((value ushr 24) and 0xff).toByte()
+        target[offset] = ((value ushr 24) and 0xff).toByte()
+        target[offset + 1] = ((value ushr 16) and 0xff).toByte()
+        target[offset + 2] = ((value ushr 8) and 0xff).toByte()
+        target[offset + 3] = (value and 0xff).toByte()
+    }
+
+    private fun putShort(target: ByteArray, offset: Int, value: Int) {
+        target[offset] = ((value ushr 8) and 0xff).toByte()
+        target[offset + 1] = (value and 0xff).toByte()
     }
 
     private fun getInt(source: ByteArray, offset: Int): Int =
-        (source[offset].toInt() and 0xff) or
-            ((source[offset + 1].toInt() and 0xff) shl 8) or
-            ((source[offset + 2].toInt() and 0xff) shl 16) or
-            ((source[offset + 3].toInt() and 0xff) shl 24)
+        ((source[offset].toInt() and 0xff) shl 24) or
+            ((source[offset + 1].toInt() and 0xff) shl 16) or
+            ((source[offset + 2].toInt() and 0xff) shl 8) or
+            (source[offset + 3].toInt() and 0xff)
+
+    private fun getShort(source: ByteArray, offset: Int): Int =
+        ((source[offset].toInt() and 0xff) shl 8) or
+            (source[offset + 1].toInt() and 0xff)
 }
 
 /** A decoded message, payload included. */
@@ -94,13 +104,6 @@ class CarLifeFrame(val head: CarLifeHead, val payload: ByteArray) {
 
 /**
  * Reads whole frames off a channel, one at a time, blocking until each is complete.
- *
- * Deliberately a single-message-per-call API: the video channel is a natural frame source for the
- * decoder, and a callback-based parser would only move the buffering problem into a lambda. One instance
- * per channel, because each channel has its own header length and payload ceiling.
- *
- * Returns `null` only at a clean end of stream — a truncated header or payload is an [EOFException],
- * since half a message means the session is over, not that the caller should retry.
  */
 class CarLifeFrameReader(
     private val channel: CarLifeChannel,
@@ -138,10 +141,6 @@ class CarLifeFrameReader(
 
 /**
  * Writes frames onto a channel.
- *
- * Not synchronised on purpose: [CarLifeChannel.CTRL] is written from the UI thread while the video
- * channel belongs to its own reader, and two threads never share one writer. A `synchronized` here would
- * only hide a caller's bug behind a stall.
  */
 class CarLifeFrameWriter(
     private val channel: CarLifeChannel,
@@ -155,8 +154,6 @@ class CarLifeFrameWriter(
             0
         }
         val head = CarLifeFrames.encodeHead(channel, CarLifeHead(type = type, dataSize = payload.size, timestamp = stamp))
-        // Header and payload go out in one flush: the phone reads a header and then exactly that many
-        // bytes, so a split write that stalls leaves the session waiting on a byte that never comes.
         val frame = ByteArray(head.size + payload.size)
         System.arraycopy(head, 0, frame, 0, head.size)
         System.arraycopy(payload, 0, frame, head.size, payload.size)

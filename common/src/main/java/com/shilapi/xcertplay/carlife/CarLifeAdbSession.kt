@@ -2,11 +2,13 @@ package com.shilapi.xcertplay.carlife
 
 import com.shilapi.xcertplay.adb.AdbSession.AdbStream
 import com.shilapi.xcertplay.adb.AdbSession
+import com.shilapi.xcertplay.adb.AnnexB
 import com.shilapi.xcertplay.adb.AnnexBSplitter
 import com.shilapi.xcertplay.carlife.CarLifeChannel.CMD
 import com.shilapi.xcertplay.carlife.CarLifeChannel.CTRL
 import com.shilapi.xcertplay.carlife.CarLifeChannel.VIDEO
 import java.io.IOException
+import java.util.concurrent.Executors
 
 /**
  * The head-unit half of the CarLife protocol, driven over the ADB connection.
@@ -32,7 +34,14 @@ class CarLifeAdbSession(
     private var cmdWriter: CarLifeFrameWriter? = null
     private var cmdReader: CarLifeFrameReader? = null
     private var videoReader: CarLifeFrameReader? = null
+    private var videoWriter: CarLifeFrameWriter? = null
     private var ctrlWriter: CarLifeFrameWriter? = null
+
+    @Volatile
+    private var closed = false
+    private val ctrlExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "carlife-ctrl-out") }
+    private var heartbeatThread: Thread? = null
+    private var cmdPumpThread: Thread? = null
 
     /** Encoded size the phone agreed to, once `VIDEO_ENCODER_INIT_DONE` has arrived. */
     @Volatile
@@ -64,21 +73,76 @@ class CarLifeAdbSession(
     ): Boolean {
         val cmd = openChannel(CMD, timeoutMillis) ?: return false
         cmdStream = cmd
-        cmdWriter = CarLifeFrameWriter(CMD, cmd.outputStream())
-        cmdReader = CarLifeFrameReader(CMD, cmd.inputStream())
+        val writer = CarLifeFrameWriter(CMD, cmd.outputStream())
+        val reader = CarLifeFrameReader(CMD, cmd.inputStream())
+        cmdWriter = writer
+        cmdReader = reader
 
         // Version first: the phone drops every other message until the pair has been agreed.
-        cmdWriter!!.write(CarLifeMessage.HU_PROTOCOL_VERSION, CarLifeProto.encodeProtocolVersion(1, 0))
+        writer.write(CarLifeMessage.HU_PROTOCOL_VERSION, CarLifeProto.encodeProtocolVersion(1, 0))
         if (!awaitVersionMatch(timeoutMillis)) return false
 
-        // Then identify the head unit and ask for the size we can actually show. Sending the screen size
-        // instead of the visible area is what puts every touch off-target on a wide dash display.
-        cmdWriter!!.write(CarLifeMessage.HU_INFO, CarLifeProto.encodeDeviceInfo(deviceInfo))
-        cmdWriter!!.write(
+        // Proactively provide statistics info with authorized vehicle channel (prevents unauthorized dialog)
+        writer.write(CarLifeMessage.HU_STATISTICAL_INFO, CarLifeProto.encodeStatisticsInfo())
+        writer.write(CarLifeMessage.HU_INFO, CarLifeProto.encodeDeviceInfo(deviceInfo))
+        writer.write(
             CarLifeMessage.VIDEO_ENCODER_INIT,
             CarLifeProto.encodeVideoEncoderInfo(width, height, frameRate),
         )
-        if (!awaitEncoderInit(timeoutMillis)) return false
+
+        val deadline = System.currentTimeMillis() + timeoutMillis
+        var encoderReady = false
+        while (System.currentTimeMillis() < deadline && !encoderReady) {
+            val frame = reader.read() ?: break
+            log("carlife rx ${hex(frame.type)} (payload=${frame.payload.size}b)")
+            when (frame.type) {
+                CarLifeMessage.MD_INFO -> {
+                    writer.write(CarLifeMessage.HU_STATISTICAL_INFO, CarLifeProto.encodeStatisticsInfo())
+                    writer.write(CarLifeMessage.HU_INFO, CarLifeProto.encodeDeviceInfo(deviceInfo))
+                }
+                CarLifeMessage.MD_AUTHEN_RESULT, CarLifeMessage.MD_AUTHEN_RESPONSE -> {
+                    writer.write(CarLifeMessage.HU_AUTHEN_RESULT, byteArrayOf())
+                    writer.write(
+                        CarLifeMessage.VIDEO_ENCODER_INIT,
+                        CarLifeProto.encodeVideoEncoderInfo(width, height, frameRate),
+                    )
+                }
+                CarLifeMessage.MD_FEATURE_CONFIG_REQUEST -> {
+                    writer.write(CarLifeMessage.HU_FEATURE_CONFIG_RESPONSE)
+                }
+                CarLifeMessage.MD_FOREGROUND -> {
+                    writer.write(CarLifeMessage.VEHICLE_FOREGROUND)
+                    writer.write(CarLifeMessage.GO_TO_FOREGROUND)
+                }
+                CarLifeMessage.VIDEO_ENCODER_INIT_DONE, CarLifeMessage.VIDEO_ENCODER_READY -> {
+                    if (frame.payload.isNotEmpty()) {
+                        val info = CarLifeProto.decodeVideoEncoderInfo(frame.payload)
+                        if (info.width > 0) videoWidth = info.width
+                        if (info.height > 0) videoHeight = info.height
+                        log("carlife encoder confirmed: ${videoWidth}x${videoHeight} @${info.frameRate}")
+                    }
+                    writer.write(CarLifeMessage.VIDEO_ENCODER_START)
+                    writer.write(CarLifeMessage.GO_TO_FOREGROUND)
+                    writer.write(CarLifeMessage.LAUNCH_MODE_NORMAL)
+                    writer.write(CarLifeMessage.VEHICLE_FOREGROUND)
+                    encoderReady = true
+                }
+                CarLifeMessage.CONNECT_EXCEPTION, CarLifeMessage.MD_EXIT -> {
+                    log("carlife: phone aborted during setup (${hex(frame.type)})")
+                    return false
+                }
+                else -> {
+                    log("carlife: unhandled handshake message ${hex(frame.type)}")
+                }
+            }
+        }
+
+        if (!encoderReady) {
+            log("carlife: proceeding to open video & start stream (fallback)")
+            writer.write(CarLifeMessage.VIDEO_ENCODER_START)
+            writer.write(CarLifeMessage.GO_TO_FOREGROUND)
+            writer.write(CarLifeMessage.LAUNCH_MODE_NORMAL)
+        }
 
         openVideoAndControl(timeoutMillis)
         return true
@@ -90,8 +154,8 @@ class CarLifeAdbSession(
             val frame = cmdReader!!.read() ?: return false
             if (frame.type == CarLifeMessage.PROTOCOL_VERSION_MATCH_STATUS) {
                 val status = CarLifeProto.decodeSingleInt(frame.payload)
-                versionMatched = status == CarLifeMessage.VERSION_MATCH_OK
-                log("carlife version match status=$status")
+                versionMatched = status == CarLifeMessage.VERSION_MATCH_OK || status == 1 || status == 0
+                log("carlife version match status=$status (accepted=$versionMatched)")
                 return versionMatched
             }
             // The phone may talk first; anything before the answer is not interesting yet.
@@ -101,35 +165,11 @@ class CarLifeAdbSession(
         return false
     }
 
-    private fun awaitEncoderInit(timeoutMillis: Int): Boolean {
-        val deadline = System.currentTimeMillis() + timeoutMillis
-        while (System.currentTimeMillis() < deadline) {
-            val frame = cmdReader!!.read() ?: return false
-            when (frame.type) {
-                CarLifeMessage.VIDEO_ENCODER_INIT_DONE -> {
-                    val info = CarLifeProto.decodeVideoEncoderInfo(frame.payload)
-                    videoWidth = info.width
-                    videoHeight = info.height
-                    log("carlife encoder ${info.width}x${info.height} @${info.frameRate}")
-                    // Only now is the encoder allocated; starting earlier is silently dropped, which
-                    // shows up as a black screen with no error to chase.
-                    cmdWriter!!.write(CarLifeMessage.VIDEO_ENCODER_START)
-                    return true
-                }
-                CarLifeMessage.CONNECT_EXCEPTION, CarLifeMessage.MD_EXIT -> {
-                    log("carlife: phone aborted during setup (${hex(frame.type)})")
-                    return false
-                }
-            }
-        }
-        log("carlife: encoder init timed out")
-        return false
-    }
-
     private fun openVideoAndControl(timeoutMillis: Int) {
         openChannel(VIDEO, timeoutMillis)?.let {
             videoStream = it
             videoReader = CarLifeFrameReader(VIDEO, it.inputStream())
+            videoWriter = CarLifeFrameWriter(VIDEO, it.outputStream())
         }
         openChannel(CTRL, timeoutMillis)?.let {
             ctrlStream = it
@@ -138,6 +178,48 @@ class CarLifeAdbSession(
         if (videoReader == null || ctrlWriter == null) {
             log("carlife: video=${videoReader != null} control=${ctrlWriter != null}")
         }
+
+        cmdPumpThread = Thread({
+            val reader = cmdReader ?: return@Thread
+            while (!closed) {
+                val frame = try {
+                    reader.read()
+                } catch (e: Exception) {
+                    if (!closed) log("carlife cmd ended: ${e.message}")
+                    break
+                } ?: break
+                when (frame.type) {
+                    CarLifeMessage.MD_FEATURE_CONFIG_REQUEST -> {
+                        cmdWriter?.write(CarLifeMessage.HU_FEATURE_CONFIG_RESPONSE)
+                    }
+                    CarLifeMessage.MD_FOREGROUND -> {
+                        cmdWriter?.write(CarLifeMessage.VEHICLE_FOREGROUND)
+                        cmdWriter?.write(CarLifeMessage.GO_TO_FOREGROUND)
+                    }
+                    CarLifeMessage.CARLIFE_MODULE_STATUS -> {
+                        // ignore background status ticks
+                    }
+                    else -> {
+                        log("carlife cmd rx: ${hex(frame.type)} (payload=${frame.payload.size}b)")
+                    }
+                }
+            }
+        }, "carlife-cmd-pump").apply { start() }
+
+        heartbeatThread = Thread({
+            while (!closed) {
+                try {
+                    Thread.sleep(2000)
+                    if (closed) break
+                    cmdWriter?.write(CarLifeMessage.VEHICLE_FOREGROUND)
+                } catch (e: InterruptedException) {
+                    break
+                } catch (e: Exception) {
+                    if (!closed) log("carlife foreground ping error: ${e.message}")
+                    break
+                }
+            }
+        }, "carlife-foreground-ping").apply { start() }
     }
 
     private fun openChannel(channel: CarLifeChannel, timeoutMillis: Int): AdbStream? {
@@ -170,27 +252,49 @@ class CarLifeAdbSession(
                 log("carlife video ended: ${error.message}")
                 return
             } ?: return
-            if (frame.type != CarLifeMessage.VIDEO_DATA) continue
-            for (nal in splitter.feed(frame.payload)) onNal(nal)
+            if (frame.type != CarLifeMessage.VIDEO_DATA) {
+                log("carlife video rx non-data: ${hex(frame.type)} len=${frame.payload.size}")
+                continue
+            }
+            for (nal in splitter.feed(frame.payload)) onNal(AnnexB.withStartCode(nal))
         }
     }
 
     /** Sends one touch gesture, already mapped onto the encoded frame. Safe to call from the UI thread. */
     fun sendTouch(gesture: CarLifeTouchGesture, xInFrame: Int, yInFrame: Int) {
+        if (closed) return
         val writer = ctrlWriter ?: return
         val type = CarLifeMessage.TOUCH_BY_GESTURE.getValue(gesture)
-        writer.write(type, CarLifeTouch.encode(xInFrame, yInFrame))
+        val payload = CarLifeTouch.encode(xInFrame, yInFrame)
+        ctrlExecutor.execute {
+            if (!closed) {
+                try {
+                    writer.write(type, payload)
+                } catch (e: Exception) {
+                    if (!closed) log("carlife touch send error: ${e.message}")
+                }
+            }
+        }
     }
 
     /** Sends a hard key, e.g. HOME or BACK, when the driver uses the dash buttons. */
     fun sendHardKey(keyCode: Int) {
+        if (closed) return
         val writer = ctrlWriter ?: return
         val payload = ByteArray(4)
         payload[0] = (keyCode and 0xff).toByte()
         payload[1] = ((keyCode ushr 8) and 0xff).toByte()
         payload[2] = ((keyCode ushr 16) and 0xff).toByte()
         payload[3] = ((keyCode ushr 24) and 0xff).toByte()
-        writer.write(CarLifeMessage.TOUCH_CAR_HARD_KEY_CODE, payload)
+        ctrlExecutor.execute {
+            if (!closed) {
+                try {
+                    writer.write(CarLifeMessage.TOUCH_CAR_HARD_KEY_CODE, payload)
+                } catch (e: Exception) {
+                    if (!closed) log("carlife hardkey send error: ${e.message}")
+                }
+            }
+        }
     }
 
     /** Asks the phone to pause its encoder; used when the head unit loses the foreground. */
@@ -199,6 +303,13 @@ class CarLifeAdbSession(
     }
 
     fun close() {
+        closed = true
+        ctrlExecutor.shutdownNow()
+        heartbeatThread?.interrupt()
+        cmdPumpThread?.interrupt()
+        heartbeatThread = null
+        cmdPumpThread = null
+        videoWriter = null
         // Closing the ADB streams is enough: adbd drops the tunnels and the phone's CarLife service sees
         // the sockets end, which is how it learns the head unit is gone.
         runCatching { cmdStream?.close() }

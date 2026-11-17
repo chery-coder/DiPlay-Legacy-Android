@@ -83,7 +83,7 @@ class AapVideoDecoder(
         val codec = codec ?: run {
             // No parameter sets yet. Some phones send the first key frame complete with in-band SPS
             // and PPS; feeding it as a codec-config buffer is the only way to recover from that.
-            if (sps == null && AnnexB.hasParameterSets(data, offset, length)) {
+            if ((sps == null || pps == null) && AnnexB.hasParameterSets(data, offset, length)) {
                 setCodecConfig(data, offset, length)
             }
             codec ?: return

@@ -81,9 +81,29 @@ class CarLifeActivity : Activity() {
                 Gravity.CENTER,
             ),
         )
-        root.addView(buildWaitingPanel())
-        root.addView(buildTouchStrip())
-        root.addView(buildControlBar())
+        root.addView(
+            buildWaitingPanel(),
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        root.addView(
+            buildTouchStrip(),
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(24),
+                Gravity.BOTTOM,
+            ),
+        )
+        root.addView(
+            buildControlBar(),
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
+            ).apply { bottomMargin = dp(16) },
+        )
         setContentView(root)
 
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> layoutChrome() }
@@ -237,9 +257,18 @@ class CarLifeActivity : Activity() {
         val matched = carlife.handshake(
             deviceInfo = CarLifeDeviceInfo(
                 os = "Android",
-                board = "DiPlay",
-                manufacturer = "DiPlay",
-                model = "DiPlayHU",
+                board = "BYD",
+                bootloader = "unknown",
+                brand = "BYD",
+                cpuAbi = "arm64-v8a",
+                device = "BYD",
+                display = "BYD",
+                hardware = "qcom",
+                manufacturer = "BYD",
+                model = "DiLink",
+                product = "DiLink",
+                sdk = "30",
+                sdkInt = 30,
             ),
             width = targetW,
             height = targetH,
@@ -259,8 +288,12 @@ class CarLifeActivity : Activity() {
             waitingStatus.text = getString(R.string.carlife_status_connected)
         }
 
+        var videoFrames = 0
         carlife.pumpVideo { nal ->
             if (!stopping) {
+                if (++videoFrames % 30 == 1) {
+                    log("video frame #$videoFrames ${nal.size}B dropped=${decoder?.dropped ?: 0}")
+                }
                 decoder?.queue(nal, 0, nal.size, System.nanoTime() / 1_000)
             }
         }
@@ -290,23 +323,17 @@ class CarLifeActivity : Activity() {
 
     private fun onVideoTouch(view: View, event: MotionEvent): Boolean {
         val session = carLifeSession ?: return false
-        val rect = surfaceRect()
-        if (rect.width() <= 0 || rect.height() <= 0) return false
+        if (!projected) return false
+        if (videoWidth <= 0 || videoHeight <= 0 || view.width <= 0 || view.height <= 0) return false
 
-        val rawX = event.x.toInt()
-        val rawY = event.y.toInt()
-
-        if (rawX < rect.left || rawX > rect.right || rawY < rect.top || rawY > rect.bottom) {
-            return false
-        }
-
-        val frameX = ((rawX - rect.left) * videoWidth / rect.width()).coerceIn(0, videoWidth - 1)
-        val frameY = ((rawY - rect.top) * videoHeight / rect.height()).coerceIn(0, videoHeight - 1)
+        val frameX = ((event.x * videoWidth) / view.width).toInt().coerceIn(0, videoWidth - 1)
+        val frameY = ((event.y * videoHeight) / view.height).toInt().coerceIn(0, videoHeight - 1)
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 lastTouchX = frameX
                 lastTouchY = frameY
+                log("touch DOWN: ($frameX, $frameY)")
                 session.sendTouch(CarLifeTouchGesture.DOWN, frameX, frameY)
             }
             MotionEvent.ACTION_MOVE -> {
@@ -318,6 +345,7 @@ class CarLifeActivity : Activity() {
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 lastTouchX = -1
                 lastTouchY = -1
+                log("touch UP: ($frameX, $frameY)")
                 session.sendTouch(CarLifeTouchGesture.UP, frameX, frameY)
             }
         }
@@ -337,6 +365,9 @@ class CarLifeActivity : Activity() {
         if (videoWidth <= 0 || videoHeight <= 0) return
         val rect = surfaceRect()
         val params = surfaceView.layoutParams as? FrameLayout.LayoutParams ?: return
+        if (params.width == rect.width() && params.height == rect.height() && params.gravity == Gravity.CENTER) {
+            return
+        }
         params.width = rect.width()
         params.height = rect.height()
         params.gravity = Gravity.CENTER
@@ -363,7 +394,14 @@ class CarLifeActivity : Activity() {
     }
 
     private fun layoutChrome() {
+        if (root.width == 0 || root.height == 0) return
         layoutSurface()
+        val targetW = minOf(root.width - dp(24), dp(430))
+        val barParams = controlBar.layoutParams as? FrameLayout.LayoutParams ?: return
+        if (barParams.width != targetW) {
+            barParams.width = targetW
+            controlBar.layoutParams = barParams
+        }
     }
 
     private fun buildWaitingPanel(): View {

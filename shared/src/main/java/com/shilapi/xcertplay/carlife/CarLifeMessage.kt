@@ -22,6 +22,12 @@ object CarLifeMessage {
     const val PAUSE_MEDIA = 0x0001800E
     const val HU_AUTHEN_REQUEST = 0x00018048
     const val HU_AUTHEN_RESULT = 0x0001804A
+    const val LAUNCH_MODE_NORMAL = 0x0001801D
+    const val HU_FEATURE_CONFIG_RESPONSE = 0x00018018
+    const val GO_TO_FOREGROUND = 0x00018025
+    const val HU_STATISTICAL_INFO = 0x00018027
+    const val CARLIFE_MODULE_STATUS = 0x00018028
+    const val VEHICLE_FOREGROUND = 0x00018097
     const val ERROR_CODE = 0x00018055
 
     // ---- command channel, phone to head unit ----
@@ -29,10 +35,14 @@ object CarLifeMessage {
     const val MD_INFO = 0x00010004
     const val MD_BT_PAIR_INFO = 0x00010006
     const val VIDEO_ENCODER_INIT_DONE = 0x00010008
+    const val VIDEO_ENCODER_READY = 0x0001000F
     const val VIDEO_ENCODER_FRAME_RATE_CHANGE_DONE = 0x0001000D
+    const val MD_FEATURE_CONFIG_REQUEST = 0x00010018
+    const val MD_FOREGROUND = 0x0001001B
     const val CONNECT_EXCEPTION = 0x00010037
     const val MD_AUTHEN_RESPONSE = 0x00010049
     const val MD_AUTHEN_RESULT = 0x0001004B
+    const val MD_FEATURE_CONFIG_LIST = 0x00010051
     const val MD_EXIT = 0x00010059
 
     // ---- video channel ----
@@ -70,12 +80,9 @@ object CarLifeMessage {
     const val TOUCH_UI_ACTION_SOUND = 0x00060009
 
     /**
-     * `MSG_CMD_PROTOCOL_VERSION_MATCH_STATUS` payload: the only value the reference library accepts.
-     *
-     * Its `execGetPropCmd` / version-match path treats "0" as success and everything else as a session
-     * that must be torn down, so the head unit checks for exactly this.
+     * `MSG_CMD_PROTOCOL_VERSION_MATCH_STATUS` payload: status=1 indicates version match ok on modern CarLife app.
      */
-    const val VERSION_MATCH_OK = 0
+    const val VERSION_MATCH_OK = 1
 
     /**
      * Touch is sent as the *per-action* message types rather than [TOUCH_ACTION].
