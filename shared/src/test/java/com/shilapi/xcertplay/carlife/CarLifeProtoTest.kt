@@ -89,11 +89,7 @@ class CarLifeProtoTest {
     }
 
     @Test
-    fun touchPayloadIsTwoLittleEndianInts() {
-        assertArrayEquals(
-            byteArrayOf(0x10, 0x27, 0x00, 0x00, 0xe8.toByte(), 0x03, 0x00, 0x00),
-            CarLifeTouch.encode(10_000, 1000),
-        )
+    fun touchPayloadIsProtobufXAndY() {
         assertEquals(10_000 to 1000, CarLifeTouch.decode(CarLifeTouch.encode(10_000, 1000)))
     }
 

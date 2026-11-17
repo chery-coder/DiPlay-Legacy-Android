@@ -331,18 +331,24 @@ data class CarLifeDeviceInfo(
  * bytes for the gesture messages, twelve for the combined one.
  */
 object CarLifeTouch {
-    const val GESTURE_PAYLOAD_SIZE = 8
-
-    fun encode(x: Int, y: Int): ByteArray {
-        val out = ByteArray(GESTURE_PAYLOAD_SIZE)
-        putLe(out, 0, x)
-        putLe(out, 4, y)
-        return out
-    }
+    fun encode(x: Int, y: Int): ByteArray =
+        CarLifeWire.Writer()
+            .int32(1, x)
+            .int32(2, y)
+            .build()
 
     fun decode(payload: ByteArray): Pair<Int, Int> {
-        require(payload.size >= GESTURE_PAYLOAD_SIZE) { "touch payload is ${payload.size} bytes" }
-        return readLe(payload, 0) to readLe(payload, 4)
+        var x = 0
+        var y = 0
+        val reader = CarLifeWire.Reader(payload)
+        while (true) {
+            val field = reader.next() ?: break
+            when (field.number) {
+                1 -> x = field.intValue.toInt()
+                2 -> y = field.intValue.toInt()
+            }
+        }
+        return x to y
     }
 
     /**
