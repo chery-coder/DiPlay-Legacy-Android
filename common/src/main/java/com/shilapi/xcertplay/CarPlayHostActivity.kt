@@ -4730,16 +4730,35 @@ class CarPlayHostActivity : ComponentActivity() {
                     appendLog("AirPlay session active")
                     // With the Bluetooth-music switch on, open the car's
                     // Bluetooth music app so its audio source switches to
-                    // Bluetooth, then bring the CarPlay screen back.
+                    // Bluetooth, then bring the CarPlay screen back. Route
+                    // the return through the launcher activity with
+                    // NEW_TASK, exactly like the dock-bar re-front: this
+                    // host is singleTask in its own task, and
+                    // REORDER_TO_FRONT aimed at the host itself is a
+                    // no-op (only onNewIntent fires, the window never
+                    // moves — proven by the v0.3.15 retest, see
+                    // maybeRefrontForDockBar). The launcher activity's
+                    // onNewIntent routes back to the host when a session
+                    // is active. Fire from the application context so a
+                    // host the system reclaimed while backgrounded still
+                    // returns; only a user-finished or shutting-down host
+                    // skips.
                     BluetoothMusicOpener.openIfConfigured(
                         this@CarPlayHostActivity,
                         { line -> appendLog(line) },
                     ) {
-                        if (!isDestroyed && !isFinishing) {
-                            startActivity(
-                                Intent(this@CarPlayHostActivity, CarPlayHostActivity::class.java)
-                                    .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
-                            )
+                        if (isFinishing || shuttingDown.get()) {
+                            appendLog("bluetooth music auto-open: re-front skipped, host finishing or shutting down")
+                        } else {
+                            appendLog("bluetooth music auto-open: bringing DiPlay back to the front")
+                            runCatching {
+                                applicationContext.startActivity(
+                                    Intent(applicationContext, DiPlayActivity::class.java)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                )
+                            }.onFailure { error ->
+                                appendLog("bluetooth music auto-open: re-front failed: ${error.message}")
+                            }
                         }
                     }
                 }
