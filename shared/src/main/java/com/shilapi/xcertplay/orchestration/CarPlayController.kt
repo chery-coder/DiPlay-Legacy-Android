@@ -37,6 +37,8 @@ import com.shilapi.xcertplay.airplay.AirPlayIdentity
 import com.shilapi.xcertplay.airplay.AirPlayMediaHandler
 import com.shilapi.xcertplay.airplay.AirPlaySession
 import com.shilapi.xcertplay.airplay.AirPlaySessionListener
+import com.shilapi.xcertplay.airplay.ChainKind
+import com.shilapi.xcertplay.airplay.ChainStageEvent
 import com.shilapi.xcertplay.airplay.PairingStore
 import com.shilapi.xcertplay.airplay.VideoInCar
 import com.shilapi.xcertplay.airplay.VideoPlaybackDelivery
@@ -4424,14 +4426,25 @@ class CarPlayController(
      * 哪一步没出现，下一步就不会来，直接定位断点。
      */
     private fun wiredChain(step: Int, message: String) {
-        debugLog("WIRED-CHAIN [$step/16] $message")
+        val line = "WIRED-CHAIN [$step/16] $message"
+        debugLog(line)
+        emitChainStage(ChainKind.WIRED, step, line)
     }
 
     /**
      * 无线全链路打点：从蓝牙到 AirPlay 会话共 12 步，统一前缀方便 grep。
      */
     private fun wirelessChain(step: Int, message: String) {
-        debugLog("WIRELESS-CHAIN [$step/12] $message")
+        val line = "WIRELESS-CHAIN [$step/12] $message"
+        debugLog(line)
+        emitChainStage(ChainKind.WIRELESS, step, line)
+    }
+
+    /** Stage events are diagnostics only: a listener failure must never disturb the chain. */
+    private fun emitChainStage(kind: ChainKind, step: Int, rawLine: String) {
+        runCatching {
+            uiListener?.onChainStage(ChainStageEvent(kind, step, SystemClock.elapsedRealtime(), rawLine))
+        }
     }
 
     private fun debugLog(message: String) {

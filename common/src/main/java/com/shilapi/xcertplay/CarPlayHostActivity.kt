@@ -74,6 +74,8 @@ import com.shilapi.xcertplay.airplay.CarPlayDisplayScale
 import com.shilapi.xcertplay.airplay.CarPlayUiScale
 import com.shilapi.xcertplay.airplay.AirPlayDisplayConfig
 import com.shilapi.xcertplay.airplay.AirPlayIdentity
+import com.shilapi.xcertplay.airplay.ChainKind
+import com.shilapi.xcertplay.airplay.ChainStageEvent
 import com.shilapi.xcertplay.airplay.AirPlayIcon
 import com.shilapi.xcertplay.airplay.CarPlayClusterDisplay
 import com.shilapi.xcertplay.airplay.AirPlaySafeArea
@@ -564,6 +566,12 @@ class CarPlayHostActivity : ComponentActivity() {
     private var stageDiagnosticView: TextView? = null
     private var stageStartedAtMillis = 0L
     private var stageWatchdogGeneration = 0
+    private val chainStageTracker = ChainStageTracker()
+    private var chainDotsRow: LinearLayout? = null
+    private var chainDotViews: List<View> = emptyList()
+    private var chainStepLineView: TextView? = null
+    private var chainHintView: TextView? = null
+    private var chainLightsGeneration = 0
     private var resolutionValueView: TextView? = null
     private var resolutionPreviewView: TextView? = null
     private var hotspotStatusView: TextView? = null
@@ -1948,6 +1956,32 @@ class CarPlayHostActivity : ComponentActivity() {
         }
         panel.addView(diagnostic)
         stageDiagnosticView = diagnostic
+        val chainDots = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, 0)
+            visibility = View.GONE
+        }
+        panel.addView(chainDots)
+        chainDotsRow = chainDots
+        val chainStepLine = TextView(this).apply {
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(168, 182, 202))
+            setPadding(0, dp(6), 0, 0)
+            visibility = View.GONE
+        }
+        panel.addView(chainStepLine)
+        chainStepLineView = chainStepLine
+        val chainHint = TextView(this).apply {
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(168, 182, 202))
+            setPadding(dp(24), dp(6), dp(24), 0)
+            visibility = View.GONE
+        }
+        panel.addView(chainHint)
+        chainHintView = chainHint
         val instructions = TextView(this).apply {
             text = if (wirelessEnabled) getString(R.string.keep_your_iphone_nearby_with_bluetooth_and_wi_fi_on_allow)
                 else getString(R.string.use_a_usb_data_cable_and_unlock_your_iphone_allow_trust_an)
@@ -1999,6 +2033,8 @@ class CarPlayHostActivity : ComponentActivity() {
             title.setTextColor(colors.text)
             stage.setTextColor(colors.text)
             diagnostic.setTextColor(colors.secondary)
+            chainStepLine.setTextColor(colors.secondary)
+            chainHint.setTextColor(colors.secondary)
             instructions.setTextColor(colors.secondary)
             gestureHint.setTextColor(colors.secondary)
         }
@@ -4842,6 +4878,15 @@ class CarPlayHostActivity : ComponentActivity() {
                 }
             }
 
+            override fun onChainStage(event: ChainStageEvent) {
+                runOnUiThread {
+                    if (controllerGeneration != restartGeneration) return@runOnUiThread
+                    chainStageTracker.onEvent(event)
+                    renderChainLights()
+                    scheduleChainLightsTick()
+                }
+            }
+
             override fun onDebugLog(message: String) {
                 // Session log output switch (issue #186): drop everything before formatting,
                 // redaction or file IO to spare old head units the collection cost.
@@ -5963,6 +6008,7 @@ class CarPlayHostActivity : ComponentActivity() {
         activeScreenStreamTypes.clear()
         ClusterActivityOutput.setStreamActive(false)
         setConnectionStage(reason)
+        resetChainLights()
         Log.i(TAG, "$reason; rebuilding stack at ${size.width}x${size.height}")
         val generation = ++restartGeneration
         handshakeResetInProgress = true
@@ -6492,14 +6538,14 @@ class CarPlayHostActivity : ComponentActivity() {
         // turned that into a 278,984,999-second wait on issue #373.
         stageStartedAtMillis = SystemClock.elapsedRealtime()
         val generation = ++stageWatchdogGeneration
-        stageDiagnosticView?.text = "阶段已进入 · 0 秒"
+        stageDiagnosticView?.text = getString(R.string.chain_stage_entered, 0)
         fun tick() {
             if (generation != stageWatchdogGeneration || shuttingDown.get()) return
             val elapsed = ((SystemClock.elapsedRealtime() - stageStartedAtMillis) / 1000L).coerceAtLeast(0L)
             stageDiagnosticView?.text = if (elapsed >= 20L) {
-                "当前阶段已等待 ${elapsed} 秒 · 若持续不变，请拍摄此界面"
+                getString(R.string.chain_stage_waiting, elapsed)
             } else {
-                "阶段已进入 · ${elapsed} 秒"
+                getString(R.string.chain_stage_entered, elapsed)
             }
             mainHandler.postDelayed({ tick() }, 1000L)
         }
@@ -6518,7 +6564,107 @@ class CarPlayHostActivity : ComponentActivity() {
             friendly
         }
         stageStatusView?.text = withRetryDetail(base, message)
+        chainStageTracker.markFailed()
+        renderChainLights()
         updateDebugOverlays()
+    }
+
+    /** Connection self-check lights: phase 1 of the IKTCRS feedback-path
+     * design. Dots mirror the chain log numbering ([n/16] wired, [n/12]
+     * wireless): grey = not reached, green = passed, amber = current step,
+     * red = the step the connection failed on. The step line shows the
+     * current step name and how long it has been waiting; on failure it
+     * freezes, and the three steps with a confirmed diagnosis get a
+     * next-step hint. All rendering runs on the UI thread. */
+    private fun renderChainLights(nowMillis: Long = SystemClock.elapsedRealtime()) {
+        val row = chainDotsRow
+        val stepLine = chainStepLineView
+        val hintView = chainHintView
+        if (row == null || stepLine == null || hintView == null) return
+        val snapshot = chainStageTracker.snapshot()
+        val kind = snapshot.kind
+        if (!chainStageTracker.isActive || kind == null) {
+            row.visibility = View.GONE
+            stepLine.visibility = View.GONE
+            hintView.visibility = View.GONE
+            return
+        }
+        if (chainDotViews.size != snapshot.totalSteps) rebuildChainDots(snapshot.totalSteps)
+        for ((index, dot) in chainDotViews.withIndex()) {
+            val state = snapshot.dots.getOrNull(index) ?: ChainStageTracker.Dot.PENDING
+            (dot.background as? GradientDrawable)?.setColor(chainDotColor(state))
+        }
+        row.visibility = View.VISIBLE
+        val nameRes = ChainStageNames.nameRes(kind, snapshot.currentStep)
+        val name = if (nameRes != null) getString(nameRes) else "step ${snapshot.currentStep}"
+        val waitedMs = (nowMillis - snapshot.currentStepArrivedAt).coerceAtLeast(0L)
+        val waited = "${waitedMs / 1000}.${(waitedMs % 1000) / 100}s"
+        stepLine.text = if (snapshot.failedStep > 0) {
+            getString(R.string.chain_step_failed, snapshot.currentStep, snapshot.totalSteps, name, waited)
+        } else {
+            getString(R.string.chain_step_current, snapshot.currentStep, snapshot.totalSteps, name, waited)
+        }
+        stepLine.visibility = View.VISIBLE
+        val hintRes = if (snapshot.failedStep > 0) chainHintRes(kind, snapshot.failedStep) else null
+        if (hintRes != null) {
+            hintView.text = getString(hintRes)
+            hintView.visibility = View.VISIBLE
+        } else {
+            hintView.visibility = View.GONE
+        }
+    }
+
+    private fun chainDotColor(state: ChainStageTracker.Dot): Int = when (state) {
+        ChainStageTracker.Dot.PENDING -> Color.rgb(138, 148, 166)
+        ChainStageTracker.Dot.PASSED -> Color.rgb(47, 163, 107)
+        ChainStageTracker.Dot.CURRENT -> Color.rgb(224, 168, 0)
+        ChainStageTracker.Dot.FAILED -> Color.rgb(214, 69, 69)
+    }
+
+    private fun rebuildChainDots(totalSteps: Int) {
+        val row = chainDotsRow ?: return
+        row.removeAllViews()
+        val dots = ArrayList<View>(totalSteps)
+        repeat(totalSteps) {
+            val dot = View(this).apply {
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL }
+            }
+            dot.layoutParams = LinearLayout.LayoutParams(dp(10), dp(10)).apply {
+                leftMargin = dp(3)
+                rightMargin = dp(3)
+            }
+            row.addView(dot)
+            dots.add(dot)
+        }
+        chainDotViews = dots
+    }
+
+    /** Refreshes the step line's wait time once a second while an attempt
+     * is in progress and the panel is visible; stops itself otherwise. */
+    private fun scheduleChainLightsTick() {
+        val generation = ++chainLightsGeneration
+        fun tick() {
+            if (generation != chainLightsGeneration || shuttingDown.get()) return
+            if (!chainStageTracker.isActive || connectionPanel?.visibility != View.VISIBLE) return
+            renderChainLights()
+            mainHandler.postDelayed({ tick() }, 1000L)
+        }
+        mainHandler.postDelayed({ tick() }, 1000L)
+    }
+
+    private fun resetChainLights() {
+        chainStageTracker.reset()
+        chainLightsGeneration++
+        renderChainLights()
+    }
+
+    /** Next-step hints only for failures with a confirmed diagnosis; every
+     * other failed step shows the failure text alone, never a guess. */
+    private fun chainHintRes(kind: ChainKind, step: Int): Int? = when {
+        kind == ChainKind.WIRELESS && step in 5..6 -> R.string.chain_hint_hotspot
+        kind == ChainKind.WIRELESS && step in 1..4 -> R.string.chain_hint_bluetooth
+        kind == ChainKind.WIRED && step == 2 -> R.string.chain_hint_usb_permission
+        else -> null
     }
 
     private fun updateDebugOverlays() {

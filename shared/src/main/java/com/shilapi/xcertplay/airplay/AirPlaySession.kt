@@ -43,6 +43,13 @@ interface AirPlaySessionListener {
     fun onModesChanged(session: AirPlaySession, appStates: List<Map<String, Any?>>, resources: List<Map<String, Any?>>) {}
     fun onPortBound(port: Int, isTcp: Boolean) {}
     fun onDebugLog(message: String) {}
+    /**
+     * One connection-chain milestone arrived (wired 16 steps / wireless 12).
+     * Emitted at the same point that writes the chain log line, so the step
+     * numbers on screen and in the log can never drift apart. The default is
+     * a no-op; implementations must not block.
+     */
+    fun onChainStage(event: ChainStageEvent) {}
 }
 
 /** Stream transport seam; media decode/render is supplied by a later layer. */
