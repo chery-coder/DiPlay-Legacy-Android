@@ -21,18 +21,18 @@ object WifiForegroundTrigger {
         bringToForeground(context)
     }
 
+    /**
+     * Brings DiPlay forward through the launcher activity. CarPlayHostActivity
+     * is singleTask in its own task: aiming REORDER_TO_FRONT at the host
+     * itself is a no-op (only onNewIntent fires, the window never moves —
+     * proven on-device in the v0.3.15 retest and again by the Bluetooth-music
+     * re-front in v0.3.31). DiPlayActivity routes back to the host while a
+     * session is active, so the launcher with NEW_TASK is the only target
+     * that works whether or not a session is running.
+     */
     fun bringToForeground(context: Context) {
-        val targetClass = if (CarPlayBackgroundSession.hasSession()) {
-            CarPlayHostActivity::class.java
-        } else {
-            DiPlayActivity::class.java
-        }
-        val intent = Intent(context, targetClass).apply {
-            addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP,
-            )
+        val intent = Intent(context, DiPlayActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         runCatching { context.startActivity(intent) }
             .onFailure { Log.w(TAG, "Could not bring DiPlay to front", it) }
