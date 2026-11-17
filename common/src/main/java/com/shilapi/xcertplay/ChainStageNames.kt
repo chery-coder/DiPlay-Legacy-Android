@@ -1,6 +1,7 @@
 package com.shilapi.xcertplay
 
 import com.shilapi.xcertplay.airplay.ChainKind
+import com.shilapi.xcertplay.host.R
 
 /**
  * Short on-screen names for the connection-chain steps, one per
