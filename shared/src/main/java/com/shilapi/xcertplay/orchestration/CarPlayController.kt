@@ -249,7 +249,7 @@ class CarPlayController(
     private var mfiResetLogged = false
     private var lastNoIphoneDevicesLogNanos = 0L
 
-    @Volatile var onPhoneConnected: ((address: String, name: String) -> Unit)? = null
+    @Volatile var onPhoneConnected: ((address: String, name: String?) -> Unit)? = null
 
     @Volatile private var closed = false
     @Volatile private var phase = Phase.IDLE
@@ -1639,8 +1639,17 @@ class CarPlayController(
                 null
             }
             val hostBluetoothMac = accessoryBluetoothMac(adapter)
+            // IKUZ2R: the bootstrap pages addresses, not framework devices.
+            // Resolve the page list once: known phones first, then the
+            // selected device, then the manually entered address. Units
+            // without a system Bluetooth adapter still get a list here.
+            val bootstrapTargets = WirelessBootstrapTargets.resolve(
+                deviceAddress = device?.address,
+                candidateAddresses = config.wirelessCandidateAddresses,
+                manualAddress = config.wirelessBluetoothDeviceAddress,
+            )
             debugLog(
-                "wireless selected Bluetooth target targetAddress=${device?.address ?: "none"} localBt=$hostBluetoothMac",
+                "wireless selected Bluetooth target targetAddress=${device?.address ?: "none"} localBt=$hostBluetoothMac candidates=${bootstrapTargets.size}",
             )
             val wirelessAirPlayConfig = airPlayConfig.copy(
                 deviceId = deviceIdentifier,
@@ -1776,6 +1785,29 @@ class CarPlayController(
                 return
             }
 
+            // IKUZ2R: recording state for this wireless run. The phone is
+            // recorded when an RFCOMM bootstrap connects (loop or late
+            // poll); when the session arrives over Wi-Fi without any
+            // bootstrap completing, the fallback below records the last
+            // paged address once instead of losing the phone entirely.
+            // A null name preserves the stored name for a known phone.
+            var phoneRecordedThisRun = false
+            var lastPagedAddress: String? = null
+            fun recordPhoneConnectedOnce(address: String, name: String?) {
+                phoneRecordedThisRun = true
+                onPhoneConnected?.invoke(address, name)
+            }
+            fun recordSessionActiveFallback() {
+                if (phoneRecordedThisRun) return
+                val address = lastPagedAddress
+                    ?: config.wirelessBluetoothDeviceAddress
+                        ?.takeIf { BluetoothAdapter.checkBluetoothAddress(it) }
+                    ?: return
+                phoneRecordedThisRun = true
+                debugLog("wireless phone recorded on session-active fallback address=$address")
+                onPhoneConnected?.invoke(address, null)
+            }
+
             fun pollLateBluetoothBootstrap(deadline: Long, initialError: Throwable?) {
                 var lateStream: BlockingDuplexByteStream? = null
                 var lateChannel: Iap2Session? = null
@@ -1844,8 +1876,9 @@ class CarPlayController(
                             try {
                                 onStatus(CarPlayStatus.ConnectingBluetooth)
                                 stage = "Bluetooth RFCOMM connection (inbound/connected)"
+                                lastPagedAddress = targetDev.address
                                 val s = hybridAdapter.openRfcommStream(targetDev.address, IAP2_IPHONE_UUID)
-                                onPhoneConnected?.invoke(targetDev.address, targetDev.name)
+                                recordPhoneConnectedOnce(targetDev.address, targetDev.name)
                                 lateStream = s
                                 try { Thread.sleep(150L) } catch (_: InterruptedException) { if (isStaleWirelessRun(generation)) break }
                                 val ch = Iap2Session.openWireless(
@@ -1920,14 +1953,22 @@ class CarPlayController(
                 }
             }
 
-            if (device != null) {
+            // IKUZ2R: the gate is "there is an address to page", not "there
+            // is a framework device". Units without a system Bluetooth
+            // adapter reach this loop through the known phones or the
+            // manually entered address; units with one behave as before.
+            if (bootstrapTargets.isNotEmpty()) {
                 onStatus(CarPlayStatus.ConnectingBluetooth)
                 stage = "Bluetooth RFCOMM connection"
                 debugLog(
-                    "wireless RFCOMM connecting address=${device.address} " +
+                    "wireless RFCOMM connecting address=${bootstrapTargets.first()} " +
                         "uuid=$IAP2_IPHONE_UUID",
                 )
-                logBluetoothConnectionSnapshot(device, "before-connect")
+                if (device != null) {
+                    logBluetoothConnectionSnapshot(device, "before-connect")
+                } else {
+                    logBluetoothConnectionSnapshot(bootstrapTargets.first(), "before-connect")
+                }
                 val bluetoothStarted = System.nanoTime()
 
                 var stream: BlockingDuplexByteStream? = null
@@ -1937,9 +1978,7 @@ class CarPlayController(
                 var attempt = 0
                 val maxAttempts = 4
 
-                val candidateAddresses = if (config.wirelessCandidateAddresses.isNotEmpty()) {
-                    config.wirelessCandidateAddresses.filter { BluetoothAdapter.checkBluetoothAddress(it) }
-                } else listOf(device.address)
+                val candidateAddresses = bootstrapTargets
 
                 while (attempt < maxAttempts && !isStaleWirelessRun(generation)) {
                     attempt++
@@ -1948,22 +1987,30 @@ class CarPlayController(
                         break
                     }
                     val targetAddr = candidateAddresses[(attempt - 1) % candidateAddresses.size]
-                    val targetDevice = if (targetAddr.equals(device.address, ignoreCase = true)) {
-                        device
+                    // The framework device is only used for the snapshot and
+                    // the display name; without a system adapter there is
+                    // none, and the loop pages the address directly (IKUZ2R).
+                    val targetDevice = if (adapter != null) {
+                        runCatching { adapter.getRemoteDevice(targetAddr) }.getOrNull()
                     } else {
-                        runCatching { adapter?.getRemoteDevice(targetAddr) }.getOrNull() ?: device
+                        null
                     }
                     try {
                         onStatus(CarPlayStatus.ConnectingBluetooth)
                         stage = "Bluetooth RFCOMM connection"
                         wirelessChain(3, "RFCOMM connecting to iPhone (attempt $attempt/$maxAttempts)")
-                        debugLog("wireless RFCOMM connecting (attempt $attempt/$maxAttempts) address=${targetDevice.address} uuid=$IAP2_IPHONE_UUID")
-                        logBluetoothConnectionSnapshot(targetDevice, "before-connect-$attempt")
-                        val currentStream = hybridAdapter.openRfcommStream(targetDevice.address, IAP2_IPHONE_UUID)
+                        debugLog("wireless RFCOMM connecting (attempt $attempt/$maxAttempts) address=$targetAddr uuid=$IAP2_IPHONE_UUID")
+                        if (targetDevice != null) {
+                            logBluetoothConnectionSnapshot(targetDevice, "before-connect-$attempt")
+                        } else {
+                            logBluetoothConnectionSnapshot(targetAddr, "before-connect-$attempt")
+                        }
+                        lastPagedAddress = targetAddr
+                        val currentStream = hybridAdapter.openRfcommStream(targetAddr, IAP2_IPHONE_UUID)
                         bluetoothStream = currentStream
                         stream = currentStream
-                        debugLog("wireless RFCOMM connected address=${targetDevice.address}")
-                        onPhoneConnected?.invoke(targetDevice.address, targetDevice.name ?: "iPhone")
+                        debugLog("wireless RFCOMM connected address=$targetAddr")
+                        recordPhoneConnectedOnce(targetAddr, targetDevice?.name)
 
                         // Issue #218: GOC and serial-bridged Bluetooth modules on legacy head units
                         // (e.g. Allwinner Astar Y3 / KitKat) need a brief settling period after RFCOMM
@@ -2107,6 +2154,7 @@ class CarPlayController(
                     }
                     if (activeSession != null || wirelessActiveReported.get()) {
                         debugLog("AirPlay session active over Wi-Fi without Bluetooth bootstrap")
+                        recordSessionActiveFallback()
                         onStatus(CarPlayStatus.WirelessActive)
                         return
                     }
@@ -2125,6 +2173,7 @@ class CarPlayController(
                 }
                 if (activeSession != null || wirelessActiveReported.get()) {
                     debugLog("AirPlay session active over Wi-Fi without Bluetooth bootstrap")
+                    recordSessionActiveFallback()
                     onStatus(CarPlayStatus.WirelessActive)
                     return
                 }
@@ -3993,15 +4042,7 @@ class CarPlayController(
                 return
             }
             val bondState = device.bondState
-            val adapterState = runCatching { bluetoothAdapter?.state }.getOrNull()?.let { state ->
-                when (state) {
-                    BluetoothAdapter.STATE_OFF -> "OFF"
-                    BluetoothAdapter.STATE_TURNING_ON -> "TURNING_ON"
-                    BluetoothAdapter.STATE_ON -> "ON"
-                    BluetoothAdapter.STATE_TURNING_OFF -> "TURNING_OFF"
-                    else -> "UNKNOWN($state)"
-                }
-            } ?: "unknown"
+            val adapterState = bluetoothAdapterStateName()
             val bondName = when (bondState) {
                 BluetoothDevice.BOND_NONE -> "NONE"
                 BluetoothDevice.BOND_BONDING -> "BONDING"
@@ -4017,6 +4058,42 @@ class CarPlayController(
                     "bondState=$bondState bondName=$bondName cachedServicesReadable=${cachedServices.isSuccess} " +
                     "cachedServiceCount=${uuids?.size ?: "unknown"} " +
                     "cachedIap2Service=${uuids?.any { it.uuid == service } ?: "unknown"}",
+            )
+        } catch (error: RuntimeException) {
+            connectionDiagnostic("Bluetooth snapshot point=$point unavailable failureClass=${diagnosticFailureClass(error)}")
+        }
+    }
+
+    private fun bluetoothAdapterStateName(): String =
+        runCatching { bluetoothAdapter?.state }.getOrNull()?.let { state ->
+            when (state) {
+                BluetoothAdapter.STATE_OFF -> "OFF"
+                BluetoothAdapter.STATE_TURNING_ON -> "TURNING_ON"
+                BluetoothAdapter.STATE_ON -> "ON"
+                BluetoothAdapter.STATE_TURNING_OFF -> "TURNING_OFF"
+                else -> "UNKNOWN($state)"
+            }
+        } ?: "unknown"
+
+    /**
+     * Address-only snapshot variant for units without a framework
+     * BluetoothDevice: bond state and cached services are unknowable there,
+     * so the line records the address and the adapter state and marks the
+     * rest unknown instead of inventing values (IKUZ2R).
+     */
+    private fun logBluetoothConnectionSnapshot(address: String, point: String) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                appContext.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+            ) {
+                connectionDiagnostic("Bluetooth snapshot point=$point unavailable reason=connect-permission")
+                return
+            }
+            connectionDiagnostic(
+                "Bluetooth snapshot point=$point address=$address frameworkDevice=false " +
+                    "enabled=${bluetoothAdapter?.isEnabled} adapterState=${bluetoothAdapterStateName()} " +
+                    "bondState=unknown bondName=unknown cachedServicesReadable=unknown " +
+                    "cachedServiceCount=unknown cachedIap2Service=unknown",
             )
         } catch (error: RuntimeException) {
             connectionDiagnostic("Bluetooth snapshot point=$point unavailable failureClass=${diagnosticFailureClass(error)}")
