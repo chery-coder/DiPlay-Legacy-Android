@@ -299,6 +299,39 @@ data class CarLifeProtocolVersion(val major: Int, val minor: Int)
 
 data class CarLifeVideoEncoderInfo(val width: Int, val height: Int, val frameRate: Int)
 
+data class CarLifeAudioInitInfo(
+    val sampleRate: Int = 44100,
+    val channel: Int = 2,
+    val sampleBits: Int = 16,
+)
+
+fun decodeAudioInitInfo(
+    payload: ByteArray,
+    defaultRate: Int = 44100,
+    defaultChannels: Int = 2,
+    defaultBits: Int = 16,
+): CarLifeAudioInitInfo {
+    if (payload.isEmpty()) return CarLifeAudioInitInfo(defaultRate, defaultChannels, defaultBits)
+    var sampleRate = defaultRate
+    var channel = defaultChannels
+    var sampleBits = defaultBits
+    try {
+        val reader = CarLifeWire.Reader(payload)
+        while (true) {
+            val field = reader.next() ?: break
+            when (field.number) {
+                1 -> sampleRate = field.intValue.toInt()
+                2 -> channel = field.intValue.toInt()
+                3 -> sampleBits = field.intValue.toInt()
+            }
+        }
+    } catch (_: Exception) {
+        // Fallback to defaults
+    }
+    return CarLifeAudioInitInfo(sampleRate, channel, sampleBits)
+}
+
+
 /**
  * The head unit's own device description, as far as DiPlay can fill it in.
  *

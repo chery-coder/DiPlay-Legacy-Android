@@ -1,9 +1,12 @@
 package com.shilapi.xcertplay.carlife
 
+import com.shilapi.xcertplay.AapAudioPlayer
 import com.shilapi.xcertplay.adb.AnnexB
 import com.shilapi.xcertplay.adb.AnnexBSplitter
 import com.shilapi.xcertplay.carlife.CarLifeChannel.CMD
 import com.shilapi.xcertplay.carlife.CarLifeChannel.CTRL
+import com.shilapi.xcertplay.carlife.CarLifeChannel.MEDIA
+import com.shilapi.xcertplay.carlife.CarLifeChannel.TTS
 import com.shilapi.xcertplay.carlife.CarLifeChannel.VIDEO
 import java.io.Closeable
 import java.io.IOException
@@ -25,18 +28,27 @@ open class CarLifeSession(
     private var cmdStream: CarLifeStream? = null
     private var videoStream: CarLifeStream? = null
     private var ctrlStream: CarLifeStream? = null
+    private var mediaStream: CarLifeStream? = null
+    private var ttsStream: CarLifeStream? = null
 
     private var cmdWriter: CarLifeFrameWriter? = null
     private var cmdReader: CarLifeFrameReader? = null
     private var videoReader: CarLifeFrameReader? = null
     private var videoWriter: CarLifeFrameWriter? = null
     private var ctrlWriter: CarLifeFrameWriter? = null
+    private var mediaReader: CarLifeFrameReader? = null
+    private var ttsReader: CarLifeFrameReader? = null
+
+    private var mediaPlayer: AapAudioPlayer? = AapAudioPlayer { log("carlife-media: $it") }
+    private var ttsPlayer: AapAudioPlayer? = AapAudioPlayer { log("carlife-tts: $it") }
 
     @Volatile
     private var closed = false
     private val ctrlExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "carlife-ctrl-out") }
     private var heartbeatThread: Thread? = null
     private var cmdPumpThread: Thread? = null
+    private var mediaPumpThread: Thread? = null
+    private var ttsPumpThread: Thread? = null
 
     /** Encoded size the phone agreed to, once `VIDEO_ENCODER_INIT_DONE` has arrived. */
     @Volatile
@@ -215,6 +227,88 @@ open class CarLifeSession(
                 }
             }
         }, "carlife-foreground-ping").apply { start() }
+
+        // Audio channels (MEDIA & TTS): asynchronously connect without blocking video start
+        Thread({
+            try {
+                openChannel(MEDIA, 2000)?.let { stream ->
+                    mediaStream = stream
+                    val reader = CarLifeFrameReader(MEDIA, stream.inputStream())
+                    mediaReader = reader
+                    log("carlife: media audio channel connected")
+                    mediaPumpThread = Thread({ pumpMedia(reader) }, "carlife-media-pump").apply { start() }
+                }
+            } catch (e: Exception) {
+                if (!closed) log("carlife media audio setup error: ${e.message}")
+            }
+            try {
+                openChannel(TTS, 2000)?.let { stream ->
+                    ttsStream = stream
+                    val reader = CarLifeFrameReader(TTS, stream.inputStream())
+                    ttsReader = reader
+                    log("carlife: tts audio channel connected")
+                    ttsPumpThread = Thread({ pumpTts(reader) }, "carlife-tts-pump").apply { start() }
+                }
+            } catch (e: Exception) {
+                if (!closed) log("carlife tts audio setup error: ${e.message}")
+            }
+        }, "carlife-audio-setup").apply { isDaemon = true; start() }
+    }
+
+    private fun pumpMedia(reader: CarLifeFrameReader) {
+        while (!closed) {
+            val frame = try {
+                reader.read()
+            } catch (e: Exception) {
+                break
+            } ?: break
+            when (frame.type) {
+                CarLifeMessage.MEDIA_INIT -> {
+                    val info = decodeAudioInitInfo(frame.payload, defaultRate = 44100, defaultChannels = 2, defaultBits = 16)
+                    log("carlife media audio init: ${info.sampleRate}Hz, ${info.channel}ch, ${info.sampleBits}bit")
+                    mediaPlayer?.start(info.sampleRate, info.channel, info.sampleBits)
+                }
+                CarLifeMessage.MEDIA_DATA -> {
+                    if (mediaPlayer?.isRunning != true) {
+                        mediaPlayer?.start(44100, 2, 16)
+                    }
+                    if (frame.payload.isNotEmpty()) {
+                        mediaPlayer?.write(frame.payload, 0, frame.payload.size)
+                    }
+                }
+                CarLifeMessage.MEDIA_STOP, CarLifeMessage.MEDIA_PAUSE -> {
+                    mediaPlayer?.stop()
+                }
+            }
+        }
+    }
+
+    private fun pumpTts(reader: CarLifeFrameReader) {
+        while (!closed) {
+            val frame = try {
+                reader.read()
+            } catch (e: Exception) {
+                break
+            } ?: break
+            when (frame.type) {
+                CarLifeMessage.TTS_INIT -> {
+                    val info = decodeAudioInitInfo(frame.payload, defaultRate = 16000, defaultChannels = 1, defaultBits = 16)
+                    log("carlife tts audio init: ${info.sampleRate}Hz, ${info.channel}ch, ${info.sampleBits}bit")
+                    ttsPlayer?.start(info.sampleRate, info.channel, info.sampleBits)
+                }
+                CarLifeMessage.TTS_DATA -> {
+                    if (ttsPlayer?.isRunning != true) {
+                        ttsPlayer?.start(16000, 1, 16)
+                    }
+                    if (frame.payload.isNotEmpty()) {
+                        ttsPlayer?.write(frame.payload, 0, frame.payload.size)
+                    }
+                }
+                CarLifeMessage.TTS_STOP -> {
+                    ttsPlayer?.stop()
+                }
+            }
+        }
     }
 
     private fun openChannel(channel: CarLifeChannel, timeoutMillis: Int): CarLifeStream? {
@@ -304,15 +398,29 @@ open class CarLifeSession(
         ctrlExecutor.shutdownNow()
         heartbeatThread?.interrupt()
         cmdPumpThread?.interrupt()
+        mediaPumpThread?.interrupt()
+        ttsPumpThread?.interrupt()
         heartbeatThread = null
         cmdPumpThread = null
+        mediaPumpThread = null
+        ttsPumpThread = null
         videoWriter = null
+
+        mediaPlayer?.stop()
+        ttsPlayer?.stop()
+        mediaPlayer = null
+        ttsPlayer = null
+
         runCatching { cmdStream?.close() }
         runCatching { videoStream?.close() }
         runCatching { ctrlStream?.close() }
+        runCatching { mediaStream?.close() }
+        runCatching { ttsStream?.close() }
         cmdStream = null
         videoStream = null
         ctrlStream = null
+        mediaStream = null
+        ttsStream = null
         runCatching { transport.close() }
     }
 

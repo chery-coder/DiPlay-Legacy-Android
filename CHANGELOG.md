@@ -1,3 +1,14 @@
+# DiPlay 0.3.19-pre5 (Pre-release) — 2026-11-19
+
+- Landed dual-track Android phone projection strategy: unified AAP projection desktop (AARE / head-unit server) and Baidu CarLife protocols across wireless LAN and wired links.
+- Connected audio pipelines: added asynchronous `MEDIA` (port 9240) and `TTS` (port 9241) audio channels in `CarLifeSession` with `AapAudioPlayer` PCM streaming output.
+- Integrated vehicle steering wheel controls and physical dash buttons (方控): mapped media play/pause, prev/next, volume, call, and voice assistant keys to standard CarLife hard key codes.
+- Enhanced Android Auto desktop UX: added "Set Phone IP" dialog with preference persistence for dialing phone-side head unit servers directly over Wi-Fi / Hotspot.
+- Deepened legacy head unit support (Android 4.2+ API 17): relaxed settings guard to `realSdkInt() >= 17` and implemented safe fullscreen UI fallback (`SYSTEM_UI_FLAG_LOW_PROFILE`).
+- Upgraded dual-emulator launcher batch script to forward all dual-track ports (7240/8240/9340/9240/9241/5277) automatically.
+
+See [v0.3.19-pre5 release notes](docs/RELEASE-NOTES-0.3.19-pre5.md) for details.
+
 # DiPlay 0.3.19-pre4 (Pre-release) — 2026-11-18
 
 - Added pure TCP Socket wireless transport for Baidu CarLife over Wi-Fi / Hotspot: direct connections across CMD (7240), VIDEO (8240), and CTRL (9340) channels, decoupled from ADB requirements.

@@ -1,12 +1,14 @@
 package com.shilapi.xcertplay
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.hardware.usb.UsbManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -18,10 +20,12 @@ import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.shilapi.xcertplay.aap.AapInputMessages
+import com.shilapi.xcertplay.compat.realSdkInt
 import com.shilapi.xcertplay.host.R
 
 /**
@@ -318,12 +322,16 @@ class AndroidAutoActivity : Activity(), AapProjectionController.Listener {
             setPadding(0, dp(28), 0, 0)
         }
         actions.addView(
+            capsuleButton(getString(R.string.carlife_wireless_manual_ip), quiet = true) { showIpConfigDialog() },
+            LinearLayout.LayoutParams(dp(132), dp(46)).apply { rightMargin = dp(12) },
+        )
+        actions.addView(
             capsuleButton(getString(R.string.aa_desktop_leave)) { finish() },
             LinearLayout.LayoutParams(dp(132), dp(46)).apply { rightMargin = dp(12) },
         )
         actions.addView(
             capsuleButton(getString(R.string.aa_desktop_show_log), quiet = true) { toggleLog() },
-            LinearLayout.LayoutParams(dp(132), dp(46)),
+            LinearLayout.LayoutParams(dp(96), dp(46)),
         )
         column.addView(actions)
 
@@ -483,15 +491,42 @@ class AndroidAutoActivity : Activity(), AapProjectionController.Listener {
         ).apply { topMargin = dp(12) }
     }
 
+    private fun showIpConfigDialog() {
+        val prefs = getSharedPreferences("android_auto", Context.MODE_PRIVATE)
+        val currentHost = prefs.getString("manual_host", "") ?: ""
+        val input = EditText(this).apply {
+            setText(currentHost)
+            hint = "192.168.43.1 / 10.0.2.2"
+        }
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.carlife_wireless_ip_dialog_title))
+            .setMessage(getString(R.string.carlife_wireless_ip_dialog_message))
+            .setView(input)
+            .setPositiveButton(getString(R.string.carlife_connect)) { _, _ ->
+                val ip = input.text.toString().trim()
+                if (ip.isNotBlank()) {
+                    prefs.edit().putString("manual_host", ip).apply()
+                    controller.stop()
+                    showWaiting(getString(R.string.aa_desktop_dialing, "$ip:$DEFAULT_PORT"))
+                    controller.connect(ip, DEFAULT_PORT)
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     private fun goImmersive() {
-        window.decorView.systemUiVisibility = (
-            View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                or View.SYSTEM_UI_FLAG_FULLSCREEN
-                or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-            )
+        var flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_FULLSCREEN
+        if (realSdkInt() >= Build.VERSION_CODES.KITKAT) {
+            flags = flags or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        } else {
+            flags = flags or View.SYSTEM_UI_FLAG_LOW_PROFILE
+        }
+        window.decorView.systemUiVisibility = flags
     }
 
     // ------------------------------------------------------------------ input

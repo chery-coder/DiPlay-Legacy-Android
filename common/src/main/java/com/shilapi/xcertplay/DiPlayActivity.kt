@@ -1353,7 +1353,7 @@ class DiPlayActivity : ComponentActivity() {
             // itself. The phone keeps drawing its own car UI and this unit only renders what it is
             // sent, so touches and keys travel back over the same link. Useful when the phone runs a
             // sender this unit can reach over adb forward (AARE over TCP) instead of USB AOA.
-            if (Build.VERSION.SDK_INT >= 21) {
+            if (realSdkInt() >= 17) {
                 card.addView(button(getString(R.string.aa_desktop_open), true) {
                     startActivity(AndroidAutoActivity.intentForListening(this@DiPlayActivity))
                 }, matchButton(12, 60))

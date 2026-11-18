@@ -176,15 +176,10 @@ class CarLifeActivity : Activity() {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (projected) {
-            when (keyCode) {
-                KeyEvent.KEYCODE_BACK -> {
-                    carLifeSession?.sendHardKey(keyCode)
-                    return true
-                }
-                KeyEvent.KEYCODE_HOME -> {
-                    carLifeSession?.sendHardKey(keyCode)
-                    return true
-                }
+            val mapped = CarLifeKeyCodes.fromAndroidKeyEvent(keyCode)
+            if (mapped != null) {
+                carLifeSession?.sendHardKey(mapped)
+                return true
             }
         }
         return super.onKeyDown(keyCode, event)
@@ -569,13 +564,13 @@ class CarLifeActivity : Activity() {
             stopSession()
             startFrom(intent)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)).apply {
-            rightMargin = dp(8)
+            rightMargin = dp(12)
         })
 
         buttonRow.addView(capsuleButton(getString(R.string.carlife_wireless_manual_ip), quiet = true) {
             promptManualIp()
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)).apply {
-            rightMargin = dp(8)
+            rightMargin = dp(12)
         })
 
         buttonRow.addView(capsuleButton(getString(R.string.aa_desktop_leave), quiet = true) {
@@ -685,6 +680,10 @@ class CarLifeActivity : Activity() {
         gravity = Gravity.CENTER
         isClickable = true
         isFocusable = true
+        isSingleLine = true
+        includeFontPadding = false
+        val horizontalPadding = dp(if (compact) 14 else 18)
+        setPadding(horizontalPadding, 0, horizontalPadding, 0)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 13f else 14f)
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         if (quiet) {
