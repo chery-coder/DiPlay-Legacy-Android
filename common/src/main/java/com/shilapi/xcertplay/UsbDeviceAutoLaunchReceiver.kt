@@ -64,8 +64,26 @@ class UsbDeviceAutoLaunchReceiver : BroadcastReceiver() {
         getParcelableExtra(UsbManager.EXTRA_DEVICE) as? UsbDevice
     }
 
-    private companion object {
+    companion object {
         const val TAG = "UsbDeviceAutoLaunch"
         const val APPLE_VENDOR_ID = 0x05AC
+
+        /**
+         * True when any currently attached USB device would trigger the
+         * auto-launch (dongle or USB network adapter, iPhones excluded).
+         * Same predicates as [onReceive]; used by the boot scan for devices
+         * that were already plugged in when the head unit started (IKUZ2R).
+         */
+        fun scanForAutoLaunchDevice(context: Context): Boolean {
+            val manager = context.getSystemService(Context.USB_SERVICE) as? UsbManager ?: return false
+            val devices = runCatching { manager.deviceList.values.toList() }.getOrDefault(emptyList())
+            if (devices.isEmpty()) return false
+            val detector = UsbBtDongleDetector(context.applicationContext)
+            return devices.any { device ->
+                device.vendorId != APPLE_VENDOR_ID &&
+                    (runCatching { detector.identify(device) != null }.getOrDefault(false) ||
+                        runCatching { isUsbNetworkAdapter(device.toSignature()) }.getOrDefault(false))
+            }
+        }
     }
 }

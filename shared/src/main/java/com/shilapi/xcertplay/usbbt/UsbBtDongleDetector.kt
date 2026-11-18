@@ -31,6 +31,9 @@ class UsbBtDongleDetector(private val appContext: Context) {
     /** Issue #281: last logged candidate signature, for log dedupe. */
     @Volatile private var lastCandidateInfo: String? = null
 
+    /** Last logged empty-scan signature, for log dedupe (IKUZ2R). */
+    @Volatile private var lastEmptyScanInfo: String? = null
+
     /** A USB device identified as a Bluetooth dongle. */
     data class Dongle(
         val device: UsbDevice,
@@ -208,7 +211,7 @@ class UsbBtDongleDetector(private val appContext: Context) {
                 Log.w(TAG, "USB device list unavailable", it)
                 return emptyList()
             }
-        return devices
+        val found = devices
             .mapNotNull { device ->
                 identify(device)?.also {
                     val candidateInfo = "Bluetooth dongle candidate: vid=0x${device.vendorId.toString(16)} " +
@@ -225,8 +228,28 @@ class UsbBtDongleDetector(private val appContext: Context) {
             }
             .sortedWith(
                 compareByDescending<Dongle> { usbManager.hasPermission(it.device) }
-                    .thenByDescending { it.viaClassCode }
+                    .thenByDescending { it.viaClassCode },
             )
+        if (found.isEmpty()) {
+            // IKUZ2R: a dongle invisible to Android and one visible but
+            // unrecognized look identical from the outside (both yield zero
+            // dongles and no candidate lines). Log the raw bus contents,
+            // deduped like the candidate lines, so the next report tells
+            // them apart.
+            val scanInfo = buildString {
+                append("USB scan: ${devices.size} device(s), no Bluetooth dongle:")
+                devices.take(12).forEach { device ->
+                    append(" [vid=0x${device.vendorId.toString(16)} pid=0x${device.productId.toString(16)} class=0x${device.deviceClass.toString(16)}]")
+                }
+            }
+            if (scanInfo != lastEmptyScanInfo) {
+                lastEmptyScanInfo = scanInfo
+                UsbBtLog.log(appContext, TAG, scanInfo)
+            }
+        } else {
+            lastEmptyScanInfo = null
+        }
+        return found
     }
 
     /**

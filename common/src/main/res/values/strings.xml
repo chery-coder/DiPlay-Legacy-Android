@@ -859,7 +859,7 @@
     <string name="settings_hardware_info_subtitle">CPU, memory, display and decoder of this head unit as one text card. Contains no device identifiers.</string>
     <string name="settings_hardware_info_hint">Photograph this card or copy it to compare head units with other owners.</string>
     <string name="settings_bluetooth_source_title">Bluetooth source</string>
-    <string name="settings_bluetooth_source_description">Choose whether to use built-in Bluetooth or an external USB adapter for wireless connection. Applies at reconnect.</string>
+    <string name="settings_bluetooth_source_description">Choose whether to use built-in Bluetooth or an external USB adapter for wireless connection. Applies at reconnect. If the USB adapter is selected but none is found, built-in Bluetooth is used instead.</string>
     <string name="settings_bluetooth_source_auto">Auto</string>
     <string name="settings_bluetooth_source_builtin">Built-in</string>
     <string name="settings_bluetooth_source_usb_dongle">USB dongle</string>

@@ -745,7 +745,7 @@
     <string name="settings_hardware_info_subtitle">CPU, memoria, pantalla y decodificador de este equipo en una tarjeta de texto. No contiene identificadores del dispositivo.</string>
     <string name="settings_hardware_info_hint">Fotografía esta tarjeta o cópiala para comparar equipos con otros propietarios.</string>
     <string name="settings_bluetooth_source_title">Fuente de Bluetooth</string>
-    <string name="settings_bluetooth_source_description">Elija si desea usar el Bluetooth integrado o un adaptador USB externo para la conexión inalámbrica. Se aplica al reconectar.</string>
+    <string name="settings_bluetooth_source_description">Elija si desea usar el Bluetooth integrado o un adaptador USB externo para la conexión inalámbrica. Se aplica al reconectar. Si se selecciona el adaptador USB pero no se encuentra ninguno, se usará el Bluetooth integrado.</string>
     <string name="settings_bluetooth_source_auto">Automático</string>
     <string name="settings_bluetooth_source_builtin">Integrado</string>
     <string name="settings_bluetooth_source_usb_dongle">Adaptador USB</string>

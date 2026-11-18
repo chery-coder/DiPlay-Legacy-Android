@@ -19,9 +19,15 @@ class HybridBluetoothAdapter(
 
     private val currentSource get() = sourceProvider()
 
+    /**
+     * Fallback rule (IKUZ2R): USB_DONGLE falls back to the built-in stacks
+     * when no dongle is present — selecting the dongle with none plugged in
+     * must not kill a working built-in stack. BUILTIN stays strict: its
+     * whole point is excluding the dongle, so it never falls back to it.
+     */
     override fun isSupported(): Boolean = when (currentSource) {
         BluetoothSource.BUILTIN -> hsae.isSupported() || android.isSupported()
-        BluetoothSource.USB_DONGLE -> usbDongle?.isSupported() == true
+        BluetoothSource.USB_DONGLE -> usbDongle?.isSupported() == true || hsae.isSupported() || android.isSupported()
         BluetoothSource.AUTO -> hsae.isSupported() || android.isSupported() || usbDongle?.isSupported() == true
     }
 
@@ -30,7 +36,11 @@ class HybridBluetoothAdapter(
             if (hsae.isSupported() && hsae.isEnabled()) true
             else android.isEnabled()
         }
-        BluetoothSource.USB_DONGLE -> usbDongle?.isSupported() == true && usbDongle.isEnabled()
+        BluetoothSource.USB_DONGLE -> {
+            if (usbDongle?.isSupported() == true) usbDongle.isEnabled()
+            else if (hsae.isSupported() && hsae.isEnabled()) true
+            else android.isEnabled()
+        }
         BluetoothSource.AUTO -> {
             if (usbDongle?.isSupported() == true) usbDongle.isEnabled()
             else if (hsae.isSupported() && hsae.isEnabled()) true
@@ -47,7 +57,11 @@ class HybridBluetoothAdapter(
                 return ok
             }
             BluetoothSource.USB_DONGLE -> {
-                return usbDongle?.isSupported() == true && usbDongle.enable()
+                if (usbDongle?.isSupported() == true) return usbDongle.enable()
+                var ok = false
+                if (hsae.isSupported()) ok = hsae.enable()
+                if (android.enable()) ok = true
+                return ok
             }
             BluetoothSource.AUTO -> {
                 var ok = false
@@ -136,7 +150,9 @@ class HybridBluetoothAdapter(
             return dongle.openRfcommStream(deviceAddress, uuid)
         }
         if (currentSource == BluetoothSource.USB_DONGLE) {
-            throw java.io.IOException("USB Bluetooth dongle required but not available or supported")
+            // No dongle: the supported case returned above. Fall back to the
+            // built-in stacks instead of failing the connection (IKUZ2R).
+            Log.i(TAG, "Bluetooth source is USB dongle but no dongle is available; falling back to built-in stacks")
         }
         var failure: Exception? = null
         if (android.isSupported() && android.isEnabled()) {

@@ -745,7 +745,7 @@
     <string name="settings_hardware_info_subtitle">وحدة المعالجة والذاكرة والشاشة ووحدة فك الترميز لهذا الجهاز في بطاقة نصية واحدة. لا تحتوي على أي معرّفات للجهاز.</string>
     <string name="settings_hardware_info_hint">صوّر هذه البطاقة أو انسخها لمقارنة الأجهزة مع مالكين آخرين.</string>
     <string name="settings_bluetooth_source_title">مصدر البلوتوث</string>
-    <string name="settings_bluetooth_source_description">اختر ما إذا كنت تريد استخدام البلوتوث المدمج أو محول USB خارجي للاتصال اللاسلكي. يُطبق عند إعادة الاتصال.</string>
+    <string name="settings_bluetooth_source_description">اختر ما إذا كنت تريد استخدام البلوتوث المدمج أو محول USB خارجي للاتصال اللاسلكي. يُطبق عند إعادة الاتصال. وإذا تم اختيار محول USB ولم يتم العثور عليه، فسيتم استخدام البلوتوث المدمج بدلاً منه.</string>
     <string name="settings_bluetooth_source_auto">تلقائي</string>
     <string name="settings_bluetooth_source_builtin">مدمج</string>
     <string name="settings_bluetooth_source_usb_dongle">دونجل USB</string>

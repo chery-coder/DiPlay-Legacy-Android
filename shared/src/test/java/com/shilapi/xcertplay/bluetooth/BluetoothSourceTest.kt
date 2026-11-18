@@ -2,7 +2,6 @@ package com.shilapi.xcertplay.bluetooth
 
 import android.content.Context
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -37,10 +36,11 @@ class BluetoothSourceTest {
             sourceProvider = { selectedSource },
         )
 
-        // When USB_DONGLE is selected but usbDongle is null, isSupported should be false
+        // When USB_DONGLE is selected but usbDongle is null, the adapter falls
+        // back to the built-in stacks instead of reporting unsupported (IKUZ2R).
         selectedSource = BluetoothSource.USB_DONGLE
-        assertFalse(hybrid.isSupported())
-        assertFalse(hybrid.isEnabled())
+        assertEquals(android.isSupported(), hybrid.isSupported())
+        assertEquals(android.isEnabled(), hybrid.isEnabled())
 
         // When BUILTIN is selected, isSupported uses native
         selectedSource = BluetoothSource.BUILTIN

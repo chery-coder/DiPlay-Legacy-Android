@@ -51,6 +51,29 @@ class BootReceiver : BroadcastReceiver() {
         }
 
         healHotspotIfOptedIn(context)
+
+        // IKUZ2R: a dongle or USB network device that was already plugged in
+        // at boot never fires the attach broadcast the auto-launch receiver
+        // listens for. When DiPlay itself is not auto-starting at boot but
+        // the USB auto-launch switch is on, scan the already-attached
+        // devices once; best-effort, since USB enumeration may not have
+        // settled yet this early in boot.
+        if (!launchEnabled && DiPlayPreferences.usbDeviceAutoLaunch(context)) {
+            val found = runCatching { UsbDeviceAutoLaunchReceiver.scanForAutoLaunchDevice(context) }
+                .getOrDefault(false)
+            if (found) {
+                Log.i(TAG, "Boot USB scan found an auto-launch device; opening DiPlay")
+                val launch = Intent(context, DiPlayActivity::class.java).apply {
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP,
+                    )
+                }
+                runCatching { context.startActivity(launch) }
+                    .onFailure { Log.w(TAG, "Boot USB auto-launch could not open DiPlayActivity", it) }
+            }
+        }
     }
 
     /**

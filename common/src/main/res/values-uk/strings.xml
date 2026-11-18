@@ -757,7 +757,7 @@
     <string name="settings_hardware_info_subtitle">Процесор, пам’ять, екран і декодер цього пристрою у вигляді текстової картки. Без ідентифікаторів пристрою.</string>
     <string name="settings_hardware_info_hint">Сфотографуйте цю картку або скопіюйте її, щоб порівняти пристрої з іншими власниками.</string>
     <string name="settings_bluetooth_source_title">Джерело Bluetooth</string>
-    <string name="settings_bluetooth_source_description">Виберіть, використовувати вбудований Bluetooth чи зовнішній USB-адаптер для бездротового підключення. Застосовується при повторному підключенні.</string>
+    <string name="settings_bluetooth_source_description">Виберіть, використовувати вбудований Bluetooth чи зовнішній USB-адаптер для бездротового підключення. Застосовується при повторному підключенні. Якщо вибрано USB-адаптер, але його не знайдено, буде використано вбудований Bluetooth.</string>
     <string name="settings_bluetooth_source_auto">Авто</string>
     <string name="settings_bluetooth_source_builtin">Вбудований</string>
     <string name="settings_bluetooth_source_usb_dongle">USB-адаптер</string>

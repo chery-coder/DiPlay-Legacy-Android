@@ -822,7 +822,7 @@
     <string name="settings_hardware_info_subtitle">把这台车机的 CPU、内存、屏幕和解码器整理成一张文本卡，不含任何设备标识。</string>
     <string name="settings_hardware_info_hint">可以拍照发到群里，或复制文本与其它车主横向对比配置。</string>
     <string name="settings_bluetooth_source_title">蓝牙来源</string>
-    <string name="settings_bluetooth_source_description">选择使用车机内置蓝牙或外置 USB 蓝牙棒建立无线连接；下次连接时生效。</string>
+    <string name="settings_bluetooth_source_description">选择使用车机内置蓝牙或外置 USB 蓝牙棒建立无线连接；下次连接时生效。选了外置蓝牙棒但没找到时，会退回内置蓝牙。</string>
     <string name="settings_bluetooth_source_auto">自动</string>
     <string name="settings_bluetooth_source_builtin">内置</string>
     <string name="settings_bluetooth_source_usb_dongle">外置棒</string>

@@ -4465,13 +4465,11 @@ class DiPlayActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
             bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT); return
         }
-        val hybrid = CarPlayBluetoothManager.get(this)
+        // No early manual-input fallback: units without a system Bluetooth
+        // adapter (vendor-managed stacks, e.g. ANW) still have saved phones
+        // to pick from, and the dialog below falls back to manual input when
+        // both the saved list and the discovered devices are empty (IKUZ2R).
         val adapter = BluetoothCompat.getAdapter(this)
-        val hasUsbDongle = hybrid.usbDongle?.isSupported() == true
-        if (adapter == null && !hasUsbDongle) {
-            promptManualBluetoothInput()
-            return
-        }
         if (adapter != null && !adapter.isEnabled) {
             runCatching { adapter.enable() }
         }

@@ -811,7 +811,7 @@
     <string name="settings_hardware_info_subtitle">把這台車機的 CPU、記憶體、螢幕和解碼器整理成一張文字卡，不含任何裝置標識。</string>
     <string name="settings_hardware_info_hint">可以拍照發到群裡，或複製文字與其他車主橫向對比配置。</string>
     <string name="settings_bluetooth_source_title">藍牙來源</string>
-    <string name="settings_bluetooth_source_description">選擇使用車機內建藍牙或外接 USB 藍牙棒建立無線連線；下次連線時生效。</string>
+    <string name="settings_bluetooth_source_description">選擇使用車機內建藍牙或外接 USB 藍牙棒建立無線連線；下次連線時生效。選了外接藍牙棒但沒找到時，會退回內建藍牙。</string>
     <string name="settings_bluetooth_source_auto">自動</string>
     <string name="settings_bluetooth_source_builtin">內建</string>
     <string name="settings_bluetooth_source_usb_dongle">外接棒</string>
