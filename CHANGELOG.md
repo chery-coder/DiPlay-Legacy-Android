@@ -1,3 +1,14 @@
+# DiPlay 0.3.19-pre4 (Pre-release) — 2026-11-18
+
+- Added pure TCP Socket wireless transport for Baidu CarLife over Wi-Fi / Hotspot: direct connections across CMD (7240), VIDEO (8240), and CTRL (9340) channels, decoupled from ADB requirements.
+- Implemented multi-scenario local network IP auto-discovery: hotspot gateway probing (e.g. `192.168.43.1`), dynamic ARP table lookup (`/proc/net/arp`), UDP port 7999 `"CarlifeHost"` beacon listener, and manual IP configuration dialog with preference persistence.
+- Added bidirectional video heartbeat processing (`VIDEO_HEARTBEAT` `0x00020002`) and periodic keepalive transmission to eliminate video feed stalling on official Baidu CarLife client.
+- Deepened legacy Android 4.2+ (API 17) vehicle headunit compatibility: unified version guards using `realSdkInt()`, safe fallback for `MediaCodec.getInputBuffers()`, and graceful fullscreen degradation with `SYSTEM_UI_FLAG_LOW_PROFILE`.
+- Fixed Windows dual emulator batch launcher script (`启动双模拟器并连接.bat`): normalized CRLF line endings, added UTF-8 code page, and enabled automatic wireless port forwarding.
+- Validated end-to-end functionality via dual-emulator testing running official Baidu CarLife client and DiPlay headunit receiver over pure wireless sockets.
+
+See [v0.3.19-pre4 release notes](docs/RELEASE-NOTES-0.3.19-pre4.md) for details.
+
 # DiPlay 0.3.19-pre3 (Pre-release) — 2026-11-17
 
 - Added legacy Android 4.2+ (API 17) vehicle headunit compatibility: fallback to `MediaCodec.getInputBuffers()` when `getInputBuffer(int)` is unavailable (API < 21), guarded `MediaFormat.KEY_PRIORITY` (API < 23), and graceful fullscreen degradation with `SYSTEM_UI_FLAG_LOW_PROFILE` (API < 19).
