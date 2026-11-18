@@ -6614,7 +6614,16 @@ class CarPlayHostActivity : ComponentActivity() {
             getString(R.string.chain_step_current, snapshot.currentStep, snapshot.totalSteps, name, waited)
         }
         stepLine.visibility = View.VISIBLE
-        val hintRes = if (snapshot.failedStep > 0) chainHintRes(kind, snapshot.failedStep) else null
+        // IKTCRS: at wireless step 11 the panel can sit for a long time when
+        // the iPhone's Bluetooth is off, and the generic instruction line
+        // does not say so. After 10s on this step, name the check directly.
+        val hintRes = if (snapshot.failedStep > 0) {
+            chainHintRes(kind, snapshot.failedStep)
+        } else if (kind == ChainKind.WIRELESS && snapshot.currentStep == 11 && waitedMs >= 10_000L) {
+            R.string.chain_hint_check_iphone_bluetooth
+        } else {
+            null
+        }
         if (hintRes != null) {
             hintView.text = getString(hintRes)
             hintView.visibility = View.VISIBLE

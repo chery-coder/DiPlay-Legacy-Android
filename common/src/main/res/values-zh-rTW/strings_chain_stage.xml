@@ -3,6 +3,7 @@
     <string name="chain_hint_bluetooth">確認藍牙棒已插入、iPhone 已配對。</string>
     <string name="chain_hint_hotspot">檢查車機熱點，並在 iPhone 上為該網路關閉「私有無線區域網路位址」。</string>
     <string name="chain_hint_usb_permission">重新插拔傳輸線，並在授權提示中允許 USB 權限。</string>
+    <string name="chain_hint_check_iphone_bluetooth">仍在等待 iPhone 連線：請檢查 iPhone 藍牙是否已開啟。</string>
     <string name="chain_stage_entered">階段已進入 · %1$d 秒</string>
     <string name="chain_stage_waiting">目前階段已等待 %1$d 秒 · 若持續不變，請拍攝此界面</string>
     <string name="chain_step_current">[%1$d/%2$d] %3$s · 已等待 %4$s</string>

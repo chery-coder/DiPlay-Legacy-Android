@@ -3,6 +3,7 @@
     <string name="chain_hint_bluetooth">Переконайтеся, що Bluetooth-адаптер підключено, а iPhone спряжено.</string>
     <string name="chain_hint_hotspot">Перевірьте точку доступу та вимкніть «Приватну адресу Wi-Fi» на iPhone для цієї мережі.</string>
     <string name="chain_hint_usb_permission">Перепідключіть кабель і дозвольте доступ USB у запиті.</string>
+    <string name="chain_hint_check_iphone_bluetooth">Очікування iPhone: перевірте, чи ввімкнено Bluetooth на iPhone.</string>
     <string name="chain_stage_entered">Етап розпочато · %1$d с</string>
     <string name="chain_stage_waiting">Етап чекає вже %1$d с · якщо не змінюється, сфотографуйте цей екран</string>
     <string name="chain_step_current">[%1$d/%2$d] %3$s · очікування %4$s</string>
