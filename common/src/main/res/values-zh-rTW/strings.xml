@@ -842,6 +842,7 @@
     <string name="carlife_disconnected">CarLife 已中斷連接</string>
     <string name="carlife_status_waiting">正在等待手機端 CarLife App 回應</string>
     <string name="carlife_status_connected">CarLife 已連接，正在接收畫面</string>
+    <string name="carlife_waiting_screen_permission">若畫面未顯示，請在手機端確認允許錄屏或投影授權</string>
     <string name="aa_injector_description">允許車機在鏡像螢幕時點擊和滑動這支手機。</string>
     <string name="settings_android_receiver_status">Android Auto 接收器</string>
     <string name="aa_receiver_state_off">已關閉</string>

@@ -358,6 +358,7 @@ class CarLifeActivity : Activity() {
             layoutSurface()
             surface?.let { decoder?.setSurface(it, videoWidth, videoHeight) }
             waitingStatus.text = getString(R.string.carlife_status_connected)
+            waitingDetail.text = getString(R.string.carlife_waiting_screen_permission)
         }
 
         var videoFrames = 0

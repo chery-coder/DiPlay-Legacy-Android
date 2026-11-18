@@ -786,6 +786,7 @@
     <string name="carlife_disconnected">CarLife від\'єднано</string>
     <string name="carlife_status_waiting">Очікування відповіді програми CarLife</string>
     <string name="carlife_status_connected">Підключено до CarLife, іде відео</string>
+    <string name="carlife_waiting_screen_permission">Якщо екран чорний, дозвольте запис екрана на телефоні.</string>
     <string name="aa_injector_description">Дозволяє головному пристрою натискати й проводити по цьому телефону під час дзеркалення екрана.</string>
     <string name="settings_android_receiver_status">Приймач Android Auto</string>
     <string name="aa_receiver_state_off">Вимкн.</string>
