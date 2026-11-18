@@ -1,3 +1,14 @@
+# DiPlay 0.3.33 — 2026-11-18
+
+- Page known phones by Bluetooth address on head units without a system Bluetooth adapter (IKUZ2R).
+- Gate the boot fronting watchdog on the current foreground application to avoid focus stealing (IKTCRS 1).
+- Route the Wi-Fi foreground trigger through launcher activity with NEW_TASK for reliable fronting.
+- Fall back to privileged helper daemon when framework Wi-Fi radio reload fails on hotspot recovery (IKVWMF).
+- Direct iPhone Bluetooth diagnostic prompt after 10s waiting on wireless connection step 11 (IKTCRS).
+- Smooth fallback to built-in Bluetooth when USB BT dongle is absent, and scan boot-present devices for auto-launch.
+
+See [v0.3.33 release notes](docs/RELEASE-NOTES-0.3.33.md) for details.
+
 # DiPlay 0.3.32 — 2026-11-17
 
 - Connection self-check lights and next-step diagnostics in the connection panel (IKTCRS).
