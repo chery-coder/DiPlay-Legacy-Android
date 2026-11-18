@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.hardware.usb.UsbManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -28,6 +29,7 @@ import com.shilapi.xcertplay.adb.AdbSession
 import com.shilapi.xcertplay.adb.AdbTransport
 import com.shilapi.xcertplay.adb.TcpAdbTransport
 import com.shilapi.xcertplay.adb.UsbAdbTransport
+import com.shilapi.xcertplay.compat.realSdkInt
 import com.shilapi.xcertplay.host.R
 import java.io.IOException
 
@@ -266,9 +268,9 @@ class CarLifeActivity : Activity() {
                 hardware = android.os.Build.HARDWARE.ifBlank { "qcom" },
                 manufacturer = android.os.Build.MANUFACTURER.ifBlank { "BYD" },
                 model = android.os.Build.MODEL.ifBlank { "DiLink" },
-                product = android.os.Build.PRODUCT.ifBlank { "DiLink" },
-                sdk = android.os.Build.VERSION.SDK_INT.toString(),
-                sdkInt = android.os.Build.VERSION.SDK_INT,
+                product = Build.PRODUCT.ifBlank { "DiLink" },
+                sdk = realSdkInt().toString(),
+                sdkInt = realSdkInt(),
             ),
             width = targetW,
             height = targetH,
@@ -497,7 +499,7 @@ class CarLifeActivity : Activity() {
     }
 
     private fun goImmersive() {
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.KITKAT) {
+        if (realSdkInt() >= Build.VERSION_CODES.KITKAT) {
             window.decorView.systemUiVisibility = (
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                     or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION

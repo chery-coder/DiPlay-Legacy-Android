@@ -4,7 +4,9 @@ import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbDeviceConnection
 import android.hardware.usb.UsbEndpoint
+import android.os.Build
 import android.util.Log
+import com.shilapi.xcertplay.compat.realSdkInt
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -107,7 +109,12 @@ class UsbAdbTransport(
                 Log.i(TAG, "${device.deviceName}: ADB interface is claimed by someone else")
                 return null
             }
-            val name = "${device.productName ?: "android"} ${device.deviceName}"
+            val product = if (realSdkInt() >= Build.VERSION_CODES.LOLLIPOP) {
+                device.productName ?: "android"
+            } else {
+                "android"
+            }
+            val name = "$product ${device.deviceName}"
             Log.i(TAG, "ADB interface claimed on $name")
             return UsbAdbTransport(connection, inbound, outbound, name)
         }

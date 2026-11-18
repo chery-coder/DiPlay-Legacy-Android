@@ -5,6 +5,7 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.Build
+import com.shilapi.xcertplay.compat.realSdkInt
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 
@@ -108,7 +109,7 @@ class AapAudioPlayer(private val log: (String) -> Unit = {}) {
     }
 
     private fun createTrack(sampleRate: Int, channelMask: Int, encoding: Int, bufferSize: Int): AudioTrack =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        if (realSdkInt() >= Build.VERSION_CODES.M) {
             AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()

@@ -4,6 +4,7 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
+import com.shilapi.xcertplay.compat.realSdkInt
 
 /**
  * The car's microphone, sent up the Android Auto link.
@@ -117,7 +118,7 @@ class AapMicrophone(private val log: (String) -> Unit = {}) {
         encoding: Int,
         bufferSize: Int,
     ): AudioRecord =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        if (realSdkInt() >= Build.VERSION_CODES.M) {
             AudioRecord.Builder()
                 .setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
                 .setAudioFormat(

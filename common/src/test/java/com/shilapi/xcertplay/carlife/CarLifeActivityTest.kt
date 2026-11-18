@@ -1,13 +1,16 @@
 package com.shilapi.xcertplay.carlife
 
 import android.content.Context
+import com.shilapi.xcertplay.compat.realSdkInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowBuild
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
@@ -30,5 +33,19 @@ class CarLifeActivityTest {
         assertEquals(42, intent.getIntExtra("usb_device_id", -1))
         assertNotNull(intent.component)
         assertEquals(CarLifeActivity::class.java.name, intent.component?.className)
+    }
+
+    @Test
+    fun activityCreatesSuccessfullyUnderSimulatedAndroid42HeadUnit() {
+        try {
+            ShadowBuild.setVersionRelease("4.2.2")
+            assertEquals(17, realSdkInt())
+            val controller = Robolectric.buildActivity(CarLifeActivity::class.java, CarLifeActivity.intentForTcp(context))
+            val activity = controller.create().get()
+            assertNotNull(activity)
+            controller.destroy()
+        } finally {
+            ShadowBuild.reset()
+        }
     }
 }
