@@ -61,8 +61,8 @@
 | 应用名 | DiPlay HUD Test |
 | versionName / Code | `0.3.19-hud-test` / 141 |
 | minSdk / targetSdk | 17 / 37 |
-| 大小 | 30,466,191 字节 |
-| SHA-256 | `dec84935ae935eddf3b1fa8f28443edba5236cef48bfdfffa26e1a17d15fe5c1` |
+| 大小 | 35,071,173 字节 |
+| SHA-256 | `16cd0efce3f68862014b20f4257f97f708edab57d08dc244e34e62ea960c127e` |
 | 签名 | Android Debug 证书 |
 
 ---
