@@ -257,18 +257,18 @@ class CarLifeActivity : Activity() {
         val matched = carlife.handshake(
             deviceInfo = CarLifeDeviceInfo(
                 os = "Android",
-                board = "BYD",
-                bootloader = "unknown",
-                brand = "BYD",
-                cpuAbi = "arm64-v8a",
-                device = "BYD",
-                display = "BYD",
-                hardware = "qcom",
-                manufacturer = "BYD",
-                model = "DiLink",
-                product = "DiLink",
-                sdk = "30",
-                sdkInt = 30,
+                board = android.os.Build.BOARD.ifBlank { "BYD" },
+                bootloader = android.os.Build.BOOTLOADER.ifBlank { "unknown" },
+                brand = android.os.Build.BRAND.ifBlank { "BYD" },
+                cpuAbi = @Suppress("DEPRECATION") android.os.Build.CPU_ABI.ifBlank { "arm64-v8a" },
+                device = android.os.Build.DEVICE.ifBlank { "BYD" },
+                display = android.os.Build.DISPLAY.ifBlank { "BYD" },
+                hardware = android.os.Build.HARDWARE.ifBlank { "qcom" },
+                manufacturer = android.os.Build.MANUFACTURER.ifBlank { "BYD" },
+                model = android.os.Build.MODEL.ifBlank { "DiLink" },
+                product = android.os.Build.PRODUCT.ifBlank { "DiLink" },
+                sdk = android.os.Build.VERSION.SDK_INT.toString(),
+                sdkInt = android.os.Build.VERSION.SDK_INT,
             ),
             width = targetW,
             height = targetH,
@@ -497,14 +497,23 @@ class CarLifeActivity : Activity() {
     }
 
     private fun goImmersive() {
-        window.decorView.systemUiVisibility = (
-            View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                or View.SYSTEM_UI_FLAG_FULLSCREEN
-                or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-        )
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.KITKAT) {
+            window.decorView.systemUiVisibility = (
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    or View.SYSTEM_UI_FLAG_FULLSCREEN
+                    or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = (
+                View.SYSTEM_UI_FLAG_LOW_PROFILE
+                    or View.SYSTEM_UI_FLAG_FULLSCREEN
+                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+            )
+        }
     }
 
     private fun log(message: String) {

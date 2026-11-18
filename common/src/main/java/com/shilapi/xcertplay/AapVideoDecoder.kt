@@ -2,6 +2,7 @@ package com.shilapi.xcertplay
 
 import android.media.MediaCodec
 import android.media.MediaFormat
+import android.os.Build
 import android.view.Surface
 import java.nio.ByteBuffer
 
@@ -99,7 +100,7 @@ class AapVideoDecoder(
             dropped++
             return
         }
-        val buffer = codec.getInputBuffer(index) ?: return
+        val buffer = getInputBuffer(codec, index) ?: return
         buffer.clear()
         if (length > buffer.capacity()) {
             log("frame of $length bytes does not fit the decoder buffer")
@@ -123,6 +124,7 @@ class AapVideoDecoder(
     fun release() {
         val current = codec ?: return
         codec = null
+        inputBuffers = null
         runCatching { current.stop() }
         runCatching { current.release() }
     }
@@ -163,6 +165,17 @@ class AapVideoDecoder(
 
     private var reportedFirstFrame = false
     private var loggedFirstUnit = false
+    private var inputBuffers: Array<ByteBuffer>? = null
+
+    private fun getInputBuffer(codec: MediaCodec, index: Int): ByteBuffer? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            codec.getInputBuffer(index)
+        } else {
+            @Suppress("DEPRECATION")
+            inputBuffers?.getOrNull(index) ?: codec.inputBuffers.getOrNull(index)?.also {
+                inputBuffers = codec.inputBuffers
+            }
+        }
 
     private fun startIfReady() {
         val surface = surface ?: return
@@ -175,10 +188,16 @@ class AapVideoDecoder(
             format.setByteBuffer("csd-1", ByteBuffer.wrap(pps))
             // The stream is already low-latency; asking the decoder to hold frames back would only
             // add latency the driver feels on every touch.
-            format.setInteger(MediaFormat.KEY_PRIORITY, 0)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                format.setInteger(MediaFormat.KEY_PRIORITY, 0)
+            }
             val created = MediaCodec.createDecoderByType(MIME)
             created.configure(format, surface, null, 0)
             created.start()
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
+                @Suppress("DEPRECATION")
+                inputBuffers = created.inputBuffers
+            }
             codec = created
             log("decoder started for ${width}x$height")
         } catch (e: Exception) {
