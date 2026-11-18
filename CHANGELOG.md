@@ -1,8 +1,9 @@
 # DiPlay 0.3.19-pre3 (Pre-release) — 2026-11-17
 
+- Added legacy Android 4.2+ (API 17) vehicle headunit compatibility: fallback to `MediaCodec.getInputBuffers()` when `getInputBuffer(int)` is unavailable (API < 21), guarded `MediaFormat.KEY_PRIORITY` (API < 23), and graceful fullscreen degradation with `SYSTEM_UI_FLAG_LOW_PROFILE` (API < 19).
 - Corrected Baidu CarLife protocol framing to official specifications: Big-Endian network byte order, 8-byte control channel headers vs 12-byte streaming channel headers with timestamps.
 - Implemented `MD_FEATURE_CONFIG_REQUEST` handling, foreground keepalive pinging (`VEHICLE_FOREGROUND`), and non-data video heartbeat filtering.
-- Fixed headunit touch event processing: asynchronous control writer to eliminate `NetworkOnMainThreadException`, dynamic SurfaceView coordinate scaling, and touch strip layout pass optimization.
+- Fixed headunit touch event processing: asynchronous control writer to eliminate `NetworkOnMainThreadException`, Protobuf `CarlifeTouchSinglePoint` serialization, dynamic SurfaceView coordinate scaling, and touch strip layout pass optimization.
 - Validated end-to-end functionality via local dual-emulator testing running official Baidu CarLife client and DiPlay headunit receiver.
 
 See [v0.3.19-pre3 release notes](docs/RELEASE-NOTES-0.3.19-pre3.md) for details.

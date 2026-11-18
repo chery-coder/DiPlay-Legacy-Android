@@ -1,4 +1,4 @@
-# DiPlay v0.3.19-pre3 — 百度 CarLife 协议修复与双端触摸视频实测闭环
+# DiPlay v0.3.19-pre3 — 百度 CarLife 协议修复、Android 4.2+ 兼容与双端实测闭环
 
 本版是 **预发布**（Pre-release）：不会通过自动更新下发，测试用户请手动安装 APK。
 
@@ -6,7 +6,17 @@
 
 ## 本次更新内容
 
-### 1. 百度 CarLife 底层协议深度修正（对齐百度正版协议规范）
+### 1. Android 4.2+ (API 17) 老旧车机系统全兼容适配
+
+针对车机硬件系统跨度大（老车机基于 Android 4.2 / Jelly Bean MR1，API 17）的需求，对新增投屏交互与音视频解码链路完成了向后兼容适配：
+- **MediaCodec 视频硬解低版本兼容**：`MediaCodec.getInputBuffer(int)`（Android 5.0+ API 21 引入）在 Android 4.2~4.4 系统上提供 `inputBuffers[index]` 兜底，防止低版本车机抛出 `NoSuchMethodError` 闪退崩溃；
+- **编码器优先级参数保护**：对 `MediaFormat.KEY_PRIORITY`（Android 6.0+ API 23 引入）增加系统版本守卫判定，低版本车机安全跳过；
+- **全屏沉浸式 UI 兼容**：Android 4.2 系统对 `SYSTEM_UI_FLAG_IMMERSIVE_STICKY`（API 19 引入）做安全降级，采用 `SYSTEM_UI_FLAG_LOW_PROFILE` + 全屏与隐藏导航栏，确保在 Android 4.2 车机桌面与导航栏正常隐藏；
+- **车载硬件动态参数读取**：CarLife 握手报文自动动态读取系统实际 `Build.CPU_ABI` 与 `Build.VERSION.SDK_INT` 参数。
+
+---
+
+### 2. 百度 CarLife 底层协议深度修正（对齐百度正版协议规范）
 
 在真实手机运行官方「百度 CarLife」App 与车机互通测试中，我们通过字节级逆向分析对齐了原生协议，彻底解决了先前实现中的协议差异与握手卡死问题：
 
@@ -18,8 +28,10 @@
 
 ---
 
-### 2. 车机端画面解码与触摸交互彻底打通
+### 3. 车机端画面解码与触摸交互彻底打通
 
+- **触摸事件 Protobuf 序列化结构对齐**：
+  - 手机端 `CarlifeTouchManager` 期望解析 `CarlifeTouchSinglePoint` Protobuf 报文（Tag 1 `x`, Tag 2 `y`），彻底修复因小端裸字节流导致手机端解析 `InvalidProtocolBufferException` 报错的问题。
 - **H.264 硬件解码流水线优化**：
   - 自动识别首个 I 帧内嵌的 SPS / PPS 参数集并初始化硬件解码器；
   - 视频流分片器自动补齐 Annex-B `0x00000001` 起始码，解决硬件解码器报错黑屏问题。
@@ -31,7 +43,7 @@
 
 ---
 
-### 3. 双模拟器环境实测验证
+### 4. 双模拟器环境实测验证
 
 本次更新在 Android 模拟器双机环境（宿主模拟器运行正版百度 CarLife App，车机端运行 DiPlay）中完成端到端联调实测：
 - 画面实时流畅解码呈现；
@@ -39,18 +51,18 @@
 
 ---
 
-### 4. 构建与版本信息
+### 5. 构建与版本信息
 
 | 项 | 值 |
 | --- | --- |
-| Release 标题 | `DiPlay v0.3.19-pre3 — 百度 CarLife 协议修复与双端触摸视频实测闭环` |
+| Release 标题 | `DiPlay v0.3.19-pre3 — 百度 CarLife 协议修复、Android 4.2+ 兼容与双端实测闭环` |
 | 文件名 | `DiPlay-v0.3.19-pre3-hudtest-debug.apk` |
 | 包名 | `com.shihab.diplay.hudtest`（**可与正式版共存**） |
 | 应用名 | DiPlay HUD Test |
 | versionName / Code | `0.3.19-hud-test` / 141 |
 | minSdk / targetSdk | 17 / 37 |
-| 大小 | 30,463,782 字节 |
-| SHA-256 | `e1b378923598153262ecf98f88a31a0667178232b6696edf7be353e2e9580fd3` |
+| 大小 | 30,466,191 字节 |
+| SHA-256 | `dec84935ae935eddf3b1fa8f28443edba5236cef48bfdfffa26e1a17d15fe5c1` |
 | 签名 | Android Debug 证书 |
 
 ---
