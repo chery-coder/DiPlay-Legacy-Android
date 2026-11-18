@@ -768,7 +768,15 @@
     <string name="aa_desktop_show_log">Журнал</string>
     <string name="aa_desktop_open">Відкрити робочий стіл Android Auto</string>
     <string name="carlife_desktop_open">Відкрити Baidu CarLife</string>
-    <string name="carlife_desktop_hint">Телефони Android: встановіть Baidu CarLife та увімкніть налагодження через USB для підключення.</string>
+    <string name="carlife_desktop_hint">Підтримує пряме бездротове підключення Wi-Fi / Точка доступу та USB-кабель. Відкрийте програму Baidu CarLife на телефоні та підключіться до тієї ж мережі для бездротового віддзеркалення.</string>
+    <string name="carlife_wireless_title">Бездротове підключення CarLife</string>
+    <string name="carlife_wireless_searching">Пошук телефону у Wi-Fi / Точці доступу…</string>
+    <string name="carlife_wireless_connecting">Підключення до телефону (%s)…</string>
+    <string name="carlife_wireless_manual_ip">Вказати IP</string>
+    <string name="carlife_retry">Повторити</string>
+    <string name="carlife_wireless_ip_dialog_title">IP-адреса телефону</string>
+    <string name="carlife_wireless_ip_dialog_message">Введіть IP-адресу телефону в поточній мережі Wi-Fi або точці доступу:</string>
+    <string name="carlife_connect">Підключити</string>
     <string name="carlife_waiting_title">Baidu CarLife</string>
     <string name="carlife_waiting_status">Підключення до служби CarLife на телефоні…</string>
     <string name="carlife_waiting_usb_permission">Очікування дозволу USB</string>

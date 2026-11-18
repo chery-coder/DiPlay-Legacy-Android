@@ -874,7 +874,15 @@
     <string name="aa_desktop_show_log">Log</string>
     <string name="aa_desktop_open">Open the Android Auto desktop</string>
     <string name="carlife_desktop_open">Open Baidu CarLife</string>
-    <string name="carlife_desktop_hint">Domestic Android phones: install Baidu CarLife App, enable USB debugging, and connect via cable or ADB.</string>
+    <string name="carlife_desktop_hint">Supports wireless Wi-Fi / Hotspot direct connection and USB cable. Open Baidu CarLife App on phone and join the same network to mirror wirelessly.</string>
+    <string name="carlife_wireless_title">Wireless CarLife</string>
+    <string name="carlife_wireless_searching">Searching for phone on Wi-Fi / Hotspot…</string>
+    <string name="carlife_wireless_connecting">Connecting to phone (%s)…</string>
+    <string name="carlife_wireless_manual_ip">Set Phone IP</string>
+    <string name="carlife_retry">Retry</string>
+    <string name="carlife_wireless_ip_dialog_title">Phone IP Address</string>
+    <string name="carlife_wireless_ip_dialog_message">Enter the phone\'s IP address on the current Wi-Fi or hotspot network:</string>
+    <string name="carlife_connect">Connect</string>
     <string name="carlife_waiting_title">Baidu CarLife</string>
     <string name="carlife_waiting_status">Connecting to phone CarLife service…</string>
     <string name="carlife_waiting_usb_permission">Waiting for USB permission</string>

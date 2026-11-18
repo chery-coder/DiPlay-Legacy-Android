@@ -756,7 +756,15 @@
     <string name="aa_desktop_show_log">Registro</string>
     <string name="aa_desktop_open">Abrir el escritorio de Android Auto</string>
     <string name="carlife_desktop_open">Abrir Baidu CarLife</string>
-    <string name="carlife_desktop_hint">Teléfonos Android: instale la aplicación Baidu CarLife y active la depuración USB para conectar.</string>
+    <string name="carlife_desktop_hint">Soporta conexión directa inalámbrica Wi-Fi / Hotspot y cable USB. Abra la aplicación Baidu CarLife en el teléfono y conéctese a la misma red para duplicar de forma inalámbrica.</string>
+    <string name="carlife_wireless_title">Conexión inalámbrica CarLife</string>
+    <string name="carlife_wireless_searching">Buscando teléfono en Wi-Fi / Hotspot…</string>
+    <string name="carlife_wireless_connecting">Conectando al teléfono (%s)…</string>
+    <string name="carlife_wireless_manual_ip">Establecer IP</string>
+    <string name="carlife_retry">Reintentar</string>
+    <string name="carlife_wireless_ip_dialog_title">Dirección IP del teléfono</string>
+    <string name="carlife_wireless_ip_dialog_message">Ingrese la dirección IP del teléfono en la red Wi-Fi o punto de acceso actual:</string>
+    <string name="carlife_connect">Conectar</string>
     <string name="carlife_waiting_title">Baidu CarLife</string>
     <string name="carlife_waiting_status">Conectando al servicio CarLife del teléfono…</string>
     <string name="carlife_waiting_usb_permission">Esperando permiso USB</string>

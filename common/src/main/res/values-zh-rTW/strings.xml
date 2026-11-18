@@ -824,7 +824,15 @@
     <string name="aa_desktop_show_log">日誌</string>
     <string name="aa_desktop_open">開啟 Android Auto 桌面</string>
     <string name="carlife_desktop_open">開啟 百度 CarLife</string>
-    <string name="carlife_desktop_hint">國產安卓手機：手機安裝百度 CarLife App 並開啟 USB 偵錯，插線即可快速投影互聯。</string>
+    <string name="carlife_desktop_hint">支援無線 Wi-Fi / 熱點直連與 USB 有線連接。手機開啟「百度 CarLife」App，連入同一網路即可無線鏡像互聯。</string>
+    <string name="carlife_wireless_title">百度 CarLife 無線連接</string>
+    <string name="carlife_wireless_searching">正在自動搜尋手機 (Wi-Fi / 熱點)…</string>
+    <string name="carlife_wireless_connecting">正在連接手機 (%s)…</string>
+    <string name="carlife_wireless_manual_ip">設定手機 IP</string>
+    <string name="carlife_retry">重試連接</string>
+    <string name="carlife_wireless_ip_dialog_title">設定手機 IP 位址</string>
+    <string name="carlife_wireless_ip_dialog_message">請輸入手機在當前 Wi-Fi 或熱點區域網路中的 IP 位址：</string>
+    <string name="carlife_connect">連接</string>
     <string name="carlife_waiting_title">百度 CarLife</string>
     <string name="carlife_waiting_status">正在連接手機端 CarLife 服務…</string>
     <string name="carlife_waiting_usb_permission">等待 USB 授權</string>

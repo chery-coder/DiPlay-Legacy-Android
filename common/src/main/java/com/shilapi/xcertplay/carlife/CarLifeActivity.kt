@@ -1,6 +1,7 @@
 package com.shilapi.xcertplay.carlife
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -20,25 +21,31 @@ import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.shilapi.xcertplay.AapVideoDecoder
 import com.shilapi.xcertplay.adb.AdbKeys
 import com.shilapi.xcertplay.adb.AdbSession
-import com.shilapi.xcertplay.adb.AdbTransport
 import com.shilapi.xcertplay.adb.TcpAdbTransport
 import com.shilapi.xcertplay.adb.UsbAdbTransport
 import com.shilapi.xcertplay.compat.realSdkInt
 import com.shilapi.xcertplay.host.R
+import java.io.Closeable
 import java.io.IOException
 
 /**
- * The Baidu CarLife desktop activity for domestic Android phones.
+ * The Baidu CarLife desktop activity for Android phones.
  *
- * Runs the CarLife projection session on top of [CarLifeAdbSession] and [AdbSession].
+ * Supports both:
+ * 1. Wireless Wi-Fi / Hotspot direct socket connection (like CarPlay, no cable/ADB required).
+ * 2. Wired USB connection via AOA / ADB tunnel.
+ *
  * Renders video on a letterboxed SurfaceView, maps touches to the encoded frame, and
  * forwards physical keys back to the mobile phone.
+ *
+ * Fully compatible with Android 4.2+ (API 17).
  */
 class CarLifeActivity : Activity() {
 
@@ -56,9 +63,11 @@ class CarLifeActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private var decoder: AapVideoDecoder? = null
     private var surface: Surface? = null
-    private var carLifeSession: CarLifeAdbSession? = null
+    private var carLifeSession: CarLifeSession? = null
     private var adbSession: AdbSession? = null
-    private var transport: AdbTransport? = null
+    private var transport: Closeable? = null
+    private var discoveryCloser: Closeable? = null
+    private var currentHost: String? = null
 
     private var videoWidth = 0
     private var videoHeight = 0
@@ -202,9 +211,67 @@ class CarLifeActivity : Activity() {
             return
         }
 
-        val host = intent?.getStringExtra(EXTRA_HOST) ?: "127.0.0.1"
-        val port = intent?.getIntExtra(EXTRA_PORT, DEFAULT_PORT) ?: DEFAULT_PORT
-        connectTcp(host, port)
+        // If explicit ADB mode was requested (e.g. testing)
+        val mode = intent?.getStringExtra(EXTRA_MODE)
+        val hasPort = intent?.hasExtra(EXTRA_PORT) == true
+        if (mode == MODE_ADB || (hasPort && intent?.getIntExtra(EXTRA_PORT, 0) == DEFAULT_PORT)) {
+            val host = intent?.getStringExtra(EXTRA_HOST) ?: "127.0.0.1"
+            val port = intent?.getIntExtra(EXTRA_PORT, DEFAULT_PORT) ?: DEFAULT_PORT
+            connectTcp(host, port)
+            return
+        }
+
+        val requestedHost = intent?.getStringExtra(EXTRA_HOST)
+        connectWirelessOrDiscover(requestedHost)
+    }
+
+    private fun connectWirelessOrDiscover(requestedHost: String?) {
+        val host = requestedHost?.takeIf { it.isNotBlank() }
+            ?: getSharedPreferences("carlife", Context.MODE_PRIVATE).getString("manual_host", null)?.takeIf { it.isNotBlank() }
+
+        if (!host.isNullOrBlank()) {
+            currentHost = host
+            connectWireless(host)
+            return
+        }
+
+        // Wireless Auto-Discovery
+        showWaiting(getString(R.string.carlife_wireless_searching))
+        waitingTitle.text = getString(R.string.carlife_wireless_title)
+        log("Starting CarLife wireless auto-discovery…")
+
+        discoveryCloser?.close()
+        discoveryCloser = CarLifeDiscovery.autoDiscover(
+            context = this,
+            candidateHosts = emptyList(),
+            timeoutMs = 6000L,
+        ) { foundHost ->
+            main.post {
+                if (!stopping) {
+                    log("Discovered CarLife phone at $foundHost")
+                    currentHost = foundHost
+                    connectWireless(foundHost)
+                }
+            }
+        }
+    }
+
+    private fun connectWireless(host: String) {
+        currentHost = host
+        showWaiting(getString(R.string.carlife_wireless_connecting, host))
+        waitingTitle.text = getString(R.string.carlife_wireless_title)
+        Thread({
+            try {
+                log("Connecting Wireless CarLife to $host (CMD: 7240, VIDEO: 8240, CTRL: 9340)")
+                val transport = CarLifeSocketTransport(host) { log(it) }
+                this.transport = transport
+                val session = CarLifeSession(transport) { log(it) }
+                runCarLifeSession(session)
+            } catch (e: Exception) {
+                log("Wireless CarLife connect failed: ${e.message}")
+                onSessionFailed(e.message ?: "Wireless connection failed")
+            }
+        }, "carlife-wireless").start()
     }
 
     private fun connectTcp(host: String, port: Int) {
@@ -213,7 +280,17 @@ class CarLifeActivity : Activity() {
             try {
                 log("Connecting ADB over TCP $host:$port")
                 val t = TcpAdbTransport.connect(host, port)
-                runCarLifeOnTransport(t)
+                this.transport = t
+                val keys = AdbKeys.load(this)
+                val adb = AdbSession(t, keys) { log("adb: $it") }
+                adbSession = adb
+                main.post { waitingStatus.text = getString(R.string.carlife_status_waiting) }
+                val state = adb.connect()
+                if (state != AdbSession.State.READY) {
+                    throw IOException("ADB handshake rejected or not ready ($state)")
+                }
+                val session = CarLifeAdbSession(adb) { log("carlife: $it") }
+                runCarLifeSession(session)
             } catch (e: Exception) {
                 log("TCP connect failed: ${e.message}")
                 onSessionFailed(e.message ?: "Connection failed")
@@ -228,7 +305,17 @@ class CarLifeActivity : Activity() {
                 val connection = usb.openDevice(device) ?: throw IOException("Could not open USB device")
                 val t = UsbAdbTransport.open(device, connection)
                     ?: throw IOException("No ADB bulk endpoints found")
-                runCarLifeOnTransport(t)
+                this.transport = t
+                val keys = AdbKeys.load(this)
+                val adb = AdbSession(t, keys) { log("adb: $it") }
+                adbSession = adb
+                main.post { waitingStatus.text = getString(R.string.carlife_status_waiting) }
+                val state = adb.connect()
+                if (state != AdbSession.State.READY) {
+                    throw IOException("ADB handshake rejected or not ready ($state)")
+                }
+                val session = CarLifeAdbSession(adb) { log("carlife: $it") }
+                runCarLifeSession(session)
             } catch (e: Exception) {
                 log("USB connect failed: ${e.message}")
                 onSessionFailed(e.message ?: "USB connection failed")
@@ -236,19 +323,7 @@ class CarLifeActivity : Activity() {
         }, "carlife-usb").start()
     }
 
-    private fun runCarLifeOnTransport(t: AdbTransport) {
-        transport = t
-        val keys = AdbKeys.load(this)
-        val adb = AdbSession(t, keys) { log("adb: $it") }
-        adbSession = adb
-
-        main.post { waitingStatus.text = getString(R.string.carlife_status_waiting) }
-        val state = adb.connect()
-        if (state != AdbSession.State.READY) {
-            throw IOException("ADB handshake rejected or not ready ($state)")
-        }
-
-        val carlife = CarLifeAdbSession(adb) { log("carlife: $it") }
+    private fun runCarLifeSession(carlife: CarLifeSession) {
         carLifeSession = carlife
 
         val screenW = resources.displayMetrics.widthPixels
@@ -299,6 +374,11 @@ class CarLifeActivity : Activity() {
                 decoder?.queue(nal, 0, nal.size, System.nanoTime() / 1_000)
             }
         }
+
+        if (!stopping) {
+            log("video stream ended, phone probably exited")
+            onSessionFailed(getString(R.string.carlife_disconnected))
+        }
     }
 
     private fun onSessionFailed(reason: String) {
@@ -314,11 +394,13 @@ class CarLifeActivity : Activity() {
 
     private fun stopSession() {
         stopping = true
+        discoveryCloser?.close()
+        discoveryCloser = null
         carLifeSession?.close()
         carLifeSession = null
         adbSession?.close()
         adbSession = null
-        transport?.close()
+        runCatching { transport?.close() }
         transport = null
         decoder?.release()
     }
@@ -406,6 +488,38 @@ class CarLifeActivity : Activity() {
         }
     }
 
+    private fun promptManualIp() {
+        val current = currentHost
+            ?: CarLifeDiscovery.getWifiGatewayIp(this)
+            ?: (if (CarLifeDiscovery.isEmulator()) "10.0.2.2" else "192.168.43.1")
+        val input = EditText(this).apply {
+            setText(current)
+            setSelection(text.length)
+            setTextColor(INK)
+            setSingleLine(true)
+            hint = "192.168.43.1 / 10.0.2.2"
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.carlife_wireless_ip_dialog_title)
+            .setMessage(R.string.carlife_wireless_ip_dialog_message)
+            .setView(input)
+            .setPositiveButton(R.string.carlife_connect) { _, _ ->
+                val host = input.text.toString().trim()
+                if (host.isNotEmpty()) {
+                    getSharedPreferences("carlife", Context.MODE_PRIVATE)
+                        .edit()
+                        .putString("manual_host", host)
+                        .apply()
+                    currentHost = host
+                    discoveryCloser?.close()
+                    stopSession()
+                    connectWireless(host)
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     private fun buildWaitingPanel(): View {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -439,14 +553,36 @@ class CarLifeActivity : Activity() {
             setTextColor(FAINT)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             gravity = Gravity.CENTER
+            setPadding(dp(24), 0, dp(24), 0)
         }
         panel.addView(waitingDetail, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(16)
         })
 
-        panel.addView(capsuleButton(getString(R.string.aa_desktop_leave), quiet = true) {
-            finish()
+        // Action buttons row
+        val buttonRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+
+        buttonRow.addView(capsuleButton(getString(R.string.carlife_retry), quiet = true) {
+            stopSession()
+            startFrom(intent)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)).apply {
+            rightMargin = dp(8)
+        })
+
+        buttonRow.addView(capsuleButton(getString(R.string.carlife_wireless_manual_ip), quiet = true) {
+            promptManualIp()
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)).apply {
+            rightMargin = dp(8)
+        })
+
+        buttonRow.addView(capsuleButton(getString(R.string.aa_desktop_leave), quiet = true) {
+            finish()
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)))
+
+        panel.addView(buttonRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(24)
         })
 
@@ -499,14 +635,15 @@ class CarLifeActivity : Activity() {
     }
 
     private fun goImmersive() {
-        if (realSdkInt() >= Build.VERSION_CODES.KITKAT) {
+        if (realSdkInt() >= 19) {
+            @Suppress("DEPRECATION")
             window.decorView.systemUiVisibility = (
-                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                     or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
                     or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                     or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                     or View.SYSTEM_UI_FLAG_FULLSCREEN
-                    or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
             )
         } else {
             @Suppress("DEPRECATION")
@@ -561,9 +698,14 @@ class CarLifeActivity : Activity() {
     }
 
     companion object {
-        private const val EXTRA_HOST = "host"
-        private const val EXTRA_PORT = "port"
-        private const val EXTRA_USB_DEVICE_ID = "usb_device_id"
+        const val EXTRA_HOST = "host"
+        const val EXTRA_PORT = "port"
+        const val EXTRA_USB_DEVICE_ID = "usb_device_id"
+        const val EXTRA_MODE = "mode"
+
+        const val MODE_WIRELESS = "wireless"
+        const val MODE_ADB = "adb"
+        const val MODE_USB = "usb"
 
         const val DEFAULT_PORT = 5555
 
@@ -577,10 +719,23 @@ class CarLifeActivity : Activity() {
         private val CAPSULE_STROKE = Color.argb(46, 190, 210, 240)
         private val QUIET = Color.argb(28, 255, 255, 255)
 
+        fun intentForWireless(context: Context, host: String? = null): Intent =
+            Intent(context, CarLifeActivity::class.java).apply {
+                putExtra(EXTRA_MODE, MODE_WIRELESS)
+                if (!host.isNullOrBlank()) putExtra(EXTRA_HOST, host)
+            }
+
         fun intentForTcp(context: Context, host: String = "127.0.0.1", port: Int = DEFAULT_PORT): Intent =
-            Intent(context, CarLifeActivity::class.java).putExtra(EXTRA_HOST, host).putExtra(EXTRA_PORT, port)
+            Intent(context, CarLifeActivity::class.java).apply {
+                putExtra(EXTRA_HOST, host)
+                putExtra(EXTRA_PORT, port)
+                putExtra(EXTRA_MODE, MODE_ADB)
+            }
 
         fun intentForUsb(context: Context, deviceId: Int): Intent =
-            Intent(context, CarLifeActivity::class.java).putExtra(EXTRA_USB_DEVICE_ID, deviceId)
+            Intent(context, CarLifeActivity::class.java).apply {
+                putExtra(EXTRA_USB_DEVICE_ID, deviceId)
+                putExtra(EXTRA_MODE, MODE_USB)
+            }
     }
 }

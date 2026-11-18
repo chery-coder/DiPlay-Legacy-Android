@@ -36,6 +36,15 @@ class CarLifeActivityTest {
     }
 
     @Test
+    fun intentForWirelessConstructsProperExtras() {
+        val intent = CarLifeActivity.intentForWireless(context, "192.168.43.1")
+        assertEquals("192.168.43.1", intent.getStringExtra("host"))
+        assertEquals("wireless", intent.getStringExtra("mode"))
+        assertNotNull(intent.component)
+        assertEquals(CarLifeActivity::class.java.name, intent.component?.className)
+    }
+
+    @Test
     fun activityCreatesSuccessfullyUnderSimulatedAndroid42HeadUnit() {
         try {
             ShadowBuild.setVersionRelease("4.2.2")

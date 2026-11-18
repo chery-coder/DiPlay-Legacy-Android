@@ -756,7 +756,15 @@
     <string name="aa_desktop_show_log">السجل</string>
     <string name="aa_desktop_open">فتح سطح مكتب Android Auto</string>
     <string name="carlife_desktop_open">فتح Baidu CarLife</string>
-    <string name="carlife_desktop_hint">هواتف أندرويد: قم بتثبيت تطبيق Baidu CarLife وتفعيل تصحيح USB للاتصال.</string>
+    <string name="carlife_desktop_hint">يدعم الاتصال اللاسلكي عبر Wi-Fi / نقطة الاتصال وكابل USB. افتح تطبيق Baidu CarLife على الهاتف واتصل بنفس الشبكة للنسخ المتطابق لاسلكيًا.</string>
+    <string name="carlife_wireless_title">اتصال CarLife اللاسلكي</string>
+    <string name="carlife_wireless_searching">جاري البحث عن الهاتف على Wi-Fi / نقطة الاتصال…</string>
+    <string name="carlife_wireless_connecting">جاري الاتصال بالهاتف (%s)…</string>
+    <string name="carlife_wireless_manual_ip">تعيين IP الهاتف</string>
+    <string name="carlife_retry">إعادة المحاولة</string>
+    <string name="carlife_wireless_ip_dialog_title">عنوان IP للهاتف</string>
+    <string name="carlife_wireless_ip_dialog_message">أدخل عنوان IP للهاتف على شبكة Wi-Fi أو نقطة الاتصال الحالية:</string>
+    <string name="carlife_connect">اتصال</string>
     <string name="carlife_waiting_title">Baidu CarLife</string>
     <string name="carlife_waiting_status">جارٍ الاتصال بخدمة CarLife على الهاتف…</string>
     <string name="carlife_waiting_usb_permission">بانتظار إذن USB</string>

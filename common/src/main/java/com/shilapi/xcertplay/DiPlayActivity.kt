@@ -1366,7 +1366,7 @@ class DiPlayActivity : ComponentActivity() {
                 })
             }
             card.addView(button(getString(R.string.carlife_desktop_open), true) {
-                startActivity(com.shilapi.xcertplay.carlife.CarLifeActivity.intentForTcp(this@DiPlayActivity))
+                startActivity(com.shilapi.xcertplay.carlife.CarLifeActivity.intentForWireless(this@DiPlayActivity))
             }, matchButton(12, 60))
             card.addView(label(getString(R.string.carlife_desktop_hint), 14, MUTED).apply {
                 setPadding(0, dp(4), 0, 0)
