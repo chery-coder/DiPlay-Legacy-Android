@@ -8,7 +8,7 @@ SITE = ROOT / 'site'
 data = json.loads((SITE / 'content.json').read_text(encoding='utf-8'))
 BASE = 'https://CheryMark.github.io/DiPlay-Legacy-Android/'
 REPO = 'https://github.com/CheryMark/DiPlay-Legacy-Android'
-VERSION = '0.3.33'
+VERSION = '0.3.34'
 RELEASE = REPO + f'/releases/tag/v{VERSION}'
 DOWNLOAD = REPO + f'/releases/download/v{VERSION}/DiPlay-v{VERSION}-legacy-release.apk'
 # GitHub release downloads are unreachable from some networks (issue #121);

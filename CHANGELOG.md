@@ -1,3 +1,11 @@
+# DiPlay 0.3.34 — 2026-11-19
+
+- Guard video decoder configuration against invalid surface after destruction to stop OMX rebuild loops (IKU53B).
+- Snapshot AirPlay session during wireless bootstrap to prevent stale references from prematurely skipping poll.
+- Dual-link stream routing arbiter (MediaRouteArbiter) and automatic audio playback stall recovery (IKTCRS §2 / §5).
+
+See [v0.3.34 release notes](docs/RELEASE-NOTES-0.3.34.md) for details.
+
 # DiPlay 0.3.33 — 2026-11-18
 
 - Page known phones by Bluetooth address on head units without a system Bluetooth adapter (IKUZ2R).
