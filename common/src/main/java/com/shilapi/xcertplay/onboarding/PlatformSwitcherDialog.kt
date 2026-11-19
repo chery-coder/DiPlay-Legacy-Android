@@ -15,6 +15,7 @@ import android.view.Window
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.content.res.AppCompatResources
 import com.shilapi.xcertplay.DiPlayPreferences
@@ -48,22 +49,36 @@ class PlatformSwitcherDialog(
     override fun onStart() {
         super.onStart()
         val dm = activity.resources.displayMetrics
-        val targetWidth = (dm.widthPixels * 0.92f).toInt().coerceAtMost(dp(540))
-        window?.setLayout(targetWidth, ViewGroup.LayoutParams.WRAP_CONTENT)
+        val conf = activity.resources.configuration
+        val isCompact = conf.screenWidthDp < 550 || conf.screenHeightDp < 460
+        val targetWidth = (dm.widthPixels * 0.92f).toInt().coerceAtMost(dp(if (isCompact) 460 else 540))
+        val targetHeight = (dm.heightPixels * 0.94f).toInt()
+        window?.setLayout(targetWidth, targetHeight)
     }
 
     private fun dp(v: Int): Int = (v * activity.resources.displayMetrics.density).toInt()
 
     private fun buildView(): View {
+        val conf = activity.resources.configuration
+        val shDp = conf.screenHeightDp
+        val swDp = conf.screenWidthDp
+        val isUltraCompact = shDp < 360
+        val isCompact = isUltraCompact || shDp < 460 || swDp < 550
+
+        val scroll = ScrollView(activity).apply {
+            isFillViewport = true
+            clipToPadding = false
+        }
+
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             val bg = GradientDrawable().apply {
                 colors = intArrayOf(Color.rgb(24, 32, 46), Color.rgb(13, 17, 26))
-                cornerRadius = dp(24).toFloat()
+                cornerRadius = dp(if (isCompact) 16 else 24).toFloat()
                 setStroke(dp(1), Color.argb(40, 255, 255, 255))
             }
             background = bg
-            val p = dp(28)
+            val p = if (isUltraCompact) dp(14) else if (isCompact) dp(18) else dp(26)
             setPadding(p, p, p, p)
         }
 
@@ -77,25 +92,25 @@ class PlatformSwitcherDialog(
         }
         val title = TextView(activity).apply {
             text = activity.getString(R.string.settings_primary_platform_title)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isUltraCompact) 16f else if (isCompact) 17.5f else 20f)
             setTextColor(Color.WHITE)
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
         }
         val sub = TextView(activity).apply {
             text = activity.getString(R.string.settings_primary_platform_prompt)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 11.5f else 13f)
             setTextColor(Color.rgb(148, 163, 184))
         }
         headerText.addView(title)
         headerText.addView(sub, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(4)
+            topMargin = dp(if (isCompact) 2 else 4)
         })
         header.addView(headerText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
         val closeBtn = TextView(activity).apply {
             text = "✕"
             setTextColor(Color.rgb(148, 163, 184))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 14f else 16f)
             gravity = Gravity.CENTER
             val cbg = GradientDrawable().apply {
                 setColor(Color.argb(30, 255, 255, 255))
@@ -104,9 +119,9 @@ class PlatformSwitcherDialog(
             background = cbg
             setOnClickListener { dismiss() }
         }
-        header.addView(closeBtn, LinearLayout.LayoutParams(dp(32), dp(32)))
+        header.addView(closeBtn, LinearLayout.LayoutParams(dp(if (isCompact) 28 else 32), dp(if (isCompact) 28 else 32)))
         root.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(20)
+            bottomMargin = dp(if (isUltraCompact) 10 else if (isCompact) 14 else 20)
         })
 
         // Options List
@@ -125,7 +140,7 @@ class PlatformSwitcherDialog(
             updateSelectionState()
         }
         optionsList.addView(appleOptionView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(12)
+            bottomMargin = dp(if (isUltraCompact) 6 else if (isCompact) 8 else 12)
         })
 
         androidOptionView = buildOptionItem(
@@ -141,7 +156,7 @@ class PlatformSwitcherDialog(
         optionsList.addView(androidOptionView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         root.addView(optionsList, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(24)
+            bottomMargin = dp(if (isUltraCompact) 10 else if (isCompact) 14 else 20)
         })
 
         // Footer
@@ -151,56 +166,58 @@ class PlatformSwitcherDialog(
         }
         val tip = TextView(activity).apply {
             text = activity.getString(R.string.settings_primary_platform_desc)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 10.5f else 12f)
             setTextColor(Color.rgb(100, 116, 139))
         }
         footer.addView(tip, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-            rightMargin = dp(12)
+            rightMargin = dp(if (isCompact) 8 else 12)
         })
 
+        val btnH = dp(if (isUltraCompact) 36 else if (isCompact) 40 else 44)
         val cancelBtn = TextView(activity).apply {
             text = activity.getString(android.R.string.cancel)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 12.5f else 14f)
             setTextColor(Color.rgb(203, 213, 225))
             gravity = Gravity.CENTER
             val cbg = GradientDrawable().apply {
                 setColor(Color.argb(20, 255, 255, 255))
-                cornerRadius = dp(12).toFloat()
+                cornerRadius = dp(if (isCompact) 10 else 12).toFloat()
                 setStroke(dp(1), Color.argb(40, 255, 255, 255))
             }
             background = cbg
-            setPadding(dp(18), dp(10), dp(18), dp(10))
+            setPadding(dp(if (isCompact) 14 else 18), dp(if (isCompact) 6 else 10), dp(if (isCompact) 14 else 18), dp(if (isCompact) 6 else 10))
             setOnClickListener { dismiss() }
         }
-        footer.addView(cancelBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)).apply {
-            rightMargin = dp(10)
+        footer.addView(cancelBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, btnH).apply {
+            rightMargin = dp(if (isCompact) 8 else 10)
         })
 
         val confirmBtn = TextView(activity).apply {
             text = activity.getString(R.string.settings_primary_platform_confirm)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 12.5f else 14f)
             setTextColor(Color.WHITE)
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             gravity = Gravity.CENTER
             val cbg = GradientDrawable().apply {
                 setColor(Color.rgb(59, 130, 246))
-                cornerRadius = dp(12).toFloat()
+                cornerRadius = dp(if (isCompact) 10 else 12).toFloat()
             }
             background = cbg
-            setPadding(dp(22), dp(10), dp(22), dp(10))
+            setPadding(dp(if (isCompact) 16 else 22), dp(if (isCompact) 6 else 10), dp(if (isCompact) 16 else 22), dp(if (isCompact) 6 else 10))
             setOnClickListener {
                 DiPlayPreferences.savePrimaryPlatform(activity, selectedPlatform)
                 dismiss()
                 onPlatformChanged(selectedPlatform)
             }
         }
-        footer.addView(confirmBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)))
+        footer.addView(confirmBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, btnH))
 
         root.addView(footer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         updateSelectionState()
 
-        return root
+        scroll.addView(root)
+        return scroll
     }
 
     private fun buildOptionItem(
@@ -211,28 +228,39 @@ class PlatformSwitcherDialog(
         descText: String,
         onClick: () -> Unit,
     ): View {
+        val conf = activity.resources.configuration
+        val shDp = conf.screenHeightDp
+        val swDp = conf.screenWidthDp
+        val isUltraCompact = shDp < 360
+        val isCompact = isUltraCompact || shDp < 460 || swDp < 550
+
         val row = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            val padH = dp(if (isCompact) 12 else 16)
+            val padV = dp(if (isUltraCompact) 8 else if (isCompact) 10 else 14)
+            setPadding(padH, padV, padH, padV)
             setOnClickListener { onClick() }
         }
 
         // Icon Tile
+        val tileDim = dp(if (isUltraCompact) 34 else if (isCompact) 38 else 44)
         val iconTile = FrameLayout(activity).apply {
             val tileBg = GradientDrawable().apply {
                 colors = iconColors
-                cornerRadius = dp(12).toFloat()
+                cornerRadius = dp(if (isCompact) 8 else 12).toFloat()
             }
             background = tileBg
             val iv = ImageView(activity).apply {
                 setImageDrawable(AppCompatResources.getDrawable(activity, iconRes))
-                val pad = dp(8)
+                val pad = dp(if (isUltraCompact) 6 else 8)
                 setPadding(pad, pad, pad, pad)
             }
-            addView(iv, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER))
+            addView(iv, FrameLayout.LayoutParams(tileDim, tileDim, Gravity.CENTER))
         }
-        row.addView(iconTile, LinearLayout.LayoutParams(dp(44), dp(44)).apply { rightMargin = dp(14) })
+        row.addView(iconTile, LinearLayout.LayoutParams(tileDim, tileDim).apply {
+            rightMargin = dp(if (isCompact) 10 else 14)
+        })
 
         // Text Column
         val col = LinearLayout(activity).apply {
@@ -244,7 +272,7 @@ class PlatformSwitcherDialog(
         }
         val t = TextView(activity).apply {
             text = titleText
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isUltraCompact) 13.5f else if (isCompact) 14.5f else 15.5f)
             setTextColor(Color.WHITE)
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
         }
@@ -254,7 +282,7 @@ class PlatformSwitcherDialog(
             tRow.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             val curBadge = TextView(activity).apply {
                 text = activity.getString(R.string.settings_primary_platform_current)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 9f else 10f)
                 setTextColor(Color.rgb(52, 211, 153))
                 isSingleLine = true
                 val bg = GradientDrawable().apply {
@@ -262,10 +290,10 @@ class PlatformSwitcherDialog(
                     cornerRadius = dp(4).toFloat()
                 }
                 background = bg
-                setPadding(dp(6), dp(1), dp(6), dp(1))
+                setPadding(dp(5), dp(1), dp(5), dp(1))
             }
             tRow.addView(curBadge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                leftMargin = dp(8)
+                leftMargin = dp(6)
             })
         } else {
             tRow.addView(t, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -274,21 +302,22 @@ class PlatformSwitcherDialog(
 
         val d = TextView(activity).apply {
             text = descText
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isUltraCompact) 10.5f else if (isCompact) 11f else 12f)
             setTextColor(Color.rgb(148, 163, 184))
         }
         col.addView(d, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(2)
+            topMargin = dp(if (isCompact) 1 else 2)
         })
 
         row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-            rightMargin = dp(12)
+            rightMargin = dp(if (isCompact) 8 else 12)
         })
 
         // Radio check indicator
+        val radioDim = dp(if (isUltraCompact) 18 else if (isCompact) 20 else 22)
         val radio = View(activity)
         if (platform == PrimaryPlatform.IOS) appleRadio = radio else androidRadio = radio
-        row.addView(radio, LinearLayout.LayoutParams(dp(22), dp(22)))
+        row.addView(radio, LinearLayout.LayoutParams(radioDim, radioDim))
 
         return row
     }

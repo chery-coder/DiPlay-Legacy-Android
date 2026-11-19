@@ -561,10 +561,10 @@ class DiPlayActivity : ComponentActivity() {
             settingsCategoryContent(content)
             expandedSettingsShell(header, scroll)
         } else {
-            if (compact) content.setPadding(dp(12), dp(10), dp(12), dp(12))
+            if (compact) content.setPadding(dp(12), dp(6), dp(12), dp(10))
             else content.setPadding(dp(32), dp(24), dp(32), dp(32))
             content.addView(header)
-            content.addView(space(if (compact) 8 else 24))
+            content.addView(space(if (compact) 4 else 24))
             if (page == "settings") content.addView(reconnectBar(), LinearLayout.LayoutParams(-1, -2).apply {
                 bottomMargin = dp(SETTINGS_BLOCK_GAP_DP)
             })
@@ -790,38 +790,45 @@ class DiPlayActivity : ComponentActivity() {
     }
 
     private fun androidHome(content: LinearLayout) {
-        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val wide = isLandscape || resources.configuration.screenWidthDp >= 600
-        val compact = isCompactLayout
+        val conf = resources.configuration
+        val isLandscape = conf.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val swDp = conf.screenWidthDp
+        val shDp = conf.screenHeightDp
+
+        val isUltraCompact = shDp < 360
+        val isCompact = isUltraCompact || shDp < 460 || swDp < 560
+        val wide = (isLandscape || swDp >= 600) && swDp >= 580
 
         // 1. Top Header Row: Page Title + Subtitle + Switch to iOS Button
         val headerRow = row().apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, dp(if (isLandscape) 14 else 20))
+            setPadding(0, 0, 0, dp(if (isUltraCompact) 4 else if (isCompact) 6 else 14))
         }
 
         val titleCol = column()
         val titleLine = row().apply { gravity = Gravity.CENTER_VERTICAL }
-        titleLine.addView(label(getString(R.string.android_home_title), if (wide) 28 else 24, TEXT, true))
+        titleLine.addView(label(getString(R.string.android_home_title), if (isUltraCompact) 17 else if (isCompact) 19 else 24, TEXT, true))
         val badge = TextView(this).apply {
             text = getString(R.string.android_home_badge)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 10f else 11.5f)
             setTextColor(Color.rgb(52, 211, 153))
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             val bg = GradientDrawable().apply {
                 setColor(Color.argb(35, 16, 185, 129))
-                cornerRadius = dp(6).toFloat()
+                cornerRadius = dp(if (isCompact) 4 else 6).toFloat()
                 setStroke(dp(1), Color.argb(80, 16, 185, 129))
             }
             background = bg
-            setPadding(dp(8), dp(2), dp(8), dp(2))
+            val padH = dp(if (isCompact) 6 else 8)
+            val padV = dp(if (isUltraCompact) 1 else 2)
+            setPadding(padH, padV, padH, padV)
         }
         titleLine.addView(badge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            leftMargin = dp(10)
+            leftMargin = dp(if (isCompact) 6 else 10)
         })
         titleCol.addView(titleLine)
-        titleCol.addView(label(getString(R.string.android_home_sub), 14, MUTED).apply {
-            setPadding(0, dp(4), 0, 0)
+        titleCol.addView(label(getString(R.string.android_home_sub), if (isUltraCompact) 10.5f.toInt() else if (isCompact) 11 else 13, MUTED).apply {
+            setPadding(0, dp(if (isCompact) 1 else 3), 0, 0)
         })
         headerRow.addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
@@ -829,157 +836,195 @@ class DiPlayActivity : ComponentActivity() {
             com.shilapi.xcertplay.onboarding.PlatformSwitcherDialog(this) {
                 render()
             }.show()
+        }.apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 12f else 13.5f)
+            setPadding(dp(if (isCompact) 10 else 16), 0, dp(if (isCompact) 10 else 16), 0)
+            minHeight = 0
+            isSingleLine = true
         }
-        headerRow.addView(switchIosBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(if (compact) 44 else 50)))
+        headerRow.addView(switchIosBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(if (isUltraCompact) 34 else if (isCompact) 38 else 44)))
         content.addView(headerRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         // 2. Dual Service Cards (CarLife+ & Android Auto)
         val cardsRow = if (wide) row() else column()
+        val cardPad = dp(if (isUltraCompact) 10 else if (isCompact) 12 else 20)
+        val tileDim = dp(if (isUltraCompact) 34 else if (isCompact) 38 else 44)
+        val tilePad = dp(if (isUltraCompact) 6 else 7)
+        val btnH = dp(if (isUltraCompact) 36 else if (isCompact) 38 else 46)
 
         // CARD A: Baidu CarLife+
         val cardCarLife = card().apply {
+            setPadding(cardPad, cardPad, cardPad, cardPad)
             // Header
             val h = row().apply { gravity = Gravity.CENTER_VERTICAL }
             val iconTile = FrameLayout(this@DiPlayActivity).apply {
                 background = GradientDrawable().apply {
                     colors = intArrayOf(Color.rgb(16, 185, 129), Color.rgb(5, 150, 105))
-                    cornerRadius = dp(14).toFloat()
+                    cornerRadius = dp(if (isCompact) 10 else 14).toFloat()
                 }
                 val iv = ImageView(this@DiPlayActivity).apply {
                     setImageDrawable(AppCompatResources.getDrawable(this@DiPlayActivity, R.drawable.ic_brand_android))
-                    val p = dp(8)
-                    setPadding(p, p, p, p)
+                    setPadding(tilePad, tilePad, tilePad, tilePad)
                 }
-                addView(iv, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER))
+                addView(iv, FrameLayout.LayoutParams(tileDim, tileDim, Gravity.CENTER))
             }
-            h.addView(iconTile, LinearLayout.LayoutParams(dp(44), dp(44)).apply { rightMargin = dp(12) })
+            h.addView(iconTile, LinearLayout.LayoutParams(tileDim, tileDim).apply {
+                rightMargin = dp(if (isCompact) 10 else 12)
+            })
 
             val meta = column()
             val nameRow = row().apply { gravity = Gravity.CENTER_VERTICAL }
-            nameRow.addView(label("百度 CarLife+", 18, TEXT, true))
+            nameRow.addView(label("百度 CarLife+", if (isUltraCompact) 14 else if (isCompact) 15 else 18, TEXT, true))
             val tag = TextView(this@DiPlayActivity).apply {
                 text = getString(R.string.android_home_carlife_tag)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 9.5f else 11f)
                 setTextColor(Color.rgb(52, 211, 153))
                 background = GradientDrawable().apply {
                     setColor(Color.argb(30, 16, 185, 129))
                     cornerRadius = dp(4).toFloat()
                 }
-                setPadding(dp(6), dp(1), dp(6), dp(1))
+                setPadding(dp(5), dp(1), dp(5), dp(1))
             }
             nameRow.addView(tag, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                leftMargin = dp(8)
+                leftMargin = dp(if (isCompact) 6 else 8)
             })
             meta.addView(nameRow)
-            meta.addView(label(getString(R.string.android_home_carlife_desc), 12, MUTED).apply {
-                setPadding(0, dp(2), 0, 0)
+            meta.addView(label(getString(R.string.android_home_carlife_desc), if (isUltraCompact) 10 else if (isCompact) 10.5f.toInt() else 12, MUTED).apply {
+                setPadding(0, dp(if (isCompact) 1 else 2), 0, 0)
             })
             h.addView(meta, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(h)
 
             // Features Checklist
-            addView(space(16))
-            addView(label("✓ " + getString(R.string.onboarding_android_feat1), 13, Color.rgb(203, 213, 225)).apply {
-                setPadding(0, dp(2), 0, dp(2))
+            addView(space(if (isUltraCompact) 4 else if (isCompact) 6 else 14))
+            val featSize = if (isUltraCompact) 10 else if (isCompact) 11 else 13
+            val featPad = dp(if (isUltraCompact) 1 else 1)
+            addView(label("✓ " + getString(R.string.onboarding_android_feat1), featSize, Color.rgb(203, 213, 225)).apply {
+                setPadding(0, featPad, 0, featPad)
             })
-            addView(label("✓ " + getString(R.string.onboarding_android_feat2), 13, Color.rgb(203, 213, 225)).apply {
-                setPadding(0, dp(2), 0, dp(2))
+            addView(label("✓ " + getString(R.string.onboarding_android_feat2), featSize, Color.rgb(203, 213, 225)).apply {
+                setPadding(0, featPad, 0, featPad)
             })
-            addView(label("✓ " + getString(R.string.onboarding_android_feat3), 13, Color.rgb(203, 213, 225)).apply {
-                setPadding(0, dp(2), 0, dp(2))
+            addView(label("✓ " + getString(R.string.onboarding_android_feat3), featSize, Color.rgb(203, 213, 225)).apply {
+                setPadding(0, featPad, 0, featPad)
             })
 
             // Actions Row
-            addView(space(20))
+            addView(space(if (isUltraCompact) 6 else if (isCompact) 8 else 14))
             val actRow = row()
             val launchBtn = button(getString(R.string.android_home_carlife_launch), true) {
                 startActivity(com.shilapi.xcertplay.carlife.CarLifeActivity.intentForWireless(this@DiPlayActivity))
+            }.apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 12f else 13.5f)
+                setPadding(dp(4), 0, dp(4), 0)
+                minHeight = 0
+                isSingleLine = true
             }
             val ipBtn = button(getString(R.string.android_home_carlife_manual_ip), false) {
                 promptCarLifeManualIp()
+            }.apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 11.5f else 13f)
+                setPadding(dp(4), 0, dp(4), 0)
+                minHeight = 0
+                isSingleLine = true
             }
-            actRow.addView(launchBtn, LinearLayout.LayoutParams(0, dp(52), 1.6f).apply { rightMargin = dp(10) })
-            actRow.addView(ipBtn, LinearLayout.LayoutParams(0, dp(52), 1f))
+            actRow.addView(launchBtn, LinearLayout.LayoutParams(0, btnH, 1.6f).apply { rightMargin = dp(if (isCompact) 6 else 10) })
+            actRow.addView(ipBtn, LinearLayout.LayoutParams(0, btnH, 1f))
             addView(actRow)
         }
 
         // CARD B: Android Auto
         val cardAa = card().apply {
+            setPadding(cardPad, cardPad, cardPad, cardPad)
             // Header
             val h = row().apply { gravity = Gravity.CENTER_VERTICAL }
             val iconTile = FrameLayout(this@DiPlayActivity).apply {
                 background = GradientDrawable().apply {
                     colors = intArrayOf(Color.rgb(59, 130, 246), Color.rgb(37, 99, 235))
-                    cornerRadius = dp(14).toFloat()
+                    cornerRadius = dp(if (isCompact) 10 else 14).toFloat()
                 }
                 val iv = ImageView(this@DiPlayActivity).apply {
                     setImageDrawable(AppCompatResources.getDrawable(this@DiPlayActivity, R.drawable.ic_dp_navigation))
-                    val p = dp(8)
-                    setPadding(p, p, p, p)
+                    setPadding(tilePad, tilePad, tilePad, tilePad)
                 }
-                addView(iv, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER))
+                addView(iv, FrameLayout.LayoutParams(tileDim, tileDim, Gravity.CENTER))
             }
-            h.addView(iconTile, LinearLayout.LayoutParams(dp(44), dp(44)).apply { rightMargin = dp(12) })
+            h.addView(iconTile, LinearLayout.LayoutParams(tileDim, tileDim).apply {
+                rightMargin = dp(if (isCompact) 10 else 12)
+            })
 
             val meta = column()
             val nameRow = row().apply { gravity = Gravity.CENTER_VERTICAL }
-            nameRow.addView(label("Android Auto", 18, TEXT, true))
+            nameRow.addView(label("Android Auto", if (isUltraCompact) 14 else if (isCompact) 15 else 18, TEXT, true))
             val tag = TextView(this@DiPlayActivity).apply {
                 text = getString(R.string.android_home_aa_tag)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 9.5f else 11f)
                 setTextColor(Color.rgb(96, 165, 250))
                 background = GradientDrawable().apply {
                     setColor(Color.argb(30, 59, 130, 246))
                     cornerRadius = dp(4).toFloat()
                 }
-                setPadding(dp(6), dp(1), dp(6), dp(1))
+                setPadding(dp(5), dp(1), dp(5), dp(1))
             }
             nameRow.addView(tag, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                leftMargin = dp(8)
+                leftMargin = dp(if (isCompact) 6 else 8)
             })
             meta.addView(nameRow)
-            meta.addView(label(getString(R.string.android_home_aa_desc), 12, MUTED).apply {
-                setPadding(0, dp(2), 0, 0)
+            meta.addView(label(getString(R.string.android_home_aa_desc), if (isUltraCompact) 10 else if (isCompact) 10.5f.toInt() else 12, MUTED).apply {
+                setPadding(0, dp(if (isCompact) 1 else 2), 0, 0)
             })
             h.addView(meta, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(h)
 
             // Features Checklist
-            addView(space(16))
-            addView(label("✓ Google Maps, Spotify, Waze 原生大屏适配", 13, Color.rgb(203, 213, 225)).apply {
-                setPadding(0, dp(2), 0, dp(2))
+            addView(space(if (isUltraCompact) 4 else if (isCompact) 6 else 14))
+            val featSize = if (isUltraCompact) 10 else if (isCompact) 11 else 13
+            val featPad = dp(if (isUltraCompact) 1 else 1)
+            addView(label("✓ Google Maps, Spotify, Waze 原生大屏适配", featSize, Color.rgb(203, 213, 225)).apply {
+                setPadding(0, featPad, 0, featPad)
             })
-            addView(label("✓ 支持 USB AOA 协议或无线局域网 TCP 端口", 13, Color.rgb(203, 213, 225)).apply {
-                setPadding(0, dp(2), 0, dp(2))
+            addView(label("✓ 支持 USB AOA 协议或无线局域网 TCP 端口", featSize, Color.rgb(203, 213, 225)).apply {
+                setPadding(0, featPad, 0, featPad)
             })
-            addView(label("✓ 沉浸式横屏全屏渲染与车规手势触控", 13, Color.rgb(203, 213, 225)).apply {
-                setPadding(0, dp(2), 0, dp(2))
+            addView(label("✓ 沉浸式横屏全屏渲染与车规手势触控", featSize, Color.rgb(203, 213, 225)).apply {
+                setPadding(0, featPad, 0, featPad)
             })
 
             // Actions Row
-            addView(space(20))
+            addView(space(if (isUltraCompact) 6 else if (isCompact) 8 else 14))
             val actRow = row()
             val launchBtn = button(getString(R.string.android_home_aa_launch), true) {
                 startActivity(AndroidAutoActivity.intentForListening(this@DiPlayActivity))
+            }.apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 12f else 13.5f)
+                setPadding(dp(4), 0, dp(4), 0)
+                minHeight = 0
+                isSingleLine = true
             }
             val helpBtn = button(getString(R.string.android_home_aa_help), false) {
                 openOverlayPermission()
+            }.apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 11.5f else 13f)
+                setPadding(dp(4), 0, dp(4), 0)
+                minHeight = 0
+                isSingleLine = true
             }
-            actRow.addView(launchBtn, LinearLayout.LayoutParams(0, dp(52), 1.6f).apply { rightMargin = dp(10) })
-            actRow.addView(helpBtn, LinearLayout.LayoutParams(0, dp(52), 1f))
+            actRow.addView(launchBtn, LinearLayout.LayoutParams(0, btnH, 1.6f).apply { rightMargin = dp(if (isCompact) 6 else 10) })
+            actRow.addView(helpBtn, LinearLayout.LayoutParams(0, btnH, 1f))
             addView(actRow)
         }
 
         if (wide) {
+            val cardGap = dp(if (isCompact) 10 else 16)
             cardsRow.addView(cardCarLife, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                rightMargin = dp(16)
+                rightMargin = cardGap
             })
             cardsRow.addView(cardAa, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                leftMargin = dp(16)
+                leftMargin = cardGap
             })
         } else {
             cardsRow.addView(cardCarLife, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(16)
+                bottomMargin = dp(if (isCompact) 10 else 16)
             })
             cardsRow.addView(cardAa, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }

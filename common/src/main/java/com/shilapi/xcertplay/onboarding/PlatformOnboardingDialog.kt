@@ -54,19 +54,31 @@ class PlatformOnboardingDialog(
             clipToPadding = false
         }
 
-        val isLandscape = activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        val isLandscapeWide = isLandscape || activity.resources.configuration.screenWidthDp >= 600
+        val conf = activity.resources.configuration
+        val isLandscape = conf.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val swDp = conf.screenWidthDp
+        val shDp = conf.screenHeightDp
+
+        // Multi-tier automotive display adaptation:
+        // 1. Ultra-compact: 800x480 @ 240dpi (shDp < 360), small split-windows
+        val isUltraCompact = shDp < 360
+        // 2. Compact: 1024x600 @ 213dpi/160dpi, 800x480 @ 160dpi (shDp < 460 || swDp < 560)
+        val isCompact = isUltraCompact || shDp < 460 || swDp < 560
+        // 3. Side-by-side mode: only enabled when screen has sufficient horizontal width (>= 560dp)
+        val isSideBySide = (isLandscape || swDp >= 600) && swDp >= 560
 
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(24), dp(if (isLandscape) 12 else 24), dp(24), dp(if (isLandscape) 12 else 24))
+            val padH = dp(if (isCompact) 16 else 24)
+            val padV = dp(if (isUltraCompact) 6 else if (isCompact) 10 else 20)
+            setPadding(padH, padV, padH, padV)
         }
 
         // 1. Badge Pill
         val badge = TextView(activity).apply {
             text = activity.getString(R.string.onboarding_step_badge)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isLandscape) 11f else 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 10.5f else 12f)
             setTextColor(Color.rgb(147, 197, 253))
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             val bg = GradientDrawable().apply {
@@ -75,58 +87,58 @@ class PlatformOnboardingDialog(
                 setStroke(dp(1), Color.argb(80, 147, 197, 253))
             }
             background = bg
-            setPadding(dp(14), dp(4), dp(14), dp(4))
+            setPadding(dp(if (isCompact) 10 else 14), dp(if (isUltraCompact) 2 else 4), dp(if (isCompact) 10 else 14), dp(if (isUltraCompact) 2 else 4))
         }
         content.addView(badge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(if (isLandscape) 6 else 12)
+            bottomMargin = dp(if (isUltraCompact) 2 else if (isCompact) 4 else 8)
         })
 
         // 2. Title
         val title = TextView(activity).apply {
             text = activity.getString(R.string.onboarding_title)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isLandscape) 22f else 28f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isUltraCompact) 17f else if (isCompact) 19f else 26f)
             setTextColor(Color.WHITE)
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             gravity = Gravity.CENTER
         }
         content.addView(title, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(if (isLandscape) 4 else 8)
+            bottomMargin = dp(if (isUltraCompact) 2 else if (isCompact) 4 else 6)
         })
 
         // 3. Subtitle
         val subtitle = TextView(activity).apply {
             text = activity.getString(R.string.onboarding_subtitle)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isLandscape) 12f else 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isUltraCompact) 10.5f else if (isCompact) 11.5f else 13f)
             setTextColor(Color.rgb(148, 163, 184))
             gravity = Gravity.CENTER
-            setLineSpacing(dp(2).toFloat(), 1.15f)
+            setLineSpacing(dp(1).toFloat(), 1.15f)
         }
         content.addView(subtitle, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
-            bottomMargin = dp(if (isLandscape) 12 else 24)
+            bottomMargin = dp(if (isUltraCompact) 6 else if (isCompact) 10 else 18)
         })
 
         // 4. Dual Platform Cards
         val cardsContainer = LinearLayout(activity).apply {
-            orientation = if (isLandscapeWide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            orientation = if (isSideBySide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
             gravity = Gravity.CENTER
         }
 
-        val cardApple = buildAppleCard(isLandscapeWide)
-        val cardAndroid = buildAndroidCard(isLandscapeWide)
+        val cardApple = buildAppleCard(isSideBySide, isCompact, isUltraCompact)
+        val cardAndroid = buildAndroidCard(isSideBySide, isCompact, isUltraCompact)
 
-        if (isLandscapeWide) {
+        if (isSideBySide) {
             cardsContainer.addView(cardApple, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
-                rightMargin = dp(12)
+                rightMargin = dp(if (isCompact) 8 else 12)
             })
             cardsContainer.addView(cardAndroid, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
-                leftMargin = dp(12)
+                leftMargin = dp(if (isCompact) 8 else 12)
             })
         } else {
             cardsContainer.addView(cardApple, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(16)
+                bottomMargin = dp(if (isCompact) 10 else 16)
             })
             cardsContainer.addView(cardAndroid, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
@@ -135,13 +147,13 @@ class PlatformOnboardingDialog(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
-            bottomMargin = dp(if (isLandscape) 12 else 24)
+            bottomMargin = dp(if (isUltraCompact) 6 else if (isCompact) 10 else 16)
         })
 
         // 5. Footer Tip
         val footerTip = TextView(activity).apply {
             text = activity.getString(R.string.onboarding_footer_tip)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isUltraCompact) 10f else 11.5f)
             setTextColor(Color.rgb(100, 116, 139))
             gravity = Gravity.CENTER
         }
@@ -152,16 +164,16 @@ class PlatformOnboardingDialog(
         return root
     }
 
-    private fun buildAppleCard(isWide: Boolean): View {
+    private fun buildAppleCard(isSideBySide: Boolean, isCompact: Boolean, isUltraCompact: Boolean): View {
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             val bg = GradientDrawable().apply {
                 setColor(Color.argb(200, 22, 29, 44))
-                cornerRadius = dp(24).toFloat()
+                cornerRadius = dp(if (isCompact) 16 else 24).toFloat()
                 setStroke(dp(1), Color.argb(80, 59, 130, 246))
             }
             background = bg
-            val p = if (isWide) dp(20) else dp(24)
+            val p = if (isUltraCompact) dp(12) else if (isCompact) dp(16) else dp(22)
             setPadding(p, p, p, p)
         }
 
@@ -171,20 +183,23 @@ class PlatformOnboardingDialog(
             gravity = Gravity.CENTER_VERTICAL
         }
 
+        val tileDim = dp(if (isUltraCompact) 36 else if (isCompact) 42 else 50)
         val iconTile = FrameLayout(activity).apply {
             val tileBg = GradientDrawable().apply {
                 colors = intArrayOf(Color.rgb(59, 130, 246), Color.rgb(99, 102, 241))
-                cornerRadius = dp(16).toFloat()
+                cornerRadius = dp(if (isCompact) 10 else 16).toFloat()
             }
             background = tileBg
             val iv = ImageView(activity).apply {
                 setImageDrawable(AppCompatResources.getDrawable(activity, R.drawable.ic_brand_apple))
-                val pad = dp(10)
+                val pad = dp(if (isUltraCompact) 6 else if (isCompact) 8 else 10)
                 setPadding(pad, pad, pad, pad)
             }
-            addView(iv, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.CENTER))
+            addView(iv, FrameLayout.LayoutParams(tileDim, tileDim, Gravity.CENTER))
         }
-        header.addView(iconTile, LinearLayout.LayoutParams(dp(52), dp(52)).apply { rightMargin = dp(16) })
+        header.addView(iconTile, LinearLayout.LayoutParams(tileDim, tileDim).apply {
+            rightMargin = dp(if (isCompact) 10 else 16)
+        })
 
         val titleCol = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -196,41 +211,41 @@ class PlatformOnboardingDialog(
         }
         val t = TextView(activity).apply {
             text = activity.getString(R.string.onboarding_ios_title)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isWide) 16f else 18f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isUltraCompact) 14f else if (isCompact) 15.5f else 17.5f)
             setTextColor(Color.WHITE)
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
         }
         val badge = TextView(activity).apply {
             text = activity.getString(R.string.onboarding_ios_badge)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isWide) 10f else 11f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 9.5f else 10.5f)
             setTextColor(Color.rgb(147, 197, 253))
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             isSingleLine = true
             val bg = GradientDrawable().apply {
                 setColor(Color.argb(50, 59, 130, 246))
-                cornerRadius = dp(6).toFloat()
+                cornerRadius = dp(5).toFloat()
             }
             background = bg
-            setPadding(dp(6), dp(2), dp(6), dp(2))
+            setPadding(dp(5), dp(1), dp(5), dp(1))
         }
         titleRow.addView(t, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         titleRow.addView(badge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            leftMargin = dp(8)
+            leftMargin = dp(6)
         })
         titleCol.addView(titleRow)
 
         val sub = TextView(activity).apply {
             text = activity.getString(R.string.onboarding_ios_sub)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isUltraCompact) 10f else if (isCompact) 11f else 12f)
             setTextColor(Color.rgb(148, 163, 184))
         }
         titleCol.addView(sub, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(2)
+            topMargin = dp(1)
         })
 
         header.addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         card.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(if (isWide) 12 else 18)
+            bottomMargin = dp(if (isUltraCompact) 6 else if (isCompact) 8 else 12)
         })
 
         // Feature list
@@ -249,36 +264,36 @@ class PlatformOnboardingDialog(
                 val dot = TextView(activity).apply {
                     text = "✓"
                     setTextColor(Color.rgb(59, 130, 246))
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 11f else 13f)
                     typeface = Typeface.create("sans-serif", Typeface.BOLD)
                 }
                 val txt = TextView(activity).apply {
                     text = feat
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isUltraCompact) 10f else if (isCompact) 11f else 12f)
                     setTextColor(Color.rgb(203, 213, 225))
-                    setLineSpacing(dp(1).toFloat(), 1.1f)
+                    setLineSpacing(dp(1).toFloat(), 1.05f)
                 }
-                addView(dot, LinearLayout.LayoutParams(dp(18), ViewGroup.LayoutParams.WRAP_CONTENT))
+                addView(dot, LinearLayout.LayoutParams(dp(if (isCompact) 14 else 18), ViewGroup.LayoutParams.WRAP_CONTENT))
                 addView(txt, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             }
             featCol.addView(item, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(if (isWide) 6 else 8)
+                bottomMargin = dp(if (isUltraCompact) 2 else if (isCompact) 4 else 6)
             })
         }
         card.addView(featCol, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(if (isWide) 14 else 18)
+            bottomMargin = dp(if (isUltraCompact) 8 else if (isCompact) 10 else 14)
         })
 
         // Action Button
         val btn = TextView(activity).apply {
             text = activity.getString(R.string.onboarding_ios_btn)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isWide) 14f else 15f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isUltraCompact) 12.5f else if (isCompact) 13.5f else 14.5f)
             setTextColor(Color.WHITE)
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             gravity = Gravity.CENTER
             val btnBg = GradientDrawable().apply {
                 colors = intArrayOf(Color.rgb(59, 130, 246), Color.rgb(79, 70, 229))
-                cornerRadius = dp(16).toFloat()
+                cornerRadius = dp(if (isCompact) 12 else 16).toFloat()
             }
             background = btnBg
             setOnClickListener {
@@ -287,21 +302,21 @@ class PlatformOnboardingDialog(
                 onPlatformSelected(PrimaryPlatform.IOS)
             }
         }
-        card.addView(btn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(if (isWide) 48 else 54)))
+        card.addView(btn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(if (isUltraCompact) 38 else if (isCompact) 42 else 48)))
 
         return card
     }
 
-    private fun buildAndroidCard(isWide: Boolean): View {
+    private fun buildAndroidCard(isSideBySide: Boolean, isCompact: Boolean, isUltraCompact: Boolean): View {
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             val bg = GradientDrawable().apply {
                 setColor(Color.argb(200, 18, 30, 36))
-                cornerRadius = dp(24).toFloat()
+                cornerRadius = dp(if (isCompact) 16 else 24).toFloat()
                 setStroke(dp(1), Color.argb(80, 16, 185, 129))
             }
             background = bg
-            val p = if (isWide) dp(20) else dp(24)
+            val p = if (isUltraCompact) dp(12) else if (isCompact) dp(16) else dp(22)
             setPadding(p, p, p, p)
         }
 
@@ -311,20 +326,23 @@ class PlatformOnboardingDialog(
             gravity = Gravity.CENTER_VERTICAL
         }
 
+        val tileDim = dp(if (isUltraCompact) 36 else if (isCompact) 42 else 50)
         val iconTile = FrameLayout(activity).apply {
             val tileBg = GradientDrawable().apply {
                 colors = intArrayOf(Color.rgb(16, 185, 129), Color.rgb(5, 150, 105))
-                cornerRadius = dp(16).toFloat()
+                cornerRadius = dp(if (isCompact) 10 else 16).toFloat()
             }
             background = tileBg
             val iv = ImageView(activity).apply {
                 setImageDrawable(AppCompatResources.getDrawable(activity, R.drawable.ic_brand_android))
-                val pad = dp(10)
+                val pad = dp(if (isUltraCompact) 6 else if (isCompact) 8 else 10)
                 setPadding(pad, pad, pad, pad)
             }
-            addView(iv, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.CENTER))
+            addView(iv, FrameLayout.LayoutParams(tileDim, tileDim, Gravity.CENTER))
         }
-        header.addView(iconTile, LinearLayout.LayoutParams(dp(52), dp(52)).apply { rightMargin = dp(16) })
+        header.addView(iconTile, LinearLayout.LayoutParams(tileDim, tileDim).apply {
+            rightMargin = dp(if (isCompact) 10 else 16)
+        })
 
         val titleCol = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -336,41 +354,41 @@ class PlatformOnboardingDialog(
         }
         val t = TextView(activity).apply {
             text = activity.getString(R.string.onboarding_android_title)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isWide) 16f else 18f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isUltraCompact) 14f else if (isCompact) 15.5f else 17.5f)
             setTextColor(Color.WHITE)
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
         }
         val badge = TextView(activity).apply {
             text = activity.getString(R.string.onboarding_android_badge)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isWide) 10f else 11f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 9.5f else 10.5f)
             setTextColor(Color.rgb(52, 211, 153))
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             isSingleLine = true
             val bg = GradientDrawable().apply {
                 setColor(Color.argb(50, 16, 185, 129))
-                cornerRadius = dp(6).toFloat()
+                cornerRadius = dp(5).toFloat()
             }
             background = bg
-            setPadding(dp(6), dp(2), dp(6), dp(2))
+            setPadding(dp(5), dp(1), dp(5), dp(1))
         }
         titleRow.addView(t, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         titleRow.addView(badge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            leftMargin = dp(8)
+            leftMargin = dp(6)
         })
         titleCol.addView(titleRow)
 
         val sub = TextView(activity).apply {
             text = activity.getString(R.string.onboarding_android_sub)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isUltraCompact) 10f else if (isCompact) 11f else 12f)
             setTextColor(Color.rgb(148, 163, 184))
         }
         titleCol.addView(sub, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(2)
+            topMargin = dp(1)
         })
 
         header.addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         card.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(if (isWide) 12 else 18)
+            bottomMargin = dp(if (isUltraCompact) 6 else if (isCompact) 8 else 12)
         })
 
         // Feature list
@@ -389,36 +407,36 @@ class PlatformOnboardingDialog(
                 val dot = TextView(activity).apply {
                     text = "✓"
                     setTextColor(Color.rgb(16, 185, 129))
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 11f else 13f)
                     typeface = Typeface.create("sans-serif", Typeface.BOLD)
                 }
                 val txt = TextView(activity).apply {
                     text = feat
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isUltraCompact) 10f else if (isCompact) 11f else 12f)
                     setTextColor(Color.rgb(203, 213, 225))
-                    setLineSpacing(dp(1).toFloat(), 1.1f)
+                    setLineSpacing(dp(1).toFloat(), 1.05f)
                 }
-                addView(dot, LinearLayout.LayoutParams(dp(18), ViewGroup.LayoutParams.WRAP_CONTENT))
+                addView(dot, LinearLayout.LayoutParams(dp(if (isCompact) 14 else 18), ViewGroup.LayoutParams.WRAP_CONTENT))
                 addView(txt, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             }
             featCol.addView(item, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(if (isWide) 6 else 8)
+                bottomMargin = dp(if (isUltraCompact) 2 else if (isCompact) 4 else 6)
             })
         }
         card.addView(featCol, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(if (isWide) 14 else 18)
+            bottomMargin = dp(if (isUltraCompact) 8 else if (isCompact) 10 else 14)
         })
 
         // Action Button
         val btn = TextView(activity).apply {
             text = activity.getString(R.string.onboarding_android_btn)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isWide) 14f else 15f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isUltraCompact) 12.5f else if (isCompact) 13.5f else 14.5f)
             setTextColor(Color.WHITE)
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             gravity = Gravity.CENTER
             val btnBg = GradientDrawable().apply {
                 colors = intArrayOf(Color.rgb(16, 185, 129), Color.rgb(5, 150, 105))
-                cornerRadius = dp(16).toFloat()
+                cornerRadius = dp(if (isCompact) 12 else 16).toFloat()
             }
             background = btnBg
             setOnClickListener {
@@ -427,7 +445,7 @@ class PlatformOnboardingDialog(
                 onPlatformSelected(PrimaryPlatform.ANDROID)
             }
         }
-        card.addView(btn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(if (isWide) 48 else 54)))
+        card.addView(btn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(if (isUltraCompact) 38 else if (isCompact) 42 else 48)))
 
         return card
     }
