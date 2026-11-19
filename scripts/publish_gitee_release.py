@@ -131,9 +131,13 @@ def upload_files(release_id, files):
 
 
 if __name__ == "__main__":
-    tag = "v0.3.19-pre3"
-    name = "DiPlay v0.3.19-pre3 — 百度 CarLife 协议修复、Android 4.2+ 兼容与双端实测闭环"
-    notes = r"d:\codex\.wt-android-mirroring\docs\RELEASE-NOTES-0.3.19-pre3.md"
-    apk = r"d:\codex\.wt-android-mirroring\mobile\build\outputs\apk\debug\mobile-debug.apk"
-    sha = r"d:\codex\.wt-android-mirroring\checksums\DiPlay-v0.3.19-pre3-hudtest-debug.apk.sha256"
-    publish_release(tag, name, notes, apk, sha)
+    import argparse
+    parser = argparse.ArgumentParser(description="Publish release to Gitee")
+    parser.add_argument("--tag", default="v0.3.19-pre6")
+    parser.add_argument("--name", default="DiPlay v0.3.19-pre6 — 胶囊按钮触控UI优化、录屏授权智能引导与双轨音频方控闭环")
+    parser.add_argument("--notes", default=r"D:\codex\.wt-android-mirroring\docs\RELEASE-NOTES-0.3.19-pre6.md")
+    parser.add_argument("--apk", default=r"D:\codex\.wt-android-mirroring\DiPlay-v0.3.19-pre6-hudtest-debug.apk")
+    parser.add_argument("--sha", default=r"D:\codex\.wt-android-mirroring\checksums\DiPlay-v0.3.19-pre6-hudtest-debug.apk.sha256")
+    args = parser.parse_args()
+
+    publish_release(args.tag, args.name, args.notes, args.apk, args.sha)
