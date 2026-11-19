@@ -825,6 +825,7 @@
     <string name="aa_desktop_open">開啟 Android Auto 桌面</string>
     <string name="carlife_desktop_open">開啟 百度 CarLife</string>
     <string name="carlife_desktop_hint">支援無線 Wi-Fi / 熱點直連與 USB 有線連接。手機開啟「百度 CarLife」App，連入同一網路即可無線鏡像互聯。</string>
+    <string name="carlife_xiaomi_hint">提示：小米/澎湃OS/Android 14 手機請保持亮屏並處於 CarLife+ 介面，並在螢幕錄製授權彈窗中確認【立即開始】。</string>
     <string name="carlife_wireless_title">百度 CarLife 無線連接</string>
     <string name="carlife_wireless_searching">正在自動搜尋手機 (Wi-Fi / 熱點)…</string>
     <string name="carlife_wireless_connecting">正在連接手機 (%s)…</string>

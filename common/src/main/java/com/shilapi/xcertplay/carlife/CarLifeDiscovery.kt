@@ -9,7 +9,9 @@ import java.io.File
 import java.io.FileReader
 import java.net.DatagramPacket
 import java.net.DatagramSocket
+import java.net.Inet4Address
 import java.net.InetSocketAddress
+import java.net.NetworkInterface
 import java.net.Socket
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -19,13 +21,15 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Discovers the phone running Baidu CarLife over Wi-Fi / Hotspot LAN.
  *
  * Strategies:
- * 1. Default Wi-Fi Gateway: when the car is connected to the phone's personal hotspot,
+ * 1. Default Wi-Fi Gateway: when the car connects to the phone's personal hotspot,
  *    the phone is the gateway (e.g. 192.168.43.1).
- * 2. ARP Table (/proc/net/arp): when the phone connects to the car's built-in hotspot,
- *    connected clients appear in the kernel ARP table.
- * 3. UDP Port 7999 Beacon: CarLife App broadcasts "CarlifeHost" beacon packets on port 7999.
- * 4. Emulator Host fallback: 10.0.2.2 on Android QEMU emulators.
- * 5. Quick Port 7240 Probe: verifies that the CarLife CMD server is actually listening.
+ * 2. Local Hotspot Subnet Probe (Android 11+ resilience): when the car opens an AP hotspot,
+ *    /proc/net/arp is blocked by SELinux on Android 11. We detect the car's local AP interface
+ *    IPs and concurrently scan high-probability client DHCP ranges (.2..30 and .100..125).
+ * 3. ARP Table (/proc/net/arp): fallback for Android <= 10.
+ * 4. UDP Port 7999 Beacon: CarLife App broadcasts "CarlifeHost" beacon packets.
+ * 5. Emulator Host fallback: 10.0.2.2 on Android QEMU emulators.
+ * 6. Quick Port 7240 Probe: verifies that the CarLife CMD server is listening.
  *
  * Fully compatible with Android 4.2+ (API 17).
  */
@@ -53,7 +57,32 @@ object CarLifeDiscovery {
     }
 
     /**
-     * Reads /proc/net/arp to find connected Wi-Fi clients when running as AP Hotspot.
+     * Enumerates all local active non-loopback IPv4 addresses (covers AP softap, wlan, eth).
+     */
+    fun getLocalIpv4Addresses(): List<String> {
+        val ips = mutableListOf<String>()
+        runCatching {
+            val interfaces = NetworkInterface.getNetworkInterfaces() ?: return emptyList()
+            while (interfaces.hasMoreElements()) {
+                val iface = interfaces.nextElement()
+                if (iface.isLoopback || !iface.isUp) continue
+                val addrs = iface.inetAddresses
+                while (addrs.hasMoreElements()) {
+                    val addr = addrs.nextElement()
+                    if (addr is Inet4Address && !addr.isLoopbackAddress) {
+                        val host = addr.hostAddress
+                        if (host != null && host != "0.0.0.0" && !host.startsWith("127.")) {
+                            ips.add(host)
+                        }
+                    }
+                }
+            }
+        }
+        return ips
+    }
+
+    /**
+     * Reads /proc/net/arp to find connected Wi-Fi clients when running as AP Hotspot (Android <= 10).
      */
     fun getArpClients(): List<String> {
         val file = File("/proc/net/arp")
@@ -91,7 +120,7 @@ object CarLifeDiscovery {
     /**
      * Checks if the CarLife CMD port (7240) is listening on [host].
      */
-    fun probePort(host: String, port: Int = CARLIFE_CMD_PORT, timeoutMs: Int = 300): Boolean {
+    fun probePort(host: String, port: Int = CARLIFE_CMD_PORT, timeoutMs: Int = 220): Boolean {
         val socket = Socket()
         return try {
             socket.connect(InetSocketAddress(host, port), timeoutMs)
@@ -175,7 +204,7 @@ object CarLifeDiscovery {
             // Try fast probe on known candidates first
             for (candidate in candidates) {
                 if (stopped.get()) break
-                if (probePort(candidate, CARLIFE_CMD_PORT, timeoutMs = 250)) {
+                if (probePort(candidate, CARLIFE_CMD_PORT, timeoutMs = 220)) {
                     if (!stopped.getAndSet(true)) {
                         onFound(candidate)
                         break
@@ -183,17 +212,36 @@ object CarLifeDiscovery {
                 }
             }
 
-            // If candidates didn't reply, check common hotspot subnets (e.g. 192.168.43.1..10)
+            // Subnet concurrent scan (essential for Android 11+ car hotspot and Xiaomi devices)
             if (!stopped.get()) {
-                val gateway = getWifiGatewayIp(context)
-                if (gateway != null && gateway.startsWith("192.168.")) {
-                    val prefix = gateway.substringBeforeLast(".")
-                    for (i in 1..20) {
+                val subnets = LinkedHashSet<String>()
+                val localIps = LinkedHashSet<String>()
+
+                getWifiGatewayIp(context)?.let { gw ->
+                    localIps.add(gw)
+                    if (gw.contains(".")) subnets.add(gw.substringBeforeLast("."))
+                }
+
+                for (lip in getLocalIpv4Addresses()) {
+                    localIps.add(lip)
+                    if (lip.contains(".")) subnets.add(lip.substringBeforeLast("."))
+                }
+
+                // Default hotspot subnets if nothing discovered
+                subnets.add("192.168.43")
+                subnets.add("192.168.50")
+
+                for (prefix in subnets) {
+                    if (stopped.get()) break
+                    // Scan low addresses (.2..30) and high DHCP pool (.100..125)
+                    val targets = (2..30) + (100..125)
+                    for (i in targets) {
                         if (stopped.get()) break
                         val testIp = "$prefix.$i"
-                        if (testIp == gateway) continue
+                        if (localIps.contains(testIp)) continue
+
                         executor.execute {
-                            if (!stopped.get() && probePort(testIp, CARLIFE_CMD_PORT, timeoutMs = 200)) {
+                            if (!stopped.get() && probePort(testIp, CARLIFE_CMD_PORT, timeoutMs = 180)) {
                                 if (!stopped.getAndSet(true)) {
                                     onFound(testIp)
                                 }

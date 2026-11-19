@@ -234,6 +234,7 @@ class CarLifeActivity : Activity() {
         // Wireless Auto-Discovery
         showWaiting(getString(R.string.carlife_wireless_searching))
         waitingTitle.text = getString(R.string.carlife_wireless_title)
+        waitingDetail.text = getString(R.string.carlife_desktop_hint)
         log("Starting CarLife wireless auto-discovery…")
 
         discoveryCloser?.close()
@@ -383,6 +384,7 @@ class CarLifeActivity : Activity() {
             projected = false
             waitingTitle.text = getString(R.string.carlife_disconnected)
             waitingStatus.text = reason
+            waitingDetail.text = getString(R.string.carlife_xiaomi_hint)
             waitingDot.setBackgroundColor(WARN)
             waitingPanel.visibility = View.VISIBLE
             waitingPanel.alpha = 1f

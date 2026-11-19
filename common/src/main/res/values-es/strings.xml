@@ -757,6 +757,7 @@
     <string name="aa_desktop_open">Abrir el escritorio de Android Auto</string>
     <string name="carlife_desktop_open">Abrir Baidu CarLife</string>
     <string name="carlife_desktop_hint">Soporta conexión directa inalámbrica Wi-Fi / Hotspot y cable USB. Abra la aplicación Baidu CarLife en el teléfono y conéctese a la misma red para duplicar de forma inalámbrica.</string>
+    <string name="carlife_xiaomi_hint">Consejo: En teléfonos Xiaomi/HyperOS, mantenga la pantalla encendida y confirme \"Comenzar ahora\" para la captura de pantalla.</string>
     <string name="carlife_wireless_title">Conexión inalámbrica CarLife</string>
     <string name="carlife_wireless_searching">Buscando teléfono en Wi-Fi / Hotspot…</string>
     <string name="carlife_wireless_connecting">Conectando al teléfono (%s)…</string>

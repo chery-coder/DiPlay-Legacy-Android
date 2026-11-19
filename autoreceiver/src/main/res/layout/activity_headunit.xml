@@ -75,14 +75,17 @@
             <Button
                 android:id="@+id/disconnect_button"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:background="?android:attr/selectableItemBackground"
-                android:paddingStart="24dp"
-                android:paddingEnd="24dp"
+                android:layout_height="44dp"
+                android:layout_marginTop="20dp"
+                android:background="@drawable/da_capsule_button_bg"
+                android:paddingStart="28dp"
+                android:paddingEnd="28dp"
                 android:text="@string/no_connection_exit"
                 android:textColor="@android:color/white"
-                android:textSize="16sp"
+                android:textSize="14.5sp"
+                android:fontFamily="sans-serif-medium"
+                android:textAllCaps="false"
+                android:gravity="center"
                 android:visibility="visible" />
         </LinearLayout>
 

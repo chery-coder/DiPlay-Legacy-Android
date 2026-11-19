@@ -8,6 +8,7 @@ import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -656,34 +657,67 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
             val bar = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setBackgroundColor(0xE6000000.toInt())
-                setPadding(dp(16), dp(10), dp(16), dp(10))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0xCC0E1520.toInt())
+                    setStroke(dp(1), 0x33BED2F0)
+                    cornerRadius = dp(16).toFloat()
+                }
+                setPadding(dp(18), dp(10), dp(18), dp(10))
             }
             val label = TextView(this).apply {
                 text = getString(R.string.renderer_confirm_question)
                 setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
-            val yes = Button(this).apply {
-                text = getString(R.string.renderer_confirm_yes)
-                setOnClickListener {
-                    settings.pendingRendererConfirm = false
-                    rendererConfirmResolved = true
-                    dismissRendererConfirmBanner()
+            fun makeBannerBtn(title: String, isPrimary: Boolean, action: () -> Unit) = TextView(this).apply {
+                text = title
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                gravity = Gravity.CENTER
+                isSingleLine = true
+                setPadding(dp(18), dp(8), dp(18), dp(8))
+                val bg = android.graphics.drawable.StateListDrawable().apply {
+                    val r = dp(18).toFloat()
+                    val pColor = if (isPrimary) Color.rgb(37, 99, 235) else Color.argb(80, 255, 255, 255)
+                    val nColor = if (isPrimary) Color.rgb(59, 130, 246) else Color.argb(45, 255, 255, 255)
+                    val pressed = android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = r
+                        setColor(pColor)
+                    }
+                    val normal = android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = r
+                        setColor(nColor)
+                        setStroke(dp(1), Color.argb(60, 255, 255, 255))
+                    }
+                    addState(intArrayOf(android.R.attr.state_pressed), pressed)
+                    addState(intArrayOf(), normal)
                 }
+                background = bg
+                setOnClickListener { action() }
             }
-            val switch = Button(this).apply {
-                text = getString(R.string.renderer_confirm_switch)
-                setOnClickListener { cycleRenderer() }
+            val yes = makeBannerBtn(getString(R.string.renderer_confirm_yes), isPrimary = true) {
+                settings.pendingRendererConfirm = false
+                rendererConfirmResolved = true
+                dismissRendererConfirmBanner()
+            }
+            val switch = makeBannerBtn(getString(R.string.renderer_confirm_switch), isPrimary = false) {
+                cycleRenderer()
             }
             bar.addView(label)
-            bar.addView(yes)
-            bar.addView(switch)
+            bar.addView(yes, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            bar.addView(switch, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = dp(10)
+            })
             bar.layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM
-            )
+            ).apply {
+                val m = dp(16)
+                setMargins(m, m, m, m)
+            }
             container.addView(bar)
             rendererBanner = bar
             bar.bringToFront()

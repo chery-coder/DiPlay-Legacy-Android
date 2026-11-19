@@ -769,6 +769,7 @@
     <string name="aa_desktop_open">Відкрити робочий стіл Android Auto</string>
     <string name="carlife_desktop_open">Відкрити Baidu CarLife</string>
     <string name="carlife_desktop_hint">Підтримує пряме бездротове підключення Wi-Fi / Точка доступу та USB-кабель. Відкрийте програму Baidu CarLife на телефоні та підключіться до тієї ж мережі для бездротового віддзеркалення.</string>
+    <string name="carlife_xiaomi_hint">Порада: На смартфонах Xiaomi/HyperOS тримайте екран увімкненим та підтвердьте дозвіл на запис екрана «Почати зараз».</string>
     <string name="carlife_wireless_title">Бездротове підключення CarLife</string>
     <string name="carlife_wireless_searching">Пошук телефону у Wi-Fi / Точці доступу…</string>
     <string name="carlife_wireless_connecting">Підключення до телефону (%s)…</string>

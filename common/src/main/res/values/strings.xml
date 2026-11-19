@@ -875,6 +875,7 @@
     <string name="aa_desktop_open">Open the Android Auto desktop</string>
     <string name="carlife_desktop_open">Open Baidu CarLife</string>
     <string name="carlife_desktop_hint">Supports wireless Wi-Fi / Hotspot direct connection and USB cable. Open Baidu CarLife App on phone and join the same network to mirror wirelessly.</string>
+    <string name="carlife_xiaomi_hint">Tip: On Xiaomi/HyperOS/Android 14 phones, keep screen on with CarLife+ in foreground, and confirm \"Start now\" for screen capture authorization.</string>
     <string name="carlife_wireless_title">Wireless CarLife</string>
     <string name="carlife_wireless_searching">Searching for phone on Wi-Fi / Hotspot…</string>
     <string name="carlife_wireless_connecting">Connecting to phone (%s)…</string>

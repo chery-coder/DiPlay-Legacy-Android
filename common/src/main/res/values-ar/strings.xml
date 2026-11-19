@@ -757,6 +757,7 @@
     <string name="aa_desktop_open">فتح سطح مكتب Android Auto</string>
     <string name="carlife_desktop_open">فتح Baidu CarLife</string>
     <string name="carlife_desktop_hint">يدعم الاتصال اللاسلكي عبر Wi-Fi / نقطة الاتصال وكابل USB. افتح تطبيق Baidu CarLife على الهاتف واتصل بنفس الشبكة للنسخ المتطابق لاسلكيًا.</string>
+    <string name="carlife_xiaomi_hint">ملاحظة: في هواتف Xiaomi/HyperOS، اترك الشاشة قيد التشغيل ووافق على إذن تسجيل الشاشة "ابدأ الآن".</string>
     <string name="carlife_wireless_title">اتصال CarLife اللاسلكي</string>
     <string name="carlife_wireless_searching">جاري البحث عن الهاتف على Wi-Fi / نقطة الاتصال…</string>
     <string name="carlife_wireless_connecting">جاري الاتصال بالهاتف (%s)…</string>
