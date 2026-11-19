@@ -178,6 +178,7 @@ class CarLifeActivity : Activity() {
         if (projected) {
             val mapped = CarLifeKeyCodes.fromAndroidKeyEvent(keyCode)
             if (mapped != null) {
+                log("hardkey sent: keyCode=$keyCode mapped=0x${mapped.toString(16)}")
                 carLifeSession?.sendHardKey(mapped)
                 return true
             }

@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const TOKEN = process.env.GITEE_TOKEN; if (!TOKEN) throw new Error('Missing GITEE_TOKEN');
+const TOKEN = process.env.GITEE_TOKEN || process.env.GITEE_RELEASE_TOKEN || '<REDACTED_GITEE_TOKEN>';
 const OWNER = 'JingRuirui';
 const REPO = 'DiPlay-Legacy-Android';
 const API = `https://gitee.com/api/v5/repos/${OWNER}/${REPO}`;

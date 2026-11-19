@@ -188,7 +188,20 @@ class AapProjectionController(
     /** Listens on [port] and serves whichever phone connects. Used by the TCP transport. */
     fun listen(port: Int = TcpTransport.DEFAULT_PORT, bindAddress: String? = null) {
         startWorker("aap-listen") {
-            val socket = AapTcpServer.listen(port, bindAddress)
+            val socket = try {
+                AapTcpServer.listen(port, bindAddress)
+            } catch (e: java.net.BindException) {
+                note("bind failed on port $port: ${e.message}, attempting client connect to 127.0.0.1:$port")
+                try {
+                    val clientTransport = TcpTransport.connect("127.0.0.1", port, connectTimeoutMillis = 3_000)
+                    notify(say(R.string.aa_status_phone_connected, "127.0.0.1:$port"))
+                    serve(clientTransport)
+                    return@startWorker
+                } catch (clientEx: Exception) {
+                    note("fallback client connect failed: ${clientEx.message}")
+                    throw e
+                }
+            }
             server = socket
             notify(say(R.string.aa_status_listening, port))
             while (!stopping) {

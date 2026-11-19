@@ -123,4 +123,26 @@ class CarLifeProtoTest {
         val decoded = CarLifeProto.decodeDeviceInfo(unknown + model)
         assertEquals("HU", decoded.model)
     }
+
+    @Test
+    fun audioInitInfoDecodesCorrectly() {
+        // Tag 1 (sampleRate) = 48000 (0xbb80 -> 0x80, 0xf7, 0x02)
+        // Tag 2 (channel) = 2 (0x10, 0x02)
+        // Tag 3 (sampleBits) = 16 (0x18, 0x10)
+        val writer = CarLifeWire.Writer()
+            .int32(1, 48000)
+            .int32(2, 2)
+            .int32(3, 16)
+        val payload = writer.build()
+        val info = decodeAudioInitInfo(payload)
+        assertEquals(48000, info.sampleRate)
+        assertEquals(2, info.channel)
+        assertEquals(16, info.sampleBits)
+
+        // Empty payload falls back to default
+        val def = decodeAudioInitInfo(byteArrayOf(), defaultRate = 16000, defaultChannels = 1, defaultBits = 16)
+        assertEquals(16000, def.sampleRate)
+        assertEquals(1, def.channel)
+        assertEquals(16, def.sampleBits)
+    }
 }

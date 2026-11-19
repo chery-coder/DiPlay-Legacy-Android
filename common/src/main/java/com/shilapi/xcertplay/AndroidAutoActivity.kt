@@ -316,24 +316,42 @@ class AndroidAutoActivity : Activity(), AapProjectionController.Listener {
         }
         column.addView(waitingDetail)
 
-        val actions = LinearLayout(this).apply {
+        val actionsRow1 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, dp(28), 0, 0)
+            setPadding(0, dp(24), 0, 0)
         }
-        actions.addView(
+        actionsRow1.addView(
+            capsuleButton(getString(R.string.carlife_retry), quiet = true) {
+                controller?.stop()
+                startFrom(intent)
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42)).apply {
+                rightMargin = dp(12)
+            },
+        )
+        actionsRow1.addView(
             capsuleButton(getString(R.string.carlife_wireless_manual_ip), quiet = true) { showIpConfigDialog() },
-            LinearLayout.LayoutParams(dp(132), dp(46)).apply { rightMargin = dp(12) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42)),
         )
-        actions.addView(
+        column.addView(actionsRow1)
+
+        val actionsRow2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, 0)
+        }
+        actionsRow2.addView(
             capsuleButton(getString(R.string.aa_desktop_leave)) { finish() },
-            LinearLayout.LayoutParams(dp(132), dp(46)).apply { rightMargin = dp(12) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42)).apply {
+                rightMargin = dp(12)
+            },
         )
-        actions.addView(
+        actionsRow2.addView(
             capsuleButton(getString(R.string.aa_desktop_show_log), quiet = true) { toggleLog() },
-            LinearLayout.LayoutParams(dp(96), dp(46)),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42)),
         )
-        column.addView(actions)
+        column.addView(actionsRow2)
 
         val wrap = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
