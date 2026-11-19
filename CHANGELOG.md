@@ -1,3 +1,12 @@
+# DiPlay 0.3.19-pre6 (Pre-release) — 2026-11-19
+
+- Refined CarLife & Android Auto connection waiting UI: added 18dp horizontal safety padding to `capsuleButton`, expanded button margin to 12dp, and enforced single-line centering to eliminate capsule-edge text clipping.
+- Added smart screen-casting permission guidance: automatically updates waiting status detail to prompt drivers to confirm screen recording/casting permissions on phones (e.g. Xiaomi HyperOS / Android 14) when waiting for first video frame.
+- Strengthened domestic phone compatibility: verified and documented Xiaomi Civi 4 Pro / HyperOS background popup and media projection authorization workflows.
+- Completed full audio dual-channel (MEDIA music + TTS guidance) and steering-wheel controls (方控) integration loop.
+
+See [v0.3.19-pre6 release notes](docs/RELEASE-NOTES-0.3.19-pre6.md) for details.
+
 # DiPlay 0.3.19-pre5 (Pre-release) — 2026-11-19
 
 - Landed dual-track Android phone projection strategy: unified AAP projection desktop (AARE / head-unit server) and Baidu CarLife protocols across wireless LAN and wired links.
