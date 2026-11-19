@@ -1,3 +1,13 @@
+# DiPlay 0.3.19-pre8 (Pre-release) — 2026-11-19
+
+- Added first-run platform onboarding guidance dialog: intuitive cockpit selection between Apple iOS (CarPlay) and Android Interconnect (CarLife+ / Android Auto) on initial launch.
+- Implemented primary phone platform preference persistence: stores choice in SharedPreferences to route directly to dedicated home screens on boot, with a switcher dialog in Settings > Connection.
+- Landed official system vector logos: replaced concept pseudo-3D fruit apple and toy robot with standard white Apple bitten silhouette () and Android Bugdroid head VectorDrawables on brand gradient tiles.
+- Multi-tier automotive display adaptation for legacy head-units: tuned padding, gaps, and button typography to fit 800×480 and 1024×600 aftermarket screens without clipping, text wrap, or vertical scrolling.
+- Modernized Android Interconnect home screen with dual-card layout and instant "Switch to iOS / CarPlay" capsule action.
+
+See [v0.3.19-pre8 release notes](docs/RELEASE-NOTES-0.3.19-pre8.md) for details.
+
 # DiPlay 0.3.19-pre7 (Pre-release) — 2026-11-19
 
 - Resolved AAP (Android Auto) 5277 port conflicts: automatically falls back to client dialing to 127.0.0.1:5277 upon `EADDRINUSE` to seamlessly pair with local AARE or head-unit projection daemons.
