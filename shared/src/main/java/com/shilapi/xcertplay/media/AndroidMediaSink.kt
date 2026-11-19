@@ -1270,6 +1270,7 @@ private class VideoDecoder(
     // must carry SPS/PPS in-band or it fails to decode. Set on configure.
     private var inBandSpsPps: ByteArray? = null
     private var duplicateConfigLogged = false
+    private var surfaceInvalidLogged = false
     private var failureReports = 0
     private val referenceChain = VideoReferenceChain()
     private var lastKeyFrameRequestNs = 0L
@@ -1492,6 +1493,21 @@ private class VideoDecoder(
         releaseDecoder()
         referenceChain.reset()
         val surface = outputSurface ?: return
+        if (!surface.isValid()) {
+            // IKU53B: after the SurfaceView surface is destroyed (Activity
+            // stopped), the worker can still hold the dead surface while
+            // frames keep arriving; every rebuild then throws
+            // IllegalArgumentException out of native_configure, for every
+            // codec, forever. Wait quietly for a live surface instead of
+            // hammering the OMX layer. Logged once per episode.
+            if (!surfaceInvalidLogged) {
+                surfaceInvalidLogged = true
+                Log.w(TAG, "video decoder surface invalid; waiting for a live surface")
+                report("decoder surface invalid; waiting for a live surface")
+            }
+            return
+        }
+        surfaceInvalidLogged = false
         val codec = config.codec
         val codecData = config.codecData
         val mime = if (codec == VideoCodec.H265) MediaFormat.MIMETYPE_VIDEO_HEVC
