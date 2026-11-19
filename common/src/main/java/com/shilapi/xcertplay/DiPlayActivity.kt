@@ -790,18 +790,19 @@ class DiPlayActivity : ComponentActivity() {
     }
 
     private fun androidHome(content: LinearLayout) {
-        val wide = resources.configuration.screenWidthDp >= 850
+        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val wide = isLandscape || resources.configuration.screenWidthDp >= 600
         val compact = isCompactLayout
 
         // 1. Top Header Row: Page Title + Subtitle + Switch to iOS Button
         val headerRow = row().apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, dp(20))
+            setPadding(0, 0, 0, dp(if (isLandscape) 14 else 20))
         }
 
         val titleCol = column()
         val titleLine = row().apply { gravity = Gravity.CENTER_VERTICAL }
-        titleLine.addView(label(getString(R.string.android_home_title), if (wide) 32 else 24, TEXT, true))
+        titleLine.addView(label(getString(R.string.android_home_title), if (wide) 28 else 24, TEXT, true))
         val badge = TextView(this).apply {
             text = getString(R.string.android_home_badge)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
@@ -830,7 +831,7 @@ class DiPlayActivity : ComponentActivity() {
             }.show()
         }
         headerRow.addView(switchIosBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(if (compact) 44 else 50)))
-        content.addView(headerRow)
+        content.addView(headerRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         // 2. Dual Service Cards (CarLife+ & Android Auto)
         val cardsRow = if (wide) row() else column()

@@ -910,14 +910,14 @@
     <string name="onboarding_title">Select Your Primary Phone Platform</string>
     <string name="onboarding_subtitle">DiPlay supports both Apple iOS and Android dual platforms. Choose your preferred phone system; DiPlay will configure the dedicated home screen and channels (can be changed in Settings anytime):</string>
     <string name="onboarding_ios_title">Apple iOS Interconnect</string>
-    <string name="onboarding_ios_badge">Native CarPlay</string>
+    <string name="onboarding_ios_badge">Native</string>
     <string name="onboarding_ios_sub">Apple Wireless &amp; Wired CarPlay</string>
     <string name="onboarding_ios_feat1">Wireless Instant Connect: Bluetooth auth with 5GHz Wi-Fi</string>
     <string name="onboarding_ios_feat2">Complete Apple Ecosystem: Apple Music, Maps, Calls</string>
     <string name="onboarding_ios_feat3">Vehicle Integration: Wheel keys, Siri, Cluster Map</string>
     <string name="onboarding_ios_btn">Set as Primary · Launch CarPlay</string>
     <string name="onboarding_android_title">Android Interconnect</string>
-    <string name="onboarding_android_badge">Broad Compatibility</string>
+    <string name="onboarding_android_badge">Universal</string>
     <string name="onboarding_android_sub">Baidu CarLife+ Socket &amp; Android Auto</string>
     <string name="onboarding_android_feat1">Wide Compatibility: Huawei, Xiaomi, OPPO, vivo, Honor</string>
     <string name="onboarding_android_feat2">Direct LAN Socket: Wi-Fi / Hotspot without Root or ADB</string>
@@ -946,5 +946,5 @@
     <string name="android_home_carlife_launch">Launch CarLife Casting</string>
     <string name="android_home_carlife_manual_ip">Enter Phone IP</string>
     <string name="android_home_aa_launch">Launch Android Auto</string>
-    <string name="android_home_aa_help">Connection Help</string>
+    <string name="android_home_aa_help">Help</string>
 </resources>

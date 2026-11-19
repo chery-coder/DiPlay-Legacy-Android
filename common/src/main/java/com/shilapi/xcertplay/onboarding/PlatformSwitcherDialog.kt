@@ -45,6 +45,13 @@ class PlatformSwitcherDialog(
         setContentView(buildView())
     }
 
+    override fun onStart() {
+        super.onStart()
+        val dm = activity.resources.displayMetrics
+        val targetWidth = (dm.widthPixels * 0.92f).toInt().coerceAtMost(dp(540))
+        window?.setLayout(targetWidth, ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+
     private fun dp(v: Int): Int = (v * activity.resources.displayMetrics.density).toInt()
 
     private fun buildView(): View {
@@ -193,15 +200,7 @@ class PlatformSwitcherDialog(
 
         updateSelectionState()
 
-        val wide = activity.resources.configuration.screenWidthDp >= 640
-        return FrameLayout(activity).apply {
-            val lp = FrameLayout.LayoutParams(if (wide) dp(620) else ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                gravity = Gravity.CENTER
-                val margin = dp(20)
-                setMargins(margin, margin, margin, margin)
-            }
-            addView(root, lp)
-        }
+        return root
     }
 
     private fun buildOptionItem(
