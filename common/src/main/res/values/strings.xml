@@ -871,4 +871,23 @@
     <string name="settings_phone_alias_hint">Custom name (e.g. Work phone)</string>
     <string name="settings_delete_phone">Delete device</string>
     <string name="settings_delete_phone_confirm">Remove this phone from the saved list?</string>
+    <string name="settings_audio_route_source">Audio source</string>
+    <string name="settings_audio_route_source_description">Audio stream selection when both wired and wireless links are connected; takes effect at next connection.</string>
+    <string name="settings_route_source_auto">Auto (wired preferred)</string>
+    <string name="settings_route_source_wired_only">Wired only</string>
+    <string name="settings_route_source_wireless_only">Wireless only</string>
+    <string name="settings_video_route_source_experimental">Video source (experimental)</string>
+    <string name="settings_video_route_source_description">Video stream selection when both wired and wireless links are connected; takes effect at next connection.</string>
+    <string name="settings_dual_link_arbiter_experimental">Dual-link arbitration (experimental)</string>
+    <string name="settings_dual_link_arbiter_description">Arbitrates dual-link streams on the rendering side to prevent duplicate audio when both wired and wireless links are up.</string>
+    <string name="settings_audio_recovery_experimental">Audio stall recovery (experimental)</string>
+    <string name="settings_audio_recovery_description">Automatically reopens stalled audio renderers when packets flow after a call without touching the session.</string>
+    <string name="settings_restart_onboarding">Restart connection onboarding</string>
+    <string name="settings_connect_wired">Wired connection</string>
+    <string name="settings_connect_wireless">Wireless connection</string>
+    <string name="settings_connect_wired_hint">Connect your iPhone using a USB cable</string>
+    <string name="settings_connect_wireless_hint">Keep your iPhone nearby with Bluetooth and Wi-Fi on</string>
+    <string name="settings_onboarding_next">Next</string>
+    <string name="settings_onboarding_skip">Skip</string>
+    <string name="settings_onboarding_start">Start connecting</string>
 </resources>

@@ -82,6 +82,8 @@ import com.shilapi.xcertplay.airplay.AirPlaySafeArea
 import com.shilapi.xcertplay.airplay.AirPlaySession
 import com.shilapi.xcertplay.airplay.AirPlaySessionListener
 import com.shilapi.xcertplay.airplay.CarPlayMediaEngine
+import com.shilapi.xcertplay.airplay.MediaRouteArbiter
+import com.shilapi.xcertplay.airplay.RoutePreference
 import com.shilapi.xcertplay.airplay.SafeAreaRect
 import com.shilapi.xcertplay.host.R
 import com.shilapi.xcertplay.location.AndroidCarPlayLocationProvider
@@ -565,6 +567,10 @@ class CarPlayHostActivity : ComponentActivity() {
     private var statusScrollView: ScrollView? = null
     private var stageStatusView: TextView? = null
     private var stageDiagnosticView: TextView? = null
+    private var dualModeEntryRow: LinearLayout? = null
+    private var wiredEntryCard: TextView? = null
+    private var wirelessEntryCard: TextView? = null
+    private var onboardingPrompted = false
     private var stageStartedAtMillis = 0L
     private var stageWatchdogGeneration = 0
     private val chainStageTracker = ChainStageTracker()
@@ -578,6 +584,49 @@ class CarPlayHostActivity : ComponentActivity() {
     private var hotspotStatusView: TextView? = null
     private var manualHotspotFields: View? = null
     private var hostapdHotspotFields: View? = null
+
+    private fun updateDualModeEntrySelection() {
+        val colors = WaitingScreenColors.of(hostAppNight)
+        val wiredActive = !wirelessEnabled
+        val pillBgColor = if (hostAppNight) Color.rgb(24, 30, 42) else Color.rgb(218, 224, 233)
+        val pillStrokeColor = if (hostAppNight) Color.rgb(45, 55, 72) else Color.rgb(200, 208, 218)
+        dualModeEntryRow?.background = GradientDrawable().apply {
+            setColor(pillBgColor)
+            setStroke(dp(1), pillStrokeColor)
+            cornerRadius = dp(22).toFloat()
+        }
+        val activeBgColor = if (hostAppNight) Color.rgb(41, 121, 255) else Color.rgb(26, 115, 232)
+        val inactiveTextColor = colors.secondary
+
+        wiredEntryCard?.apply {
+            if (wiredActive) {
+                setTextColor(Color.WHITE)
+                background = GradientDrawable().apply {
+                    setColor(activeBgColor)
+                    cornerRadius = dp(18).toFloat()
+                }
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            } else {
+                setTextColor(inactiveTextColor)
+                background = null
+                typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            }
+        }
+        wirelessEntryCard?.apply {
+            if (!wiredActive) {
+                setTextColor(Color.WHITE)
+                background = GradientDrawable().apply {
+                    setColor(activeBgColor)
+                    cornerRadius = dp(18).toFloat()
+                }
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            } else {
+                setTextColor(inactiveTextColor)
+                background = null
+                typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            }
+        }
+    }
     private var hostapdErrorView: TextView? = null
     private var existingWifiFields: View? = null
     private var existingWifiErrorView: TextView? = null
@@ -1241,6 +1290,12 @@ class CarPlayHostActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (!AirPlayPersistence.loadOnboardingCompleted(this) && !onboardingPrompted) {
+            onboardingPrompted = true
+            startActivity(Intent(this, DiPlayActivity::class.java).apply {
+                putExtra("page", "onboarding")
+            })
+        }
         UsbBtPairingUiRouter.register(this)
         if (CarPlayBackgroundSession.hasSession()) {
             appendLog("Activity resumed while CarPlay controller is retained")
@@ -1943,6 +1998,54 @@ class CarPlayHostActivity : ComponentActivity() {
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }
         panel.addView(title)
+        // IKTCRS §3: dual connection entries on home panel
+        val modeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+        }
+        val wiredBtn = TextView(this).apply {
+            text = getString(R.string.settings_connect_wired)
+            isSingleLine = true
+            textSize = 14f
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                if (wirelessEnabled) {
+                    wirelessEnabled = false
+                    AirPlayPersistence.saveWirelessEnabled(this@CarPlayHostActivity, false)
+                    updateDualModeEntrySelection()
+                    restartCarPlay("switching to wired from home entry card")
+                }
+            }
+        }
+        val wirelessBtn = TextView(this).apply {
+            text = getString(R.string.settings_connect_wireless)
+            isSingleLine = true
+            textSize = 14f
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                if (!wirelessEnabled) {
+                    wirelessEnabled = true
+                    AirPlayPersistence.saveWirelessEnabled(this@CarPlayHostActivity, true)
+                    updateDualModeEntrySelection()
+                    restartCarPlay("switching to wireless from home entry card")
+                }
+            }
+        }
+        wiredEntryCard = wiredBtn
+        wirelessEntryCard = wirelessBtn
+        modeRow.addView(wiredBtn, LinearLayout.LayoutParams(0, -1, 1f))
+        modeRow.addView(wirelessBtn, LinearLayout.LayoutParams(0, -1, 1f))
+        dualModeEntryRow = modeRow
+        updateDualModeEntrySelection()
+        panel.addView(modeRow, LinearLayout.LayoutParams(dp(300), dp(44)).apply {
+            topMargin = dp(14)
+            bottomMargin = dp(10)
+        })
         val stage = TextView(this).apply {
             text = getString(R.string.getting_carplay_ready)
             gravity = Gravity.CENTER
@@ -2038,6 +2141,7 @@ class CarPlayHostActivity : ComponentActivity() {
             chainHint.setTextColor(colors.secondary)
             instructions.setTextColor(colors.secondary)
             gestureHint.setTextColor(colors.secondary)
+            updateDualModeEntrySelection()
         }
         hostAppNight = resolveAppNight(
             AirPlayPersistence.loadAppThemeMode(this),
@@ -4738,15 +4842,26 @@ class CarPlayHostActivity : ComponentActivity() {
             callMicCompatibility = AirPlayPersistence.loadCallMicCompatibility(this),
             // Only a SurfaceView honours release timestamps; smooth video always selects one.
             videoPacingDelayMillis = if (smoothVideo) smoothVideoDelayMillis(fps) else 0,
+            audioRecoveryEnabled = AirPlayPersistence.loadAudioRecoveryEnabled(this),
         )
     }
 
-    private fun createMediaEngine(sink: AndroidMediaSink): CarPlayMediaEngine =
-        CarPlayMediaEngine(
+    private fun createMediaEngine(sink: AndroidMediaSink): CarPlayMediaEngine {
+        val arbiter = MediaRouteArbiter(
+            enabled = AirPlayPersistence.loadDualLinkArbiterEnabled(this),
+            audioPreference = AirPlayPersistence.loadAudioRoutePreference(this),
+            videoPreference = AirPlayPersistence.loadVideoRoutePreference(this),
+            logDiagnostic = { message ->
+                sessionLog?.append(formattedLogLine(message, System.currentTimeMillis()))
+            },
+        )
+        return CarPlayMediaEngine(
             sink = sink,
             microphoneEnabled = microphoneAvailable,
             audioCaptureDirectory = audioCaptureDirectory(),
+            routeArbiter = arbiter,
         )
+    }
 
     private fun createSessionListener(controllerGeneration: Int): AirPlaySessionListener =
         object : AirPlaySessionListener {
@@ -4759,6 +4874,7 @@ class CarPlayHostActivity : ComponentActivity() {
                     }
                     activeAirPlaySession = session
                     CarPlayBackgroundSession.active = true
+                    dualModeEntryRow?.visibility = View.GONE
                     reconnectAttempts = 0
                     clearStartupRetryStop()
                     logThemeState(ThemeModeDiagnostics.Source.SESSION_ACTIVE, resources.configuration)
@@ -4841,6 +4957,7 @@ class CarPlayHostActivity : ComponentActivity() {
                     }
                     activeAirPlaySession = null
                     CarPlayBackgroundSession.active = false
+                    dualModeEntryRow?.visibility = View.VISIBLE
                     if (menuOpen) {
                         recoveryPendingAfterMenu = true
                         return@runOnUiThread

@@ -1,4 +1,4 @@
-package com.shilapi.xcertplay
+﻿package com.shilapi.xcertplay
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,7 +13,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [28])
 class DiPlayUpdateClientTest {
     private val name = "DiPlay-v0.2.34-legacy-release.apk"
-    private val prefix = "https://github.com/programmerguohuajing/DiPlay-Legacy-Android/releases/download/v0.2.34/"
+    private val prefix = "https://github.com/CheryMark/DiPlay-Legacy-Android/releases/download/v0.2.34/"
 
     @Test fun legacyHttpOnlyAllowsTls12NeverSsl3() {
         val spec = DiPlayUpdateClient.legacyTlsSpec()
@@ -168,3 +168,4 @@ class DiPlayUpdateClientTest {
         })
     }.toString()
 }
+

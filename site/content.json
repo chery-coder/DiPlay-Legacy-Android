@@ -1,4 +1,4 @@
-{
+﻿{
   "en": {
     "name": "English",
     "dir": "ltr",
@@ -45,7 +45,7 @@
     "footer": "Independent project based on xcertplay, with interface design from DiAuto. Not affiliated with Apple or BYD. CarPlay and its icon belong to Apple Inc.",
     "supportScope": "Focused on compatibility with older Android head units (Allwinner T3, MediaTek MT3561, Rockchip, Qualcomm, Intel x86) across various car models.",
     "diagnosticsTitle": "Issue Reports & Diagnostics",
-    "diagnosticsText": "If you encounter issues, save a diagnostic report in Settings → Diagnostics and file an issue on GitHub: https://github.com/programmerguohuajing/DiPlay-Legacy-Android/issues",
+    "diagnosticsText": "If you encounter issues, save a diagnostic report in Settings → Diagnostics and file an issue on GitHub: https://github.com/CheryMark/DiPlay-Legacy-Android/issues",
     "newIssue": "Create a new issue"
   },
   "ar": {
@@ -290,7 +290,7 @@
     "footer": "基于 xcertplay 的独立项目，界面设计源自 DiAuto。与 Apple 或比亚迪无隶属关系。CarPlay 及其图标归 Apple Inc. 所有。",
     "supportScope": "重点优化老款 Android 车机（包括全志 T3、联发科 MT3561、高通、瑞芯微、展讯、Intel x86 车机等），支持比亚迪、日产奇骏等各类车型有线与无线连接。",
     "diagnosticsTitle": "问题反馈与日志收集",
-    "diagnosticsText": "如遇到连接异常，请在“设置 → 诊断”中保存诊断报告，并在 GitHub Issues 中提交反馈：https://github.com/programmerguohuajing/DiPlay-Legacy-Android/issues",
+    "diagnosticsText": "如遇到连接异常，请在“设置 → 诊断”中保存诊断报告，并在 GitHub Issues 中提交反馈：https://github.com/CheryMark/DiPlay-Legacy-Android/issues",
     "newIssue": "新建问题"
   },
   "zh-Hant": {
@@ -340,6 +340,6 @@
       "車機熱點射頻異常重載容災加固，失敗路徑自動回退至提權服務守護行程執行恢復（IKVWMF）。"
     ],
     "diagnosticsTitle": "問題回報與日誌收集",
-    "diagnosticsText": "如遇到連線異常，請在「設定 → 診斷」中儲存診斷報告，並在 GitHub Issues 中提交回報：https://github.com/programmerguohuajing/DiPlay-Legacy-Android/issues"
+    "diagnosticsText": "如遇到連線異常，請在「設定 → 診斷」中儲存診斷報告，並在 GitHub Issues 中提交回報：https://github.com/CheryMark/DiPlay-Legacy-Android/issues"
   }
 }

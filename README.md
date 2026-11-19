@@ -1,4 +1,4 @@
-# DiPlay Legacy Android
+﻿# DiPlay Legacy Android
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
@@ -14,13 +14,13 @@
 
 > **BYD support scope:** These projects focus on BYD cars. They may work on other brands, but other brands are unsupported and there are no plans to add support or fix brand-specific incompatibilities.
 
-[Download & website](https://programmerguohuajing.github.io/DiPlay-Legacy-Android/) · [Releases](https://github.com/programmerguohuajing/DiPlay-Legacy-Android/releases) · [Report a problem](https://github.com/programmerguohuajing/DiPlay-Legacy-Android/issues/new/choose)
+[Download & website](https://CheryMark.github.io/DiPlay-Legacy-Android/) · [Releases](https://github.com/CheryMark/DiPlay-Legacy-Android/releases) · [Report a problem](https://github.com/CheryMark/DiPlay-Legacy-Android/issues/new/choose)
 
 ![DiPlay home](site/assets/home.png)
 
 ## Current release — 0.2.88
 
-Install on the **car**, not the iPhone. No jailbreak, dongle, Mac, account or authentication server is required for use. Core CarPlay does not require ADB; optional dashboard, battery, wheel-speed and parked-video features do. Your head unit must permit APK installation. The APK installs on Android 4.2+ (API 17); the tested legacy baseline is Android 4.4 through 6.0, and it also runs on current Android versions. Wireless supports Wi-Fi Direct, the car's own hotspot, Existing Wi-Fi / Same LAN, and — on rooted units whose framework cannot open a hotspot at all — an experimental root hostapd mode (Settings → Advanced). Android 9 Wi-Fi Direct uses a firmware-dependent legacy path with generated group credentials and unverified requested frequency; see [Android 9 Wi-Fi Direct](docs/ANDROID9_WIFI_DIRECT.md). Android 10+ verifies its negotiated group frequency. See [Releases](https://github.com/programmerguohuajing/DiPlay-Legacy-Android/releases) for the current version and its notes.
+Install on the **car**, not the iPhone. No jailbreak, dongle, Mac, account or authentication server is required for use. Core CarPlay does not require ADB; optional dashboard, battery, wheel-speed and parked-video features do. Your head unit must permit APK installation. The APK installs on Android 4.2+ (API 17); the tested legacy baseline is Android 4.4 through 6.0, and it also runs on current Android versions. Wireless supports Wi-Fi Direct, the car's own hotspot, Existing Wi-Fi / Same LAN, and — on rooted units whose framework cannot open a hotspot at all — an experimental root hostapd mode (Settings → Advanced). Android 9 Wi-Fi Direct uses a firmware-dependent legacy path with generated group credentials and unverified requested frequency; see [Android 9 Wi-Fi Direct](docs/ANDROID9_WIFI_DIRECT.md). Android 10+ verifies its negotiated group frequency. See [Releases](https://github.com/CheryMark/DiPlay-Legacy-Android/releases) for the current version and its notes.
 
 - Wired USB and wireless CarPlay with local authentication.
 - BYD HUD navigation with arrows, distance and street names on verified firmware.
@@ -48,7 +48,7 @@ Earlier releases were tested on the development DiLink5.1 car: live windshield g
 
 See [0.2.14 release notes](docs/RELEASE-NOTES-0.2.14.md) and [validation](docs/VALIDATION.md) for contribution links and remaining physical tests. General stutter, calls/Siri, decoder and model-specific reports still need current-device evidence. [0.2.13 notes](docs/RELEASE-NOTES-0.2.13.md) remain available as historical guidance.
 
-If a problem remains, reproduce it on **the current release**, then use **Settings → Diagnostics → Save diagnostic report**. Android 10+ normally saves to **Downloads/DiPlay**; Android 9 uses the document picker. If unavailable, use **View report** or **Share** from the confirmation, which identifies external/private fallback storage. Review the `.txt` and add it to a matching [existing issue](https://github.com/programmerguohuajing/DiPlay-Legacy-Android/issues), or [create one](https://github.com/programmerguohuajing/DiPlay-Legacy-Android/issues/new/choose). Include vehicle/head-unit model, exact firmware and Android/DiLink, phone/iOS, connection backend, relevant settings, steps and failure time. Reports are shared only when you choose; never post your hotspot password.
+If a problem remains, reproduce it on **the current release**, then use **Settings → Diagnostics → Save diagnostic report**. Android 10+ normally saves to **Downloads/DiPlay**; Android 9 uses the document picker. If unavailable, use **View report** or **Share** from the confirmation, which identifies external/private fallback storage. Review the `.txt` and add it to a matching [existing issue](https://github.com/CheryMark/DiPlay-Legacy-Android/issues), or [create one](https://github.com/CheryMark/DiPlay-Legacy-Android/issues/new/choose). Include vehicle/head-unit model, exact firmware and Android/DiLink, phone/iOS, connection backend, relevant settings, steps and failure time. Reports are shared only when you choose; never post your hotspot password.
 
 ## Documentation
 
@@ -76,10 +76,11 @@ This repository starts with a clean public source snapshot. Local research, test
 ## Community & Feedback
 
 - **Community Group**: Questions? Join our [Telegram group](https://t.me/+FQCcR9w17mJkM2Q0) for help and discussion.
-- **Issues & Discussions**: Feel free to discuss questions and issues in [GitHub Issues](https://github.com/programmerguohuajing/DiPlay-Legacy-Android/issues). We will reply whenever time permits.
+- **Issues & Discussions**: Feel free to discuss questions and issues in [GitHub Issues](https://github.com/CheryMark/DiPlay-Legacy-Android/issues). We will reply whenever time permits.
 - **Check Real Android OS Version**: If installation fails (e.g. "There was a problem parsing the package"), your aftermarket head unit may have a spoofed system version (such as fake Android 10/11/12 on top of real Android 4.4/5.1). You can use this head unit inspection tool provided by [@493330227-wq](https://github.com/493330227-wq) to check your genuine Android version and API level:  
   👉 **[headunit-version-inspector](https://github.com/493330227-wq/headunit-version-inspector)**
 - **Attach Diagnostic Logs**: When reporting a specific problem, attaching detailed diagnostic logs (via **Settings → Diagnostics → Save diagnostic report**, automatically exported to USB/SD cards since v0.2.27) and environment details (head-unit model, Android version, iPhone/iOS version) is strongly recommended.
 - **Contributions Welcome**: Pull Requests (PRs) from experienced developers are warmly welcomed to help improve compatibility across various legacy automotive hardware!
 - ⭐ **Support**: If this project is helpful to you, please give it a **Star**!
+
 

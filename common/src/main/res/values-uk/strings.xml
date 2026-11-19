@@ -769,4 +769,23 @@
     <string name="settings_phone_alias_hint">Власне ім\'я (напр. Робочий телефон)</string>
     <string name="settings_delete_phone">Видалити пристрій</string>
     <string name="settings_delete_phone_confirm">Видалити цей телефон зі збереженого списку?</string>
+    <string name="settings_audio_route_source">Джерело аудіо</string>
+    <string name="settings_audio_route_source_description">Вибір аудіопотоку при одночасному підключенні через дріт і Wi-Fi; діє з наступного підключення.</string>
+    <string name="settings_route_source_auto">Авто (пріоритет кабелю)</string>
+    <string name="settings_route_source_wired_only">Тільки дріт</string>
+    <string name="settings_route_source_wireless_only">Тільки бездротове</string>
+    <string name="settings_video_route_source_experimental">Джерело відео (експериментально)</string>
+    <string name="settings_video_route_source_description">Вибір відеопотоку при одночасному підключенні через дріт і Wi-Fi; діє з наступного підключення.</string>
+    <string name="settings_dual_link_arbiter_experimental">Арбітраж двох каналів (експериментально)</string>
+    <string name="settings_dual_link_arbiter_description">Арбітраж потоків на стороні рендерингу для запобігання дублюванню звуку при роботі обох каналів.</string>
+    <string name="settings_audio_recovery_experimental">Відновлення завислого звуку (експериментально)</string>
+    <string name="settings_audio_recovery_description">Автоматично перезапускає завислий аудіорендерер при надходженні пакетів після виклику без розриву сесії.</string>
+    <string name="settings_restart_onboarding">Показати посібник із підключення</string>
+    <string name="settings_connect_wired">Дротове підключення</string>
+    <string name="settings_connect_wireless">Бездротове підключення</string>
+    <string name="settings_connect_wired_hint">Підключіть iPhone через кабель USB</string>
+    <string name="settings_connect_wireless_hint">Тримайте iPhone поруч із увімкненими Bluetooth та Wi-Fi</string>
+    <string name="settings_onboarding_next">Далі</string>
+    <string name="settings_onboarding_skip">Пропустити</string>
+    <string name="settings_onboarding_start">Почати підключення</string>
 </resources>

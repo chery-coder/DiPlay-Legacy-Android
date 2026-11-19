@@ -513,6 +513,8 @@ class AndroidMediaSink(
      * decoded. Only a SurfaceView honours the timestamps, so the host sets it with one.
      */
     private val videoPacingDelayMillis: Int = 0,
+    /** IKTCRS §5 R1: automatically reopen stuck audio renderers when packets flow but playback has stalled. */
+    private val audioRecoveryEnabled: Boolean = true,
 ) : MediaSink {
     // Each downlink publishes its own reference; a mic must match that stream and sample rate.
     private val callEchoReferences = ConcurrentHashMap<AudioStreamId, EchoReference>()
@@ -531,6 +533,21 @@ class AndroidMediaSink(
         mediaFocusExclusive = mediaFocusExclusive,
         announcementDuckEnabled = announcementDuck,
     )
+    @Volatile private var externalAudioFocusGainListener: (() -> Unit)? = null
+
+    init {
+        audioFocusCoordinator.onAudioFocusGain = {
+            // IKTCRS §5 D0: correlate focus gain with starved status to separate phone stall from focus drop
+            audioRenderers.forEach { (id, renderer) ->
+                if (renderer.isStarved) {
+                    val line = "audio focus gained while starved type=${id.type} audioType=${id.audioType}"
+                    Log.i(TAG, line)
+                    runCatching { onAudioDiagnostic(line) }
+                }
+            }
+            try { externalAudioFocusGainListener?.invoke() } catch (_: Exception) {}
+        }
+    }
 
     /** The media-key session may own Android's current focus request for this same sink. */
     fun onMediaAudioFocusChanged(change: Int) {
@@ -538,7 +555,7 @@ class AndroidMediaSink(
     }
 
     fun setOnAudioFocusGainListener(listener: (() -> Unit)?) {
-        audioFocusCoordinator.onAudioFocusGain = listener
+        externalAudioFocusGainListener = listener
     }
 
     private val screenStateLock = Any()
@@ -1083,6 +1100,17 @@ class AndroidMediaSink(
         pacingDelayNanos = if (type == MAIN_SCREEN_TYPE && statsLabel == null) videoPacingDelayMillis * 1_000_000L else 0L,
     ).also { if (startImmediately) it.start() }
 
+    internal fun reopenAudioRenderer(id: AudioStreamId, reason: String) {
+        if (!audioRecoveryEnabled) return
+        val line = "audio renderer reopened type=${id.type} audioType=${id.audioType} reason=$reason"
+        Log.w(TAG, line)
+        runCatching { onAudioDiagnostic(line) }
+        val closed = synchronized(this) {
+            audioRenderers.remove(id)
+        }
+        closed?.close()
+    }
+
     @Synchronized
     private fun audioRenderer(id: AudioStreamId, format: AudioFormat): AudioRenderer {
         val existing = audioRenderers[id]
@@ -1113,6 +1141,7 @@ class AndroidMediaSink(
                 "navigation" -> navigationVolumePercent
                 else -> 100
             },
+            onStalled = { reason -> reopenAudioRenderer(id, reason) },
         ).also {
             // Port of upstream #797: if the call lands on the earpiece, move it to the loudspeaker.
             if (format.audioType == TELEPHONY_AUDIO_TYPE) it.onRoutedToEarpiece = { moveCallToLoudspeaker(id) }
@@ -1121,6 +1150,7 @@ class AndroidMediaSink(
     }
 
     internal companion object {
+        const val TAG = "xcertplay-usb"
         const val TELEPHONY_AUDIO_TYPE = "telephony"
     }
 }
@@ -2069,8 +2099,12 @@ private class AudioRenderer(
     private var routingListener: Any? = null,
     /** Issues #253/#263: this stream's PCM volume in percent (100 = unchanged). */
     private val volumePercent: Int = 100,
+    private val onStalled: ((String) -> Unit)? = null,
 ) : Closeable {
     private data class AudioPacket(val rtp: ByteArray, val sample: Int)
+
+    val isStarved: Boolean get() = zeroRxWindows >= STARVED_WINDOWS
+    private var consecutiveRxWindows = 0
 
     private val pcmChannels = if (format.channels >= 2) 2 else 1
     private val voiceFilter = if (voiceFilter && format.sampleRate > 0) VoiceFilter(format.sampleRate, pcmChannels) else null
@@ -3068,15 +3102,27 @@ private class AudioRenderer(
         if (!force) {
             if (windowRx == 0) {
                 zeroRxWindows++
+                consecutiveRxWindows = 0
                 if (zeroRxWindows == STARVED_WINDOWS) {
                     report(
                         "audio starved audioType=${format.audioType} " +
                             "(no packets for ${STARVED_WINDOWS * (STATS_WINDOW_NS / 1_000_000)}ms " +
-                            "while the renderer is alive; informational only)",
+                            "while the renderer is alive; informational only; if audio does not resume, try pause/play on phone)",
                     )
                 }
             } else {
                 zeroRxWindows = 0
+                consecutiveRxWindows++
+            }
+            // IKTCRS §5 R1: recover stalled audio renderers when packets flow (rx > 0 for >=2 windows) but playback does not advance
+            if (consecutiveRxWindows >= 2 && zeroRxWindows == 0) {
+                val stalled = (playbackAdvanceFrames == 0L && totalWrittenFrames > 0L) ||
+                    (currentTrack != null && currentTrack.state == AudioTrack.STATE_INITIALIZED && currentTrack.playState != AudioTrack.PLAYSTATE_PLAYING) ||
+                    (currentTrack != null && currentTrack.state != AudioTrack.STATE_INITIALIZED) ||
+                    (writeErrorsThisWindow > 0)
+                if (stalled) {
+                    onStalled?.invoke("stalled-with-packets")
+                }
             }
         }
         if (format.codec != AudioCodecKind.LPCM) {

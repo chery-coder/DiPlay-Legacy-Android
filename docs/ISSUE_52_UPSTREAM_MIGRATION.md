@@ -1,7 +1,7 @@
-# Issue #52: Android 7.x wired NCM/VPN compatibility migration
+﻿# Issue #52: Android 7.x wired NCM/VPN compatibility migration
 
 ## References
-- Legacy Issue #52: https://github.com/programmerguohuajing/DiPlay-Legacy-Android/issues/52
+- Legacy Issue #52: https://github.com/CheryMark/DiPlay-Legacy-Android/issues/52
 - Original issue with Android 7.1.1 log: https://github.com/shihabal3amri/DiPlay/issues/557
 - Original fix (merged): https://github.com/shihabal3amri/DiPlay/pull/575
 - Reporter says the tagged fork works: https://github.com/ding2548-ui/DiPlay/tree/v2.0-84

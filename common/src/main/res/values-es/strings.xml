@@ -757,4 +757,23 @@
     <string name="settings_phone_alias_hint">Nombre personalizado (ej. Teléfono de trabajo)</string>
     <string name="settings_delete_phone">Eliminar dispositivo</string>
     <string name="settings_delete_phone_confirm">¿Eliminar este teléfono de la lista guardada?</string>
+    <string name="settings_audio_route_source">Fuente de audio</string>
+    <string name="settings_audio_route_source_description">Selección de transmisión de audio cuando ambos enlaces están conectados; surte efecto en la próxima conexión.</string>
+    <string name="settings_route_source_auto">Automático (cableado preferido)</string>
+    <string name="settings_route_source_wired_only">Solo cableado</string>
+    <string name="settings_route_source_wireless_only">Solo inalámbrico</string>
+    <string name="settings_video_route_source_experimental">Fuente de video (experimental)</string>
+    <string name="settings_video_route_source_description">Selección de transmisión de video cuando ambos enlaces están conectados; surte efecto en la próxima conexión.</string>
+    <string name="settings_dual_link_arbiter_experimental">Arbitraje de doble enlace (experimental)</string>
+    <string name="settings_dual_link_arbiter_description">Arbitra las transmisiones en el lado de renderizado para evitar audio duplicado cuando ambos enlaces están activos.</string>
+    <string name="settings_audio_recovery_experimental">Recuperación de audio detenido (experimental)</string>
+    <string name="settings_audio_recovery_description">Reabre automáticamente los renderizadores de audio detenidos cuando fluyen paquetes tras una llamada sin tocar la sesión.</string>
+    <string name="settings_restart_onboarding">Reiniciar guía de conexión</string>
+    <string name="settings_connect_wired">Conexión por cable</string>
+    <string name="settings_connect_wireless">Conexión inalámbrica</string>
+    <string name="settings_connect_wired_hint">Conecta tu iPhone usando un cable USB</string>
+    <string name="settings_connect_wireless_hint">Mantén tu iPhone cerca con Bluetooth y Wi-Fi activados</string>
+    <string name="settings_onboarding_next">Siguiente</string>
+    <string name="settings_onboarding_skip">Omitir</string>
+    <string name="settings_onboarding_start">Iniciar conexión</string>
 </resources>

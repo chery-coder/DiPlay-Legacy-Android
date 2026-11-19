@@ -834,4 +834,23 @@
     <string name="settings_phone_alias_hint">自定义备注（如：爸爸的手机）</string>
     <string name="settings_delete_phone">删除设备</string>
     <string name="settings_delete_phone_confirm">确定将此手机从保存列表中移除？</string>
+    <string name="settings_audio_route_source">音频来源</string>
+    <string name="settings_audio_route_source_description">双链路同时连接时的音频流选通策略，下次连接生效。</string>
+    <string name="settings_route_source_auto">自动（有线优先）</string>
+    <string name="settings_route_source_wired_only">仅有线</string>
+    <string name="settings_route_source_wireless_only">仅无线</string>
+    <string name="settings_video_route_source_experimental">视频来源（实验性）</string>
+    <string name="settings_video_route_source_description">双链路同时连接时的视频流选通策略，下次连接生效。</string>
+    <string name="settings_dual_link_arbiter_experimental">双链路选通（实验性）</string>
+    <string name="settings_dual_link_arbiter_description">双链路共存时在渲染端根据策略只选通一份音视频，避免双份音频交错进渲染器。</string>
+    <string name="settings_audio_recovery_experimental">通话后音频自愈（实验性）</string>
+    <string name="settings_audio_recovery_description">微信语音或电话挂断后若手机推流但本地卡住无声，自动平滑重开渲染器。</string>
+    <string name="settings_restart_onboarding">重新显示连接引导</string>
+    <string name="settings_connect_wired">有线连接</string>
+    <string name="settings_connect_wireless">无线连接</string>
+    <string name="settings_connect_wired_hint">使用 USB 数据线连接 iPhone</string>
+    <string name="settings_connect_wireless_hint">保持 iPhone 在附近并开启蓝牙与 Wi-Fi</string>
+    <string name="settings_onboarding_next">下一步</string>
+    <string name="settings_onboarding_skip">跳过</string>
+    <string name="settings_onboarding_start">开始连接</string>
 </resources>

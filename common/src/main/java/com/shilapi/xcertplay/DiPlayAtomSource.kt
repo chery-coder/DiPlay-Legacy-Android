@@ -1,4 +1,4 @@
-package com.shilapi.xcertplay
+﻿package com.shilapi.xcertplay
 
 import android.util.Xml
 import org.xmlpull.v1.XmlPullParser
@@ -9,7 +9,7 @@ import java.io.StringReader
  * Non-semver / preview tags are ignored.
  */
 internal object DiPlayAtomSource {
-    private const val REPO = "https://github.com/programmerguohuajing/DiPlay-Legacy-Android"
+    private const val REPO = "https://github.com/CheryMark/DiPlay-Legacy-Android"
     data class Entry(val tag: String, val notes: String)
 
     fun newest(xml: String, installedVersion: String): Entry? {
@@ -55,3 +55,4 @@ internal object DiPlayAtomSource {
         return null
     }
 }
+

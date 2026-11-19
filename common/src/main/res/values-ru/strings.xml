@@ -757,4 +757,23 @@
     <string name="settings_phone_alias_hint">Пользовательское имя (напр. Рабочий телефон)</string>
     <string name="settings_delete_phone">Удалить устройство</string>
     <string name="settings_delete_phone_confirm">Удалить этот телефон из сохраненного списка?</string>
+    <string name="settings_audio_route_source">Источник аудио</string>
+    <string name="settings_audio_route_source_description">Выбор аудиопотока при одновременном подключении по проводу и Wi-Fi; вступает в силу при следующем подключении.</string>
+    <string name="settings_route_source_auto">Авто (приоритет кабелю)</string>
+    <string name="settings_route_source_wired_only">Только провод</string>
+    <string name="settings_route_source_wireless_only">Только беспроводное</string>
+    <string name="settings_video_route_source_experimental">Источник видео (экспериментально)</string>
+    <string name="settings_video_route_source_description">Выбор видеопотока при одновременном подключении по проводу и Wi-Fi; вступает в силу при следующем подключении.</string>
+    <string name="settings_dual_link_arbiter_experimental">Арбитраж двух каналов (экспериментально)</string>
+    <string name="settings_dual_link_arbiter_description">Арбитраж потоков на стороне рендеринга для предотвращения дублирования звука при работе обоих каналов.</string>
+    <string name="settings_audio_recovery_experimental">Восстановление зависшего звука (экспериментально)</string>
+    <string name="settings_audio_recovery_description">Автоматически перезапускает зависший аудиорендерер при поступлении пакетов после звонка без разрыва сессии.</string>
+    <string name="settings_restart_onboarding">Показать руководство по подключению</string>
+    <string name="settings_connect_wired">Проводное подключение</string>
+    <string name="settings_connect_wireless">Беспроводное подключение</string>
+    <string name="settings_connect_wired_hint">Подключите iPhone через USB-кабель</string>
+    <string name="settings_connect_wireless_hint">Держите iPhone рядом со включенными Bluetooth и Wi-Fi</string>
+    <string name="settings_onboarding_next">Далее</string>
+    <string name="settings_onboarding_skip">Пропустить</string>
+    <string name="settings_onboarding_start">Начать подключение</string>
 </resources>

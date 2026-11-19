@@ -1,4 +1,4 @@
-# DiPlay Legacy Android (中文版)
+﻿# DiPlay Legacy Android (中文版)
 
 [简体中文](README.zh-CN.md) · [English](README.md)
 
@@ -99,7 +99,7 @@
 ## 问题反馈与交流讨论
 
 - **交流群**：有问题进群交流 👉 [Telegram 群](https://t.me/+FQCcR9w17mJkM2Q0)
-- **Issues 讨论**：如果遇到任何问题，欢迎在 [Issues](https://github.com/programmerguohuajing/DiPlay-Legacy-Android/issues) 中发帖讨论，作者有时间就会回复解答。
+- **Issues 讨论**：如果遇到任何问题，欢迎在 [Issues](https://github.com/CheryMark/DiPlay-Legacy-Android/issues) 中发帖讨论，作者有时间就会回复解答。
 - **提供日志**：遇到具体问题时，**最好贴出详细的运行日志或诊断报告**，以便快速排查定位问题：
   1. 打开 DiPlay【设置】→【诊断】→【保存诊断报告】（v0.2.27 起已支持自动同步写入插上的 U 盘及 SD 卡根目录 `/mnt/sdcard/DiPlay/`）。
   2. 将导出的 `.txt` 诊断报告或相关截图/崩溃信息附在 Issue 描述中。
@@ -114,3 +114,4 @@
 - 基于 [xcertplay](https://github.com/shilapi/xcertplay) (GPL-3.0) 与 [shihabal3amri/DiPlay](https://github.com/shihabal3amri/DiPlay) 开发。
 - UI 交互衍生自 [DiAuto](https://github.com/shihabal3amri/DiAuto) (AGPL-3.0)。
 - CarPlay 为 Apple Inc. 的注册商标，本项目仅供技术学习与车载兼容性研究。
+

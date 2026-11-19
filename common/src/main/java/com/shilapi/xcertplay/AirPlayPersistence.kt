@@ -11,6 +11,7 @@ import com.shilapi.xcertplay.airplay.ClusterTurnCardOverlay
 import com.shilapi.xcertplay.airplay.CarPlayUiScale
 import com.shilapi.xcertplay.airplay.AirPlayIdentity
 import com.shilapi.xcertplay.airplay.PairingStore
+import com.shilapi.xcertplay.airplay.RoutePreference
 import com.shilapi.xcertplay.airplay.SafeAreaCodec
 import com.shilapi.xcertplay.airplay.SafeAreaRect
 import com.shilapi.xcertplay.orchestration.ManualHotspotBand
@@ -105,6 +106,11 @@ object AirPlayPersistence {
     private const val KEY_CALL_VOICE_FILTER = "call_voice_filter"
     private const val KEY_CALL_MIC_COMPATIBILITY = "call_mic_compatibility"
     private const val KEY_SMOOTH_VIDEO = "smooth_video"
+    private const val KEY_DUAL_LINK_ARBITER_ENABLED = "dual_link_arbiter_enabled"
+    private const val KEY_AUDIO_ROUTE_PREFERENCE = "audio_route_preference"
+    private const val KEY_VIDEO_ROUTE_PREFERENCE = "video_route_preference"
+    private const val KEY_AUDIO_RECOVERY_ENABLED = "audio_recovery_enabled"
+    private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
     private const val KEY_CAR_BLUETOOTH_AUDIO = "car_bluetooth_audio"
     private const val KEY_BLUETOOTH_MUSIC_AUTO_OPEN = "bluetooth_music_auto_open"
     private const val KEY_DIRECT_SURFACE_VIEW = "direct_surface_view"
@@ -1604,4 +1610,63 @@ object AirPlayPersistence {
 
     private fun safeAreaKey(widthPixels: Int, heightPixels: Int): String =
         "$SAFE_AREA_KEY_PREFIX${widthPixels}x$heightPixels"
+
+    /** IKTCRS §2: dual-link arbitration master switch (default enabled). */
+    fun loadDualLinkArbiterEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_DUAL_LINK_ARBITER_ENABLED, true)
+
+    fun saveDualLinkArbiterEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_DUAL_LINK_ARBITER_ENABLED, enabled)
+            .apply()
+    }
+
+    /** IKTCRS §4: audio route source preference (AUTO / WIRED_ONLY / WIRELESS_ONLY). */
+    fun loadAudioRoutePreference(context: Context): RoutePreference {
+        val ordinal = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getInt(KEY_AUDIO_ROUTE_PREFERENCE, RoutePreference.AUTO.ordinal)
+        return RoutePreference.fromOrdinal(ordinal)
+    }
+
+    fun saveAudioRoutePreference(context: Context, preference: RoutePreference) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putInt(KEY_AUDIO_ROUTE_PREFERENCE, preference.ordinal)
+            .apply()
+    }
+
+    /** IKTCRS §4: video route source preference (AUTO / WIRED_ONLY / WIRELESS_ONLY). */
+    fun loadVideoRoutePreference(context: Context): RoutePreference {
+        val ordinal = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getInt(KEY_VIDEO_ROUTE_PREFERENCE, RoutePreference.AUTO.ordinal)
+        return RoutePreference.fromOrdinal(ordinal)
+    }
+
+    fun saveVideoRoutePreference(context: Context, preference: RoutePreference) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putInt(KEY_VIDEO_ROUTE_PREFERENCE, preference.ordinal)
+            .apply()
+    }
+
+    /** IKTCRS §5 R1: automatic audio stall recovery (default enabled). */
+    fun loadAudioRecoveryEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_AUDIO_RECOVERY_ENABLED, true)
+
+    fun saveAudioRecoveryEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_AUDIO_RECOVERY_ENABLED, enabled)
+            .apply()
+    }
+
+    /** IKTCRS §3: onboarding / first-run guide completion status. */
+    fun loadOnboardingCompleted(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_ONBOARDING_COMPLETED, false)
+
+    fun saveOnboardingCompleted(context: Context, completed: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_ONBOARDING_COMPLETED, completed)
+            .apply()
+    }
 }

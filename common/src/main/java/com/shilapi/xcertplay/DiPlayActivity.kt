@@ -2,6 +2,7 @@
 // UI copy and visual language adapted from DiAuto. See docs/THIRD_PARTY_NOTICES.md.
 package com.shilapi.xcertplay
 
+import com.shilapi.xcertplay.airplay.RoutePreference
 import android.annotation.SuppressLint
 import android.Manifest
 import android.app.AlertDialog
@@ -340,6 +341,7 @@ class DiPlayActivity : ComponentActivity() {
         bydVehicleAdvancedExpanded = savedInstanceState?.getBoolean("byd_vehicle_advanced") ?: false
         settingsCategory = savedInstanceState?.getString("settings_category")
             ?.let { runCatching { SettingsCategory.valueOf(it) }.getOrNull() }
+            ?: intent.getStringExtra("category")?.let { runCatching { SettingsCategory.valueOf(it) }.getOrNull() }
             ?: SettingsCategory.OVERVIEW
         connectionSettingsReturnCategory = savedInstanceState?.getString("connection_settings_return_category")
             ?.let { runCatching { SettingsCategory.valueOf(it) }.getOrNull() }
@@ -376,6 +378,9 @@ class DiPlayActivity : ComponentActivity() {
         if (explicitPage != null) {
             userNavigatedFromCarPlay = true
             page = explicitPage
+            intent.getStringExtra("category")?.let {
+                runCatching { SettingsCategory.valueOf(it) }.getOrNull()?.let { cat -> settingsCategory = cat }
+            }
             render()
         } else if (CarPlayBackgroundSession.hasSession() && !userNavigatedFromCarPlay) {
             page = "home"; render(); openProjection(); return
@@ -477,6 +482,9 @@ class DiPlayActivity : ComponentActivity() {
         if (initialLaunch) {
             initialLaunch = false
             startCarHotspotOnLaunch()
+            if (intent.getStringExtra("page") == "onboarding") {
+                handler.post { if (!isFinishing && !isDestroyed) showOnboardingDialog() }
+            }
             if (setupError == null && !CarPlayBackgroundSession.hasSession() &&
                 DiPlayPreferences.autoConnect(this) && intent.getStringExtra("page") == null) {
                 handler.post { connect(DiPlayPreferences.autoConnectWireless(this)) }
@@ -1301,6 +1309,122 @@ class DiPlayActivity : ComponentActivity() {
         if (view is ViewGroup) for (i in 0 until view.childCount) yieldAll(descendants(view.getChildAt(i)))
     }
 
+    private fun showOnboardingDialog() {
+        val night = resolveAppNight(
+            AirPlayPersistence.loadAppThemeMode(this),
+            effectiveSystemNight(
+                nightModeOrNull(resources.configuration.uiMode),
+                AirPlayPersistence.loadAppThemeTimeWindow(this),
+                window = AirPlayPersistence.loadAppThemeNightWindow(this),
+            ),
+            appliedAppNight ?: true,
+        )
+        appTheme = SettingsTheme.forSurface(isOverlay = false, night = night)
+        appliedAppNight = appTheme.night
+
+        var step = 1
+        var chosenWireless = AirPlayPersistence.loadWirelessEnabled(this)
+        val container = android.widget.FrameLayout(this)
+        var dialog: AlertDialog? = null
+
+        fun renderStep() {
+            container.removeAllViews()
+            val body = column().apply { setPadding(dp(24), dp(16), dp(24), dp(16)) }
+            when (step) {
+                1 -> {
+                    body.addView(label(getString(R.string.s_1_choose_your_connection), 20, TEXT, true))
+                    body.addView(space(14))
+                    val wiredBtn = button("${getString(R.string.settings_connect_wired)} · ${getString(R.string.settings_connect_wired_hint)}", false) {
+                        chosenWireless = false
+                        AirPlayPersistence.saveWirelessEnabled(this@DiPlayActivity, false)
+                        step = 2
+                        renderStep()
+                    }
+                    val wirelessBtn = button("${getString(R.string.settings_connect_wireless)} · ${getString(R.string.settings_connect_wireless_hint)}", false) {
+                        chosenWireless = true
+                        AirPlayPersistence.saveWirelessEnabled(this@DiPlayActivity, true)
+                        step = 2
+                        renderStep()
+                    }
+                    body.addView(wiredBtn, matchButton(0, 60))
+                    body.addView(space(12))
+                    body.addView(wirelessBtn, matchButton(0, 60))
+                }
+                2 -> {
+                    val modeTitle = if (chosenWireless) getString(R.string.wireless_carplay) else getString(R.string.settings_connect_wired)
+                    body.addView(label("$modeTitle · ${getString(R.string.s_2_pair_your_iphone)}", 20, TEXT, true))
+                    body.addView(space(14))
+                    val checklist = if (chosenWireless) {
+                        listOf(
+                            getString(R.string.keep_bluetooth_and_wi_fi_on_your_iphone_pair_with_the_car),
+                            getString(R.string.keep_your_iphone_nearby_with_bluetooth_and_wi_fi_on_allow),
+                            getString(R.string.turn_the_car_s_wi_fi_switch_on_allow_location_nearby_devic),
+                        )
+                    } else {
+                        listOf(
+                            getString(R.string.use_a_usb_data_cable_and_the_car_s_usb_data_port_unlock_yo),
+                            getString(R.string.use_a_usb_data_cable_and_unlock_your_iphone_allow_trust_an),
+                        )
+                    }
+                    checklist.forEach { item ->
+                        val itemRow = row().apply { setPadding(0, dp(6), 0, dp(6)); gravity = Gravity.TOP }
+                        itemRow.addView(label("•  ", 16, ACCENT, true))
+                        itemRow.addView(label(item, 15, TEXT).apply {
+                            setLineSpacing(dp(2).toFloat(), 1.15f)
+                        }, LinearLayout.LayoutParams(0, -2, 1f))
+                        body.addView(itemRow)
+                    }
+                    body.addView(space(16))
+                    val nextBtn = button(getString(R.string.settings_onboarding_next), true) {
+                        step = 3
+                        renderStep()
+                    }
+                    body.addView(nextBtn, matchButton(0, 50))
+                }
+                3 -> {
+                    body.addView(label(getString(R.string.s_3_connect), 20, TEXT, true))
+                    body.addView(space(14))
+                    body.addView(label(getString(R.string.return_from_car_settings_to_diplay_then_connect_accept_the), 15, MUTED).apply {
+                        setLineSpacing(dp(2).toFloat(), 1.15f)
+                    })
+                    body.addView(space(16))
+                    val finishBtn = button(getString(R.string.settings_onboarding_start), true) {
+                        AirPlayPersistence.saveOnboardingCompleted(this@DiPlayActivity, true)
+                        dialog?.dismiss()
+                        connect(chosenWireless)
+                    }
+                    body.addView(finishBtn, matchButton(0, 50))
+                }
+            }
+            body.addView(space(10))
+            val skipBtn = button(getString(R.string.settings_onboarding_skip), false) {
+                AirPlayPersistence.saveOnboardingCompleted(this@DiPlayActivity, true)
+                dialog?.dismiss()
+            }
+            body.addView(skipBtn, matchButton(0, 44))
+            val scroll = ScrollView(this@DiPlayActivity).apply { addView(body) }
+            container.addView(scroll, android.widget.FrameLayout.LayoutParams(-1, -2))
+        }
+
+        renderStep()
+        dialog = AlertDialog.Builder(this)
+            .setView(container)
+            .setCancelable(true)
+            .setOnDismissListener {
+                if (intent.getStringExtra("page") == "onboarding") {
+                    finish()
+                }
+            }
+            .create().apply {
+                window?.setBackgroundDrawable(GradientDrawable().apply {
+                    setColor(SURFACE)
+                    cornerRadius = dp(20).toFloat()
+                    setStroke(dp(1), BORDER)
+                })
+                show()
+            }
+    }
+
     private fun showSettingsSearch() {
         val index = buildSettingsSearchIndex()
         val input = EditText(this).apply {
@@ -1407,6 +1531,8 @@ class DiPlayActivity : ComponentActivity() {
             getString(R.string.connection_setup), R.drawable.ic_dp_connection) { card ->
             card.addView(label(getString(R.string.choose_how_to_connect_follow_the_setup_steps_and_save_your), 16, MUTED))
             card.addView(button(getString(R.string.open_connection_setup), false, ::openConnectionSetupFromSettings), matchButton(12, 60))
+            // IKTCRS §3: restart onboarding guide
+            card.addView(button(getString(R.string.settings_restart_onboarding), false) { showOnboardingDialog() }, matchButton(12, 60))
             val customMac = AirPlayPersistence.loadCustomBluetoothMac(this)
             val detectedMac = BluetoothAddressResolver.resolve(this)
             val displayValue = when {
@@ -1735,6 +1861,15 @@ class DiPlayActivity : ComponentActivity() {
                 AirPlayPersistence.saveMainBufferedAudio(this, it)
                 reconnectIfRunning()
             }
+            // IKTCRS §5 R1: automatic audio stall recovery (experimental)
+            toggle(
+                card,
+                getString(R.string.settings_audio_recovery_experimental),
+                getString(R.string.settings_audio_recovery_description),
+                AirPlayPersistence.loadAudioRecoveryEnabled(this),
+            ) {
+                AirPlayPersistence.saveAudioRecoveryEnabled(this, it)
+            }
             var carBluetoothAudioSwitch: android.widget.Switch? = null
             var carBluetoothAudioGuard = false
             carBluetoothAudioSwitch = toggle(card, getString(R.string.settings_car_bluetooth_audio), getString(R.string.settings_car_bluetooth_audio_description),
@@ -1780,6 +1915,33 @@ class DiPlayActivity : ComponentActivity() {
                 AirPlayPersistence.saveDirectUsbfsMode(this, it)
                 reconnectIfRunning()
             }
+            // IKTCRS §2: dual-link arbitration master switch (experimental)
+            toggle(
+                card,
+                getString(R.string.settings_dual_link_arbiter_experimental),
+                getString(R.string.settings_dual_link_arbiter_description),
+                AirPlayPersistence.loadDualLinkArbiterEnabled(this),
+            ) {
+                AirPlayPersistence.saveDualLinkArbiterEnabled(this, it)
+            }
+            // IKTCRS §4: video route source preference (experimental)
+            val videoRouteOptions = listOf(
+                getString(R.string.settings_route_source_auto),
+                getString(R.string.settings_route_source_wired_only),
+                getString(R.string.settings_route_source_wireless_only),
+            )
+            choice(
+                card,
+                getString(R.string.settings_video_route_source_experimental),
+                videoRouteOptions,
+                AirPlayPersistence.loadVideoRoutePreference(this).ordinal,
+            ) { selectedIndex ->
+                AirPlayPersistence.saveVideoRoutePreference(this, RoutePreference.fromOrdinal(selectedIndex))
+                markReconnectNeeded()
+            }
+            card.addView(label(getString(R.string.settings_video_route_source_description), 14, MUTED).apply {
+                setPadding(0, dp(4), 0, dp(8))
+            })
             // Issues #294/#299: experimental root hostapd hotspot for units
             // whose framework cannot open an AP at all. The mode itself is
             // picked in Connection setup once this opt-in is on.
@@ -1859,6 +2021,24 @@ class DiPlayActivity : ComponentActivity() {
                 bufferPresets.indexOf(AirPlayPersistence.loadMediaBufferMillis(this)).coerceAtLeast(0)) {
                 AirPlayPersistence.saveMediaBufferMillis(this, bufferPresets[it])
             }
+            // IKTCRS §4: audio route source preference
+            val audioRouteOptions = listOf(
+                getString(R.string.settings_route_source_auto),
+                getString(R.string.settings_route_source_wired_only),
+                getString(R.string.settings_route_source_wireless_only),
+            )
+            choice(
+                card,
+                getString(R.string.settings_audio_route_source),
+                audioRouteOptions,
+                AirPlayPersistence.loadAudioRoutePreference(this).ordinal,
+            ) { selectedIndex ->
+                AirPlayPersistence.saveAudioRoutePreference(this, RoutePreference.fromOrdinal(selectedIndex))
+                markReconnectNeeded()
+            }
+            card.addView(label(getString(R.string.settings_audio_route_source_description), 14, MUTED).apply {
+                setPadding(0, dp(4), 0, dp(8))
+            })
         }
         filteredSection(content, SettingsSection.LOCATION,
             getString(R.string.location), R.drawable.ic_dp_navigation) { card ->
@@ -5542,14 +5722,16 @@ class DiPlayActivity : ComponentActivity() {
                 setCompoundDrawablesRelative(null, null, null, null)
                 return
             }
+            val valueColor = if (currentTextColor == BG) Color.argb(200, 255, 255, 255) else MUTED
             val styled = android.text.SpannableString(text).apply {
-                setSpan(android.text.style.ForegroundColorSpan(MUTED), split, text.length,
+                setSpan(android.text.style.ForegroundColorSpan(valueColor), split, text.length,
                     android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
             super.setText(styled, BufferType.SPANNABLE)
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
             val chevron = androidx.appcompat.content.res.AppCompatResources.getDrawable(context, R.drawable.ic_dp_chevron)?.mutate()?.apply {
-                androidx.core.graphics.drawable.DrawableCompat.setTint(this, ACCENT)
+                val tintColor = if (currentTextColor == BG) BG else ACCENT
+                androidx.core.graphics.drawable.DrawableCompat.setTint(this, tintColor)
             }
             setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, chevron, null)
         }

@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """Generate the static GitHub Pages editions, one per language in content.json; no runtime dependencies."""
 from pathlib import Path
 import json
@@ -6,8 +6,8 @@ from html import escape as e
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / 'site'
 data = json.loads((SITE / 'content.json').read_text(encoding='utf-8'))
-BASE = 'https://programmerguohuajing.github.io/DiPlay-Legacy-Android/'
-REPO = 'https://github.com/programmerguohuajing/DiPlay-Legacy-Android'
+BASE = 'https://CheryMark.github.io/DiPlay-Legacy-Android/'
+REPO = 'https://github.com/CheryMark/DiPlay-Legacy-Android'
 VERSION = '0.3.33'
 RELEASE = REPO + f'/releases/tag/v{VERSION}'
 DOWNLOAD = REPO + f'/releases/download/v{VERSION}/DiPlay-v{VERSION}-legacy-release.apk'
@@ -42,3 +42,4 @@ for lang, d in data.items():
 <footer><nav><a href="{REPO}/blob/main/docs/PRIVACY.md">{e(d["privacy"])}</a><a href="{REPO}">{e(d['source'])}</a><a href="{RELEASE}">{e(d['notes'])}</a><a href="{REPO}/issues">{e(d['feedback'])}</a></nav><p>{e(d['footer'])}</p></footer>
 </main></body></html>''', encoding='utf-8')
 print('Generated', len(data), 'language pages')
+

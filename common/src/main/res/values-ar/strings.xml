@@ -757,4 +757,23 @@
     <string name="settings_phone_alias_hint">اسم مخصص (مثل: هاتف العمل)</string>
     <string name="settings_delete_phone">حذف الجهاز</string>
     <string name="settings_delete_phone_confirm">هل تريد إزالة هذا الهاتف من القائمة المحفوظة؟</string>
+    <string name="settings_audio_route_source">مصدر الصوت</string>
+    <string name="settings_audio_route_source_description">تحديد دفق الصوت عند اتصال كلا الرابطين السلكي واللاسلكي؛ يسري عند الاتصال التالي.</string>
+    <string name="settings_route_source_auto">تلقائي (تفضيل السلكي)</string>
+    <string name="settings_route_source_wired_only">سلكي فقط</string>
+    <string name="settings_route_source_wireless_only">لاسلكي فقط</string>
+    <string name="settings_video_route_source_experimental">مصدر الفيديو (تجريبي)</string>
+    <string name="settings_video_route_source_description">تحديد دفق الفيديو عند اتصال كلا الرابطين السلكي واللاسلكي؛ يسري عند الاتصال التالي.</string>
+    <string name="settings_dual_link_arbiter_experimental">تحكيم الرابط المزدوج (تجريبي)</string>
+    <string name="settings_dual_link_arbiter_description">تحكيم التدفقات على جانب العرض لتجنب تكرار الصوت عند تشغيل الرابطين معًا.</string>
+    <string name="settings_audio_recovery_experimental">استعادة الصوت المتوقف (تجريبي)</string>
+    <string name="settings_audio_recovery_description">إعادة فتح مشغلات الصوت المتوقفة تلقائيًا عند تدفق الحزم بعد مكالمة دون التأثير على الجلسة.</string>
+    <string name="settings_restart_onboarding">إعادة إظهار دليل الاتصال</string>
+    <string name="settings_connect_wired">اتصال سلكي</string>
+    <string name="settings_connect_wireless">اتصال لاسلكي</string>
+    <string name="settings_connect_wired_hint">قم بتوصيل iPhone باستخدام كابل USB</string>
+    <string name="settings_connect_wireless_hint">أبقِ iPhone قريبًا مع تفعيل Bluetooth وWi-Fi</string>
+    <string name="settings_onboarding_next">التالي</string>
+    <string name="settings_onboarding_skip">تخطي</string>
+    <string name="settings_onboarding_start">بدء الاتصال</string>
 </resources>
