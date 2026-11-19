@@ -904,4 +904,47 @@
     <string name="settings_hardware_info_title">Head-unit hardware info</string>
     <string name="settings_hardware_info_subtitle">CPU, memory, display and decoder of this head unit as one text card. Contains no device identifiers.</string>
     <string name="settings_hardware_info_hint">Photograph this card or copy it to compare head units with other owners.</string>
+
+    <!-- Primary Platform & Onboarding -->
+    <string name="onboarding_step_badge">First-run guide · setup preference</string>
+    <string name="onboarding_title">Select Your Primary Phone Platform</string>
+    <string name="onboarding_subtitle">DiPlay supports both Apple iOS and Android dual platforms. Choose your preferred phone system; DiPlay will configure the dedicated home screen and channels (can be changed in Settings anytime):</string>
+    <string name="onboarding_ios_title">Apple iOS Interconnect</string>
+    <string name="onboarding_ios_badge">Native CarPlay</string>
+    <string name="onboarding_ios_sub">Apple Wireless &amp; Wired CarPlay</string>
+    <string name="onboarding_ios_feat1">Wireless Instant Connect: Bluetooth auth with 5GHz Wi-Fi</string>
+    <string name="onboarding_ios_feat2">Complete Apple Ecosystem: Apple Music, Maps, Calls</string>
+    <string name="onboarding_ios_feat3">Vehicle Integration: Wheel keys, Siri, Cluster Map</string>
+    <string name="onboarding_ios_btn">Set as Primary · Launch CarPlay</string>
+    <string name="onboarding_android_title">Android Interconnect</string>
+    <string name="onboarding_android_badge">Broad Compatibility</string>
+    <string name="onboarding_android_sub">Baidu CarLife+ Socket &amp; Android Auto</string>
+    <string name="onboarding_android_feat1">Wide Compatibility: Huawei, Xiaomi, OPPO, vivo, Honor</string>
+    <string name="onboarding_android_feat2">Direct LAN Socket: Wi-Fi / Hotspot without Root or ADB</string>
+    <string name="onboarding_android_feat3">Dual Audio &amp; Touch: Media, TTS, Wheel keys and full touch</string>
+    <string name="onboarding_android_btn">Set as Primary · Launch Android Link</string>
+    <string name="onboarding_footer_tip">Saved permanently for future launches. You can switch platforms anytime in Settings &gt; Connection.</string>
+    <string name="settings_primary_platform_label">Primary phone platform</string>
+    <string name="settings_primary_platform_desc">Default startup connection platform. Switching applies on next launch or reconnect.</string>
+    <string name="settings_primary_platform_title">Switch Primary Phone Platform</string>
+    <string name="settings_primary_platform_prompt">Choose default startup platform. DiPlay will prioritize this platform upon launch.</string>
+    <string name="settings_primary_platform_ios">Apple iOS (Native CarPlay)</string>
+    <string name="settings_primary_platform_ios_desc">Designed for iPhone users. Supports wireless instant connection, Siri and cluster navigation.</string>
+    <string name="settings_primary_platform_android">Android (CarLife+ &amp; Android Auto)</string>
+    <string name="settings_primary_platform_android_desc">Baidu CarLife+ direct socket and Android Auto desktop for Huawei, Xiaomi, OPPO, vivo, etc.</string>
+    <string name="settings_primary_platform_current">Current</string>
+    <string name="settings_primary_platform_confirm">Switch Platform</string>
+    <string name="settings_primary_platform_reconnect_desc">Primary platform switched. Reconnect now to apply changes.</string>
+    <string name="android_home_title">Android Phone Interconnect</string>
+    <string name="android_home_sub">Supports mainstream Android phones wireless Socket casting and native Android Auto desktop</string>
+    <string name="android_home_badge">Dual Mode Ready</string>
+    <string name="android_home_switch_ios">Switch to iOS / CarPlay</string>
+    <string name="android_home_carlife_tag">Wireless Socket Direct Link</string>
+    <string name="android_home_carlife_desc">Official app store download · Easy connection for domestic phones</string>
+    <string name="android_home_aa_tag">In-Car Desktop</string>
+    <string name="android_home_aa_desc">Google native car system · For overseas or GMS-enabled phones</string>
+    <string name="android_home_carlife_launch">Launch CarLife Casting</string>
+    <string name="android_home_carlife_manual_ip">Enter Phone IP</string>
+    <string name="android_home_aa_launch">Launch Android Auto</string>
+    <string name="android_home_aa_help">Connection Help</string>
 </resources>

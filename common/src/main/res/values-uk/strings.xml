@@ -797,4 +797,47 @@
     <string name="settings_hardware_info_title">Відомості про обладнання автомобіля</string>
     <string name="settings_hardware_info_subtitle">Процесор, пам’ять, екран і декодер цього пристрою у вигляді текстової картки. Без ідентифікаторів пристрою.</string>
     <string name="settings_hardware_info_hint">Сфотографуйте цю картку або скопіюйте її, щоб порівняти пристрої з іншими власниками.</string>
+
+    <!-- Primary Platform & Onboarding -->
+    <string name="onboarding_step_badge">Початкове налаштування</string>
+    <string name="onboarding_title">Оберіть основну платформу</string>
+    <string name="onboarding_subtitle">DiPlay підтримує платформи Apple iOS та Android. Оберіть бажану систему (можна змінити в Налаштуваннях):</string>
+    <string name="onboarding_ios_title">Підключення Apple iOS</string>
+    <string name="onboarding_ios_badge">Рідний CarPlay</string>
+    <string name="onboarding_ios_sub">Apple Wireless та Wired CarPlay</string>
+    <string name="onboarding_ios_feat1">Бездротове миттєве підключення: Bluetooth та 5 ГГц Wi-Fi</string>
+    <string name="onboarding_ios_feat2">Повна екосистема Apple: Музика, Карти, Дзвінки</string>
+    <string name="onboarding_ios_feat3">Інтеграція з авто: кнопки на кермі, Siri, карта на панелі приладів</string>
+    <string name="onboarding_ios_btn">Обрати як основну · Запустити CarPlay</string>
+    <string name="onboarding_android_title">Підключення Android</string>
+    <string name="onboarding_android_badge">Широка сумісність</string>
+    <string name="onboarding_android_sub">Baidu CarLife+ Socket та Android Auto</string>
+    <string name="onboarding_android_feat1">Широка підтримка: Huawei, Xiaomi, OPPO, vivo, Honor</string>
+    <string name="onboarding_android_feat2">Прямий Socket по локальній мережі: Wi-Fi / точка доступу без Root та ADB</string>
+    <string name="onboarding_android_feat3">Двоканальний звук та керування: медіа, голос, кнопки на кермі та сенсор</string>
+    <string name="onboarding_android_btn">Обрати як основну · Запустити Android Link</string>
+    <string name="onboarding_footer_tip">Зберігається на майбутнє. Платформу можна змінити у Налаштування &gt; Підключення.</string>
+    <string name="settings_primary_platform_label">Основна платформа смартфона</string>
+    <string name="settings_primary_platform_desc">Система за замовчуванням під час запуску. Зміна набуде чинності під час наступного запуску або перепідключення.</string>
+    <string name="settings_primary_platform_title">Зміна основної платформи</string>
+    <string name="settings_primary_platform_prompt">Оберіть платформу за замовчуванням для автопідключення під час запуску DiPlay.</string>
+    <string name="settings_primary_platform_ios">Apple iOS (Рідний CarPlay)</string>
+    <string name="settings_primary_platform_ios_desc">Для iPhone: бездротове підключення, Siri та навігація на панелі приладів.</string>
+    <string name="settings_primary_platform_android">Android (CarLife+ та Android Auto)</string>
+    <string name="settings_primary_platform_android_desc">Baidu CarLife+ прямий сокет та Android Auto для Huawei, Xiaomi, OPPO, vivo тощо.</string>
+    <string name="settings_primary_platform_current">Поточна</string>
+    <string name="settings_primary_platform_confirm">Змінити платформу</string>
+    <string name="settings_primary_platform_reconnect_desc">Основну платформу змінено. Перепідключіться для застосування змін.</string>
+    <string name="android_home_title">Центр підключення Android</string>
+    <string name="android_home_sub">Підтримка прямого Socket підключення та робочого столу Android Auto</string>
+    <string name="android_home_badge">Подвійний режим готовий</string>
+    <string name="android_home_switch_ios">Перемкнути на iOS / CarPlay</string>
+    <string name="android_home_carlife_tag">Прямий бездротовий Socket</string>
+    <string name="android_home_carlife_desc">Завантаження з офіційних магазинів · Просте підключення</string>
+    <string name="android_home_aa_tag">Автомобільний робочий стіл</string>
+    <string name="android_home_aa_desc">Оригінальна система Google · Для міжнародних моделей та пристроїв з GMS</string>
+    <string name="android_home_carlife_launch">Запустити CarLife</string>
+    <string name="android_home_carlife_manual_ip">Ввести IP телефона</string>
+    <string name="android_home_aa_launch">Запустити Android Auto</string>
+    <string name="android_home_aa_help">Довідка з підключення</string>
 </resources>

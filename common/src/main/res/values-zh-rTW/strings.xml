@@ -853,4 +853,47 @@
     <string name="settings_hardware_info_title">車機硬體資訊</string>
     <string name="settings_hardware_info_subtitle">把這台車機的 CPU、記憶體、螢幕和解碼器整理成一張文字卡，不含任何裝置標識。</string>
     <string name="settings_hardware_info_hint">可以拍照發到群裡，或複製文字與其他車主橫向對比配置。</string>
+
+    <!-- Primary Platform & Onboarding -->
+    <string name="onboarding_step_badge">首次啟動引導精靈 · 初始偏好設定</string>
+    <string name="onboarding_title">請選擇您的主力手機互聯平台</string>
+    <string name="onboarding_subtitle">DiPlay 現已全面支援 Apple iOS 與 Android 雙軌車載互聯。選擇您的常用手機系統，系統將自動適配專屬首頁與連接通道（後續可在「設定」中隨時切換）：</string>
+    <string name="onboarding_ios_title">Apple iOS 互聯</string>
+    <string name="onboarding_ios_badge">CarPlay 原生</string>
+    <string name="onboarding_ios_sub">Apple Wireless &amp; Wired CarPlay</string>
+    <string name="onboarding_ios_feat1">無線無感秒連：上車藍牙自動驗證並切入 5GHz Wi-Fi 高速通道</string>
+    <string name="onboarding_ios_feat2">完整生態體驗：支援 Apple Music、地圖、Podcast 及電話簡訊</string>
+    <string name="onboarding_ios_feat3">原車深度聯動：方向盤 Siri 實體鍵喚醒、旋鈕切歌及儀表板地圖投射</string>
+    <string name="onboarding_ios_btn">設為主力平台 · 開啟 CarPlay</string>
+    <string name="onboarding_android_title">Android 互聯</string>
+    <string name="onboarding_android_badge">廣泛相容</string>
+    <string name="onboarding_android_sub">Baidu CarLife+ Socket &amp; Android Auto</string>
+    <string name="onboarding_android_feat1">全機型高相容性：支援各大主流品牌正版安裝</string>
+    <string name="onboarding_android_feat2">區域網路純 Socket 直連：Wi-Fi / 熱點直連，免 Root、免開 USB 偵錯</string>
+    <string name="onboarding_android_feat3">雙聲道音訊 &amp; 方向盤控制：獨立媒體與語音通道，車機觸控完整同步</string>
+    <string name="onboarding_android_btn">設為主力平台 · 開啟 Android 互聯</string>
+    <string name="onboarding_footer_tip">單次選擇後永久靜默記憶，開機直達目標系統；支援隨心切換，可在系統設定「連接」中重設。</string>
+    <string name="settings_primary_platform_label">主力手機互聯平台</string>
+    <string name="settings_primary_platform_desc">設定開機預設就緒的主機互聯系統，切換後將於下次啟動或重新連接時生效。</string>
+    <string name="settings_primary_platform_title">切換主力手機互聯平台</string>
+    <string name="settings_primary_platform_prompt">設定開機預設連接平台。切換後，DiPlay 開機將優先為您就緒所選手機的互聯通道。</string>
+    <string name="settings_primary_platform_ios">Apple iOS 平台 (CarPlay 原生)</string>
+    <string name="settings_primary_platform_ios_desc">專為 iPhone 使用者打造，支援無線無感秒連、Siri 語音喚醒與儀表板導航投射</string>
+    <string name="settings_primary_platform_android">Android 平台 (CarLife+ / AA)</string>
+    <string name="settings_primary_platform_android_desc">Baidu CarLife+ 無線直連與 Android Auto 桌面</string>
+    <string name="settings_primary_platform_current">目前設定</string>
+    <string name="settings_primary_platform_confirm">切換為主力平台</string>
+    <string name="settings_primary_platform_reconnect_desc">主力手機互聯平台已切換。請重新連接以套用變更。</string>
+    <string name="android_home_title">Android 手機互聯中心</string>
+    <string name="android_home_sub">支援主流 Android 手機無線 Socket 投螢與原生 Android Auto 車載桌面</string>
+    <string name="android_home_badge">雙模就緒</string>
+    <string name="android_home_switch_ios">切換為主力 iOS / CarPlay</string>
+    <string name="android_home_carlife_tag">無線 Socket 直連</string>
+    <string name="android_home_carlife_desc">零門檻互聯 · 官方正版應用商店即可下載</string>
+    <string name="android_home_aa_tag">車載桌面</string>
+    <string name="android_home_aa_desc">Google 原生車載系統 · 適合外版機型或安裝 GMS 的手機</string>
+    <string name="android_home_carlife_launch">啟動 CarLife 投螢</string>
+    <string name="android_home_carlife_manual_ip">輸入手機 IP</string>
+    <string name="android_home_aa_launch">啟動 Android Auto</string>
+    <string name="android_home_aa_help">連接說明</string>
 </resources>

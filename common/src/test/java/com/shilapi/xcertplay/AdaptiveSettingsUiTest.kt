@@ -380,8 +380,9 @@ class AdaptiveSettingsUiTest {
         val vehicle = visibleIn(R.string.settings_vehicle)
         val advanced = visibleIn(R.string.settings_advanced)
 
-        // The phone type decides whether a plugged-in phone starts CarPlay, so it sits with the
-        // connection setup rather than with the experimental Android switches.
+        // The primary platform and phone type decide how DiPlay starts, so they sit with connection setup.
+        assertTrue(connection.any { it.startsWith(text(R.string.settings_primary_platform_label)) })
+        assertFalse(advanced.any { it.startsWith(text(R.string.settings_primary_platform_label)) })
         assertTrue(connection.any { it.startsWith(text(R.string.settings_phone_type_title)) })
         assertFalse(advanced.any { it.startsWith(text(R.string.settings_phone_type_title)) })
 

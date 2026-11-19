@@ -785,4 +785,47 @@
     <string name="settings_hardware_info_title">Información del hardware del equipo</string>
     <string name="settings_hardware_info_subtitle">CPU, memoria, pantalla y decodificador de este equipo en una tarjeta de texto. No contiene identificadores del dispositivo.</string>
     <string name="settings_hardware_info_hint">Fotografía esta tarjeta o cópiala para comparar equipos con otros propietarios.</string>
+
+    <!-- Primary Platform & Onboarding -->
+    <string name="onboarding_step_badge">Guía inicial · Configuración</string>
+    <string name="onboarding_title">Seleccione su plataforma principal</string>
+    <string name="onboarding_subtitle">DiPlay es compatible con Apple iOS y Android. Elija su sistema preferido; DiPlay configurará la pantalla de inicio y canales (puede cambiarlo en Configuración):</string>
+    <string name="onboarding_ios_title">Interconexión Apple iOS</string>
+    <string name="onboarding_ios_badge">CarPlay nativo</string>
+    <string name="onboarding_ios_sub">Apple Wireless y Wired CarPlay</string>
+    <string name="onboarding_ios_feat1">Conexión inalámbrica instantánea: autenticación Bluetooth con Wi-Fi 5GHz</string>
+    <string name="onboarding_ios_feat2">Ecosistema Apple completo: Apple Music, Mapas, Llamadas</string>
+    <string name="onboarding_ios_feat3">Integración con el vehículo: controles al volante, Siri, mapa en cuadro</string>
+    <string name="onboarding_ios_btn">Fijar como principal · Abrir CarPlay</string>
+    <string name="onboarding_android_title">Interconexión Android</string>
+    <string name="onboarding_android_badge">Alta compatibilidad</string>
+    <string name="onboarding_android_sub">Baidu CarLife+ Socket y Android Auto</string>
+    <string name="onboarding_android_feat1">Amplia compatibilidad: Huawei, Xiaomi, OPPO, vivo, Honor</string>
+    <string name="onboarding_android_feat2">Socket directo en red local: Wi-Fi / punto de acceso sin Root ni ADB</string>
+    <string name="onboarding_android_feat3">Audio dual y táctil: Multimedia, TTS, teclas de volante y toque completo</string>
+    <string name="onboarding_android_btn">Fijar como principal · Abrir Android Link</string>
+    <string name="onboarding_footer_tip">Guardado permanentemente. Puede cambiar de plataforma en cualquier momento en Configuración &gt; Conexión.</string>
+    <string name="settings_primary_platform_label">Plataforma telefónica principal</string>
+    <string name="settings_primary_platform_desc">Plataforma predeterminada al inicio. El cambio surtirá efecto en el próximo inicio o reconexión.</string>
+    <string name="settings_primary_platform_title">Cambiar plataforma principal</string>
+    <string name="settings_primary_platform_prompt">Elija la plataforma por defecto al iniciar. DiPlay la preparará prioritariamente.</string>
+    <string name="settings_primary_platform_ios">Apple iOS (CarPlay nativo)</string>
+    <string name="settings_primary_platform_ios_desc">Para iPhone. Admite conexión inalámbrica, Siri y navegación en cuadro de instrumentos.</string>
+    <string name="settings_primary_platform_android">Android (CarLife+ y Android Auto)</string>
+    <string name="settings_primary_platform_android_desc">Socket directo Baidu CarLife+ y escritorio Android Auto para Huawei, Xiaomi, OPPO, vivo, etc.</string>
+    <string name="settings_primary_platform_current">Actual</string>
+    <string name="settings_primary_platform_confirm">Cambiar plataforma</string>
+    <string name="settings_primary_platform_reconnect_desc">Plataforma principal cambiada. Reconecte ahora para aplicar los cambios.</string>
+    <string name="android_home_title">Centro de interconexión Android</string>
+    <string name="android_home_sub">Compatible con duplicación inalámbrica Socket y escritorio nativo Android Auto</string>
+    <string name="android_home_badge">Modo dual listo</string>
+    <string name="android_home_switch_ios">Cambiar a iOS / CarPlay</string>
+    <string name="android_home_carlife_tag">Socket directo inalámbrico</string>
+    <string name="android_home_carlife_desc">Descarga oficial de tienda · Conexión sencilla para teléfonos locales</string>
+    <string name="android_home_aa_tag">Escritorio del vehículo</string>
+    <string name="android_home_aa_desc">Sistema nativo de Google · Para teléfonos globales o con GMS</string>
+    <string name="android_home_carlife_launch">Iniciar CarLife</string>
+    <string name="android_home_carlife_manual_ip">Ingresar IP del teléfono</string>
+    <string name="android_home_aa_launch">Iniciar Android Auto</string>
+    <string name="android_home_aa_help">Ayuda de conexión</string>
 </resources>
