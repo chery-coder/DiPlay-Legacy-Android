@@ -1,3 +1,13 @@
+# DiPlay 0.3.19-pre7 (Pre-release) — 2026-11-19
+
+- Resolved AAP (Android Auto) 5277 port conflicts: automatically falls back to client dialing to 127.0.0.1:5277 upon `EADDRINUSE` to seamlessly pair with local AARE or head-unit projection daemons.
+- Redesigned waiting and reconnect UI with adaptive 2-row capsule button layout: Row 1 (Retry + Set Phone IP) and Row 2 (Back to DiPlay + Log) to prevent horizontal button clipping on 1080P portrait rotating screens.
+- Strengthened steering-wheel physical key dispatch and debug logging: outputs detailed keycode and hex protocol mapping in logcat.
+- Fully validated on real Android 4.2.2 (API 17) vehicle emulator: verified zero crashes, safe fullscreen degradation, and robust network socket link establishment.
+- Updated Windows launcher script (`启动双模拟器并连接.bat`) to automatically join emulator Wi-Fi gateway on boot.
+
+See [v0.3.19-pre7 release notes](docs/RELEASE-NOTES-0.3.19-pre7.md) for details.
+
 # DiPlay 0.3.19-pre6 (Pre-release) — 2026-11-19
 
 - Refined CarLife & Android Auto connection waiting UI: added 18dp horizontal safety padding to `capsuleButton`, expanded button margin to 12dp, and enforced single-line centering to eliminate capsule-edge text clipping.
