@@ -1390,6 +1390,16 @@ class CarPlayController(
 
     private fun runWireless(generation: Int) {
         var stage = "hotspot startup"
+        // IKU53B: the AirPlay session object of a previous run can still be
+        // referenced when a restart begins (onSessionEnded arrives
+        // asynchronously). The bootstrap must not treat that dying session
+        // as a live one, or the loop and the late poll both exit at once
+        // and the run reports success over Wi-Fi while video is dead.
+        // Snapshot the session this run starts with; only a DIFFERENT
+        // session counts as active for this run.
+        val sessionAtStart = activeSession
+        fun isNewSessionActive(): Boolean =
+            (activeSession != null && activeSession !== sessionAtStart) || wirelessActiveReported.get()
         try {
             debugLog("wireless bring-up generation=$generation starting")
             // Issue #79: without a Bluetooth adapter, wireless CarPlay is impossible 鈥?
@@ -1817,7 +1827,7 @@ class CarPlayController(
                 var lastEnableAttemptMillis = 0L
                 var enableRetryCount = 0
                 var lateAttemptedTarget = false
-                while (activeSession == null && !wirelessActiveReported.get() && System.currentTimeMillis() < deadline && !isStaleWirelessRun(generation)) {
+                while (!isNewSessionActive() && System.currentTimeMillis() < deadline && !isStaleWirelessRun(generation)) {
                     val now = System.currentTimeMillis()
                     if (!lateBootstrapDone && !hybridAdapter.isEnabled() &&
                         hybridAdapter.usbDongle?.isSupported() == true &&
@@ -1982,7 +1992,7 @@ class CarPlayController(
 
                 while (attempt < maxAttempts && !isStaleWirelessRun(generation)) {
                     attempt++
-                    if (activeSession != null || wirelessActiveReported.get()) {
+                    if (isNewSessionActive()) {
                         debugLog("AirPlay session active over Wi-Fi; continuing without Bluetooth bootstrap")
                         break
                     }
@@ -2081,7 +2091,7 @@ class CarPlayController(
                         runCatching { stream?.close() }
                         stream = null
                         bluetoothStream = null
-                        if (activeSession != null || wirelessActiveReported.get() || isStaleWirelessRun(generation)) {
+                        if (isNewSessionActive() || isStaleWirelessRun(generation)) {
                             break
                         }
                         if (attempt < maxAttempts) {
@@ -2152,7 +2162,7 @@ class CarPlayController(
                         closeWirelessStack(generation = generation)
                         return
                     }
-                    if (activeSession != null || wirelessActiveReported.get()) {
+                    if (isNewSessionActive()) {
                         debugLog("AirPlay session active over Wi-Fi without Bluetooth bootstrap")
                         recordSessionActiveFallback()
                         onStatus(CarPlayStatus.WirelessActive)
@@ -2171,7 +2181,7 @@ class CarPlayController(
                     closeWirelessStack(generation = generation)
                     return
                 }
-                if (activeSession != null || wirelessActiveReported.get()) {
+                if (isNewSessionActive()) {
                     debugLog("AirPlay session active over Wi-Fi without Bluetooth bootstrap")
                     recordSessionActiveFallback()
                     onStatus(CarPlayStatus.WirelessActive)
