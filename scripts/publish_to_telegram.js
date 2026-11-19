@@ -46,6 +46,13 @@ function getCurlProxyArgs() {
   return ['--proxy', PROXY];
 }
 
+function escapeHtml(text) {
+  return String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 // 3. 构建发布消息
 function buildReleaseMessage(version) {
   const notesPath = path.resolve(__dirname, `../docs/RELEASE-NOTES-${version}.md`);
@@ -79,22 +86,17 @@ function buildReleaseMessage(version) {
         bodyLines.push(line);
       }
     }
-    highlights = bodyLines.slice(0, 25).join('\n');
+    highlights = bodyLines.slice(0, 25).map(l => escapeHtml(l)).join('\n');
   }
 
-  const text = `🚗 *DiPlay v${version} 正式版发布*
-
-📌 *更新亮点*：
-${highlights || '• 请查看 Release 发布日志'}
-
-📦 *文件信息*：
-• 文件：\`DiPlay-v${version}-legacy-release.apk\`
-• SHA-256：\`${sha256}\`
-
-🔗 *下载链接*：
-• [Gitee Release 页面](https://gitee.com/JingRuirui/DiPlay-Legacy-Android/releases/tag/v${version})
-• [APK 直接下载](https://gitee.com/JingRuirui/DiPlay-Legacy-Android/releases/download/v${version}/DiPlay-v${version}-legacy-release.apk)
-`;
+  const text = `🚗 <b>DiPlay v${version} 正式版发布</b>\n\n` +
+    `📌 <b>更新亮点</b>：\n${highlights || '• 请查看 Release 发布日志'}\n\n` +
+    `📦 <b>文件信息</b>：\n` +
+    `• 文件：<code>DiPlay-v${version}-legacy-release.apk</code>\n` +
+    `• SHA-256：<code>${escapeHtml(sha256)}</code>\n\n` +
+    `🔗 <b>下载链接</b>：\n` +
+    `• <a href="https://gitee.com/JingRuirui/DiPlay-Legacy-Android/releases/tag/v${version}">Gitee Release 页面</a>\n` +
+    `• <a href="https://gitee.com/JingRuirui/DiPlay-Legacy-Android/releases/download/v${version}/DiPlay-v${version}-legacy-release.apk">APK 直接下载</a>\n`;
 
   return text;
 }
@@ -111,17 +113,30 @@ function publish() {
 
   // 1) 发送文本公告
   console.log('📨 发送版本公告文本...');
+  const tmpJsonPath = path.resolve(__dirname, '../.tmp_tg_msg.json');
+  fs.writeFileSync(tmpJsonPath, JSON.stringify({
+    chat_id: CHAT_ID,
+    parse_mode: 'HTML',
+    text: message,
+    disable_web_page_preview: true
+  }), 'utf8');
+
   const sendMsgArgs = [
     ...proxyArgs,
     '-s',
     '-X', 'POST',
+    '-H', 'Content-Type: application/json; charset=utf-8',
     `https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`,
-    '-d', `chat_id=${CHAT_ID}`,
-    '-d', `parse_mode=Markdown`,
-    '--data-urlencode', `text=${message}`
+    '--data-binary', `@${tmpJsonPath}`
   ];
 
   const msgRes = spawnSync('curl.exe', sendMsgArgs, { encoding: 'utf8' });
+  try {
+    if (fs.existsSync(tmpJsonPath)) {
+      fs.unlinkSync(tmpJsonPath);
+    }
+  } catch (e) {}
+
   let msgSuccess = false;
   try {
     const json = JSON.parse(msgRes.stdout);
