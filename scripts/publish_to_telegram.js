@@ -9,9 +9,20 @@ const fs = require('fs');
 const path = require('path');
 const { execSync, spawnSync } = require('child_process');
 
-const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || 'REDACTED_TELEGRAM_BOT_TOKEN';
-const CHAT_ID = process.env.TELEGRAM_CHAT_ID || '-1004490980261'; // DiPlay-Legacy-Android-Release-Bot
-const PROXY = process.env.TELEGRAM_PROXY || 'http://127.0.0.1:7890';
+// 读取本地私有配置（在 .gitignore 中忽略）
+let privateConfig = {};
+const privateConfigPath = path.resolve(__dirname, '../.private/telegram.json');
+if (fs.existsSync(privateConfigPath)) {
+  try {
+    privateConfig = JSON.parse(fs.readFileSync(privateConfigPath, 'utf8'));
+  } catch (e) {
+    console.warn('⚠️ 读取 .private/telegram.json 失败:', e.message);
+  }
+}
+
+const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || privateConfig.bot_token || '';
+const CHAT_ID = process.env.TELEGRAM_CHAT_ID || privateConfig.chat_id || '-1004490980261'; // DiPlay-Legacy-Android-Release-Bot
+const PROXY = process.env.TELEGRAM_PROXY || privateConfig.proxy || 'http://127.0.0.1:7890';
 
 // 1. 获取当前版本
 function getVersion() {
@@ -103,6 +114,10 @@ function buildReleaseMessage(version) {
 
 // 4. 执行发送
 function publish() {
+  if (!BOT_TOKEN) {
+    console.warn('⚠️ 未检测到 TELEGRAM_BOT_TOKEN（请在环境变量或 .private/telegram.json 中配置），跳过 Telegram 推送。');
+    return;
+  }
   const version = getVersion();
   console.log(`📦 准备推送 DiPlay v${version} 至 Telegram 频道 [${CHAT_ID}]...`);
 
