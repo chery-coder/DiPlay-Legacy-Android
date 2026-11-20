@@ -1745,6 +1745,11 @@ class CarPlayHostActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        // IKTCRS §1: the boot watchdog must not conclude "already in front"
+        // from the task list alone — on some head units the OEM desktop covers
+        // DiPlay while its task is still top. Window focus is the signal that
+        // the user can actually see the window.
+        BootFrontingPolicy.ownWindowFocused = hasFocus
         if (hasFocus) {
             gestureSequenceActive = false
             gestureTracking = false

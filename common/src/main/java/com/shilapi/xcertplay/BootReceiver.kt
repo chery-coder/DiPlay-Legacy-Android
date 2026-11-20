@@ -139,8 +139,9 @@ class BootReceiver : BroadcastReceiver() {
                     break
                 }
                 val foreground = HomeScreenMonitor.foregroundPackage(appContext)
-                val decision = BootFrontingPolicy.decide(foreground, appContext.packageName, homePackages)
-                Log.i(TAG, "Boot fronting watchdog: foreground=${foreground ?: "unknown"} decision=$decision")
+                val windowFocused = BootFrontingPolicy.ownWindowFocused
+                val decision = BootFrontingPolicy.decide(foreground, appContext.packageName, homePackages, windowFocused)
+                Log.i(TAG, "Boot fronting watchdog: foreground=${foreground ?: "unknown"} windowFocused=${windowFocused ?: "unknown"} decision=$decision")
                 when (decision) {
                     BootFrontingPolicy.Decision.STOP -> {
                         outcome = "already-front"
