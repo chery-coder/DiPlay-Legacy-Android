@@ -1,3 +1,13 @@
+# DiPlay 0.3.19-pre9 (Pre-release) — 2026-11-20
+
+- Refactored DiAuto (`:autoreceiver`) projection console & exit controls into unified automotive capsule buttons (`da_capsule_button_bg.xml`), bypassing MaterialButton teal tint override.
+- Fixed `AndroidAutoActivity` capsule button horizontal padding (`22dp`) and `minWidth` to prevent edge clipping on `Retry`, `Set Phone IP`, `Back to DiPlay`, and `Log`.
+- Enhanced `CarLifeDiscovery` for Android 11+ car hotspots: enumerates local AP IPv4 interfaces and concurrently scans DHCP client pools (`.2..30` and `.100..125`) when `/proc/net/arp` is blocked by SELinux.
+- Added localized Xiaomi/HyperOS/Android 14 screen-capture authorization guidance on `CarLifeActivity` session disconnect/timeout across all 7 locales.
+- Added missing "Settings" capsule button to the Android Interconnect home header, validated on both Android 11 (API 30, 1080P & 800×480) and Android 14 (API 34) emulators with zero crashes.
+
+See [v0.3.19-pre9 release notes](docs/RELEASE-NOTES-0.3.19-pre9.md) for details.
+
 # DiPlay 0.3.19-pre8 (Pre-release) — 2026-11-19
 
 - Added first-run platform onboarding guidance dialog: intuitive cockpit selection between Apple iOS (CarPlay) and Android Interconnect (CarLife+ / Android Auto) on initial launch.
