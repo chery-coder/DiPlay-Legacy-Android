@@ -118,6 +118,7 @@ class ScreenStream(
         try {
             val accepted = bound.accept()
             socket = accepted
+            com.shilapi.xcertplay.network.TcpLiveness.configure(accepted, "screen") { onDiagnostic(it) }
             run(accepted)
         } catch (error: Exception) {
             if (!closed.get()) listener.onClosed(error)

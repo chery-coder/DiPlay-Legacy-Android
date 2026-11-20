@@ -118,6 +118,17 @@ class AirPlaySession(
     private val eventWriteLock = Any()
     private val eventThreads = CopyOnWriteArrayList<Thread>()
 
+    /** Test seam for monotonic clock. */
+    internal var peerClockNanos: () -> Long = System::nanoTime
+    @Volatile private var lastPeerControlActivityNanos: Long = System.nanoTime()
+
+    internal fun recordPeerControlActivity() {
+        lastPeerControlActivityNanos = peerClockNanos()
+    }
+
+    internal fun millisSincePeerControlActivity(nowNanos: Long = peerClockNanos()): Long =
+        ((nowNanos - lastPeerControlActivityNanos).coerceAtLeast(0L)) / NANOS_PER_MILLISECOND
+
     val host: String = socket.inetAddress?.hostAddress ?: ""
     val localAddress: InetAddress? = socket.localAddress
     private val peerAddress: InetAddress? = socket.inetAddress
@@ -474,7 +485,8 @@ class AirPlaySession(
         )
 
     private fun runControl() {
-        com.shilapi.xcertplay.network.TcpLiveness.configure(socket) { debugLog(it) }
+        recordPeerControlActivity()
+        com.shilapi.xcertplay.network.TcpLiveness.configure(socket, "control") { debugLog(it) }
         val input = BufferedInputStream(socket.getInputStream())
         val output = BufferedOutputStream(socket.getOutputStream())
         var accumulated = ByteArray(0)
@@ -505,6 +517,7 @@ class AirPlaySession(
                 val parsed = RtspMessage.parseMessages(accumulated)
                 accumulated = parsed.rest
                 for (request in parsed.messages) {
+                    recordPeerControlActivity()
                     val cseq = request.headers["cseq"] ?: "-"
                     val path = request.path.lowercase()
                     val handlerStartedNanos = System.nanoTime()
@@ -950,6 +963,7 @@ class AirPlaySession(
             // Avoid Nagle coalescing on this interactive event connection: small HID/event writes
             // need not wait for earlier unacknowledged data.
             socket.tcpNoDelay = true
+            com.shilapi.xcertplay.network.TcpLiveness.configure(socket, "event") { debugLog(it) }
             debugLog("airplay event connection accepted from ${socket.remoteSocketAddress} noDelay=${socket.tcpNoDelay}")
             eventSocket = socket
             val shared = pairVerify.shared
@@ -1010,6 +1024,7 @@ class AirPlaySession(
                 val parsed = RtspMessage.parseMessages(plaintext)
                 plaintext = parsed.rest
                 for (message in parsed.messages) {
+                    recordPeerControlActivity()
                     if (message.method.startsWith("RTSP/") || message.method.startsWith("HTTP/")) continue
                     debugLog(
                         "airplay event rx ${message.method} ${message.path} cseq=${message.headers["cseq"] ?: "-"} body=${message.body.size}",

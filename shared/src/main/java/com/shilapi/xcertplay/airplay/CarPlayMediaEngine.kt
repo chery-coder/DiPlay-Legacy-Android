@@ -13,7 +13,10 @@ import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.SynchronousQueue
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Identity of one CarPlay audio stream: the stream type plus its CarPlay audio type. */
 data class AudioStreamId(val type: Int, val audioType: String)
@@ -109,6 +112,26 @@ class CarPlayMediaEngine(
     }
     /** Test seam: production uses [SCREEN_REAP_GRACE_MILLIS]. */
     internal var screenReapGraceMillis: Long = SCREEN_REAP_GRACE_MILLIS
+
+    private data class ActiveVideoWatchdog(val screen: ScreenStream, val watchdog: VideoIdleWatchdog)
+    private val videoIdleWatchdogs = ConcurrentHashMap<AirPlaySession, ActiveVideoWatchdog>()
+    private val videoIdleScheduler = Executors.newSingleThreadScheduledExecutor { runnable ->
+        Thread(runnable, "xcertplay-video-idle-watchdog").apply { isDaemon = true }
+    }
+    private val videoProbeExecutor = ThreadPoolExecutor(
+        0,
+        4,
+        30L,
+        TimeUnit.SECONDS,
+        SynchronousQueue(),
+        { runnable -> Thread(runnable, "xcertplay-video-probe").apply { isDaemon = true } },
+        ThreadPoolExecutor.DiscardPolicy(),
+    )
+    internal var videoIdleProbeMillis: Long = VideoIdleWatchdog.DEFAULT_IDLE_PROBE_MILLIS
+    internal var videoIdleProbeResponseMillis: Long = VideoIdleWatchdog.DEFAULT_PROBE_RESPONSE_MILLIS
+    internal var videoIdleControlSilentMillis: Long = VideoIdleWatchdog.DEFAULT_CONTROL_SILENT_MILLIS
+    internal var videoIdleMaxProbes: Int = VideoIdleWatchdog.DEFAULT_MAX_PROBES
+
     /** Issues #327/#350: video-only recovery action (controller changeModes); set by the host.
      * Public (not internal): the host lives in the common module, and Kotlin internal
      * is module-scoped, so an internal member here is invisible there. */
@@ -163,18 +186,49 @@ class CarPlayMediaEngine(
             }
         }
         routeArbiter.onScreenStreamStarted(session, type)
+        val delegate = currentScreenListener(
+            type,
+            sink,
+            isCurrent = { streams[streamKey] === screen && routeArbiter.isScreenSelected(session, type) },
+        )
+        fun markMainVideoActivity() {
+            if (type == STREAM_TYPE_MAIN_SCREEN && streams[streamKey] === screen) {
+                videoIdleWatchdogs[session]?.takeIf { it.screen === screen }?.watchdog?.onVideoActivity()
+            }
+        }
         val port = screen.listen(
-            object : ScreenStream.Listener by currentScreenListener(
-                type,
-                sink,
-                isCurrent = { streams[streamKey] === screen && routeArbiter.isScreenSelected(session, type) },
-            ) {
+            object : ScreenStream.Listener {
+                override fun onCodec(codec: VideoCodec) = delegate.onCodec(codec)
+
+                override fun onConfig(codecData: ByteArray) {
+                    markMainVideoActivity()
+                    delegate.onConfig(codecData)
+                }
+
+                override fun onFrame(naluBytes: ByteArray) {
+                    markMainVideoActivity()
+                    delegate.onFrame(naluBytes)
+                }
+
+                override fun onFrame(naluBytes: ByteArray, senderNanos: Long, arrivalNanos: Long) {
+                    markMainVideoActivity()
+                    delegate.onFrame(naluBytes, senderNanos, arrivalNanos)
+                }
+
+                override fun onFrameDropped() {
+                    markMainVideoActivity()
+                    delegate.onFrameDropped()
+                }
+
                 override fun onClosed(cause: Throwable?) {
+                    if (type == STREAM_TYPE_MAIN_SCREEN) {
+                        cancelVideoIdleWatchdog(session, expectedScreen = screen)
+                    }
                     val reason = cause?.message ?: "peer EOF"
                     Log.w(TAG, "screen stream ended type=$type reason=$reason")
                     session.logDebug("screen stream ended type=$type reason=$reason")
                     routeArbiter.onScreenStreamEnded(session, type)
-                    if (streams.remove(streamKey, screen)) {
+                    if (streams.remove(streamKey, screen) && streams.keys.none { it.type == type }) {
                         sink.onScreenStreamActive(type, false)
                     }
                     if (!session.isClosed) {
@@ -194,8 +248,105 @@ class CarPlayMediaEngine(
         )
         cancelScreenReap(session)
         streams.put(streamKey, screen)?.close()
+        if (type == STREAM_TYPE_MAIN_SCREEN) {
+            startVideoIdleWatchdog(session, screen)
+        }
         sink.onScreenStreamActive(type, true)
         return port
+    }
+
+    private fun startVideoIdleWatchdog(session: AirPlaySession, screen: ScreenStream) {
+        val streamKey = StreamKey(session, STREAM_TYPE_MAIN_SCREEN)
+        val probeInFlight = AtomicBoolean(false)
+        lateinit var entry: ActiveVideoWatchdog
+        val watchdog = VideoIdleWatchdog(
+            schedule = { delayMillis, action ->
+                val future = videoIdleScheduler.schedule(action, delayMillis, TimeUnit.MILLISECONDS)
+                val cancel: () -> Unit = { future.cancel(false) }
+                cancel
+            },
+            controlIdleMillis = { session.millisSincePeerControlActivity() },
+            onProbe = { attempt, maxProbes, videoIdleMs, controlIdleMs ->
+                if (session.isClosed || streams[streamKey] !== screen) return@VideoIdleWatchdog
+                session.logDebug(
+                    "Video idle watchdog: no main video for ${videoIdleMs}ms " +
+                        "controlIdleMs=$controlIdleMs; sending forceKeyFrame probe ($attempt/$maxProbes)",
+                )
+                if (probeInFlight.compareAndSet(false, true)) {
+                    videoProbeExecutor.execute {
+                        try {
+                            if (!session.isClosed && streams[streamKey] === screen) {
+                                val sent = session.sendCommand(mapOf("type" to "forceKeyFrame"))
+                                session.logDebug(
+                                    "Video idle watchdog: forceKeyFrame probe ($attempt/$maxProbes) sent=$sent",
+                                )
+                            }
+                        } finally {
+                            probeInFlight.set(false)
+                        }
+                    }
+                } else {
+                    session.logDebug(
+                        "Video idle watchdog: previous forceKeyFrame probe still blocked in event write; waiting for stall deadline",
+                    )
+                }
+            },
+            onResumed = { videoIdleMs, probes ->
+                session.logDebug(
+                    "Video idle watchdog: main video resumed after ${videoIdleMs}ms probes=$probes",
+                )
+            },
+            onStall = { action, videoIdleMs, controlIdleMs, probes ->
+                videoIdleWatchdogs.remove(session, entry)
+                if (session.isClosed || streams[streamKey] !== screen) return@VideoIdleWatchdog
+                when (action) {
+                    VideoIdleWatchdog.StallAction.CLOSE_SESSION -> {
+                        val message = "Video idle watchdog: main video stalled ${videoIdleMs}ms " +
+                            "after $probes probes controlIdleMs=$controlIdleMs; closing dead session"
+                        Log.w(TAG, message)
+                        session.logDebug(message)
+                        session.close()
+                    }
+                    VideoIdleWatchdog.StallAction.RECOVER_STREAM -> {
+                        val message = "Video idle watchdog: main video stalled ${videoIdleMs}ms " +
+                            "after $probes probes while control alive controlIdleMs=$controlIdleMs; " +
+                            "closing stalled screen stream for re-SETUP"
+                        Log.w(TAG, message)
+                        session.logDebug(message)
+                        if (streams.remove(streamKey, screen)) {
+                            screen.close()
+                            routeArbiter.onScreenStreamEnded(session, STREAM_TYPE_MAIN_SCREEN)
+                            if (!session.isClosed) scheduleScreenReap(session)
+                            if (streams.keys.none { it.type == STREAM_TYPE_MAIN_SCREEN }) {
+                                sink.onScreenStreamActive(STREAM_TYPE_MAIN_SCREEN, false)
+                            }
+                        }
+                    }
+                }
+            },
+            idleProbeMillis = videoIdleProbeMillis,
+            probeResponseMillis = videoIdleProbeResponseMillis,
+            controlSilentMillis = videoIdleControlSilentMillis,
+            maxProbes = videoIdleMaxProbes,
+        )
+        entry = ActiveVideoWatchdog(screen, watchdog)
+        videoIdleWatchdogs.put(session, entry)?.watchdog?.cancel()
+        if (session.isClosed || streams[streamKey] !== screen) {
+            cancelVideoIdleWatchdog(session, expectedScreen = screen)
+            return
+        }
+        watchdog.start()
+    }
+
+    private fun cancelVideoIdleWatchdog(session: AirPlaySession, expectedScreen: ScreenStream? = null) {
+        if (expectedScreen == null) {
+            videoIdleWatchdogs.remove(session)?.watchdog?.cancel()
+            return
+        }
+        val current = videoIdleWatchdogs[session] ?: return
+        if (current.screen === expectedScreen && videoIdleWatchdogs.remove(session, current)) {
+            current.watchdog.cancel()
+        }
     }
 
     private fun scheduleScreenReap(session: AirPlaySession) = synchronized(screenReapLock) {
@@ -584,6 +735,9 @@ class CarPlayMediaEngine(
             retireBuffered(session)
             return
         }
+        if (type == STREAM_TYPE_MAIN_SCREEN) {
+            cancelVideoIdleWatchdog(session)
+        }
         // TEARDOWN carries only the stream type; release every audioType variant of it.
         val tornDown = streams.keys.filter { it.session === session && it.type == type }
         tornDown.forEach { key ->
@@ -599,11 +753,14 @@ class CarPlayMediaEngine(
         }
         if (isScreenStreamType(type)) {
             routeArbiter.onScreenStreamEnded(session, type)
-            sink.onScreenStreamActive(type, false)
+            if (streams.keys.none { it.type == type }) {
+                sink.onScreenStreamActive(type, false)
+            }
         }
     }
 
     override fun onSessionClosed(session: AirPlaySession) {
+        cancelVideoIdleWatchdog(session)
         cancelScreenReap(session)
         clearPendingIapTunnel(session)
         retireBuffered(session)
@@ -612,14 +769,19 @@ class CarPlayMediaEngine(
         val sessionStreams = streams.keys.filter {
             it.session === session && it.type != BufferedAudioStream.STREAM_TYPE
         }
-        sessionStreams
-            .filter { isScreenStreamType(it.type) }
-            .forEach { sink.onScreenStreamActive(it.type, false) }
         sessionStreams.forEach { streams.remove(it)?.close() }
-        audioMeta.clear()
-        pendingMicrophone.clear()
-        audioCaptures.values.forEach(AudioPacketCapture::close)
-        audioCaptures.clear()
+        sessionStreams
+            .map { it.type }
+            .filter(::isScreenStreamType)
+            .distinct()
+            .forEach { type ->
+                if (streams.keys.none { it.type == type }) {
+                    sink.onScreenStreamActive(type, false)
+                }
+            }
+        audioMeta.keys.filter { it.session === session }.forEach { audioMeta.remove(it) }
+        pendingMicrophone.keys.filter { it.session === session }.forEach { pendingMicrophone.remove(it) }
+        audioCaptures.keys.filter { it.session === session }.forEach { audioCaptures.remove(it)?.close() }
     }
 
     /** Removes ownership before a close that may block on delivery or invoke the sink. */
