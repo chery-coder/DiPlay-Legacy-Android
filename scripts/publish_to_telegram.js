@@ -172,6 +172,7 @@ function publish() {
     const sizeMb = (stats.size / (1024 * 1024)).toFixed(2);
     console.log(`📤 发送 APK 附件 [${apkPath}] (${sizeMb} MB)...`);
 
+    const curlApkPath = apkPath.replace(/\\/g, '/');
     const sendDocArgs = [
       ...proxyArgs,
       '-s',
@@ -180,7 +181,7 @@ function publish() {
       '-X', 'POST',
       `https://api.telegram.org/bot${BOT_TOKEN}/sendDocument`,
       '-F', `chat_id=${CHAT_ID}`,
-      '-F', `document=@${apkPath}`,
+      '-F', `document=@${curlApkPath}`,
       '-F', `caption=DiPlay-v${version}-legacy-release.apk (${sizeMb} MB)`
     ];
 
