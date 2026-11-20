@@ -1,3 +1,14 @@
+# DiPlay 0.3.19-pre10 (Pre-release) — 2026-11-20
+
+- Completed all remaining Android Auto Development Plan (P0–P5) milestones across AAP and CarLife stacks.
+- Added multi-role PCM audio (`MEDIA` / `GUIDANCE` / `SYSTEM`) with automatic navigation/TTS ducking (`0.28f`) and API 17+ system `AudioFocus` coordination (`AapAudioFocusHelper`).
+- Attached hardware `AcousticEchoCanceler` and `NoiseSuppressor` to `AapMicrophone` voice uplink.
+- Completed steering-wheel key forwarding (voice assistant, call/endcall, full media controls, home/back) and ambient-light/night-mode sensor syncing in `AndroidAutoActivity`.
+- Extended `DiPlaySessionService` foreground keep-alive for Android Auto and CarLife, and added redacted Android session telemetry to `DiPlayActivity` diagnostic reports.
+- Added legacy head-unit `800×480 @ 30fps` fallback and `AapVideoDecoder` consecutive-drop auto-reset with unsolicited IDR keyframe recovery, backed by `AndroidAutoPlanFeaturesTest`.
+
+See [v0.3.19-pre10 release notes](docs/RELEASE-NOTES-0.3.19-pre10.md) for details.
+
 # DiPlay 0.3.19-pre9 (Pre-release) — 2026-11-20
 
 - Refactored DiAuto (`:autoreceiver`) projection console & exit controls into unified automotive capsule buttons (`da_capsule_button_bg.xml`), bypassing MaterialButton teal tint override.
