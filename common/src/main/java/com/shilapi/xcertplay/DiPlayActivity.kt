@@ -842,7 +842,20 @@ class DiPlayActivity : ComponentActivity() {
             minHeight = 0
             isSingleLine = true
         }
-        headerRow.addView(switchIosBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(if (isUltraCompact) 34 else if (isCompact) 38 else 44)))
+        val settingsBtn = button(getString(R.string.settings), false) {
+            page = "settings"
+            render()
+        }.apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 12f else 13.5f)
+            setPadding(dp(if (isCompact) 10 else 16), 0, dp(if (isCompact) 10 else 16), 0)
+            minHeight = 0
+            isSingleLine = true
+        }
+        val hdrBtnH = dp(if (isUltraCompact) 34 else if (isCompact) 38 else 44)
+        headerRow.addView(switchIosBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, hdrBtnH))
+        headerRow.addView(settingsBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, hdrBtnH).apply {
+            leftMargin = dp(if (isCompact) 6 else 10)
+        })
         content.addView(headerRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         // 2. Dual Service Cards (CarLife+ & Android Auto)

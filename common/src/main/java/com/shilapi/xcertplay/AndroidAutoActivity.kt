@@ -660,11 +660,15 @@ class AndroidAutoActivity : Activity(), AapProjectionController.Listener {
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         if (quiet) {
             setTextColor(MUTED)
-            background = rounded(19f, QUIET)
+            background = rounded(21f, QUIET)
         } else {
             setTextColor(Color.rgb(9, 14, 22))
-            background = rounded(19f, ACCENT)
+            background = rounded(21f, ACCENT)
         }
+        val padH = dp(if (compact) 14 else 22)
+        setPadding(padH, 0, padH, 0)
+        minWidth = dp(if (compact) 72 else 88)
+        isSingleLine = true
         setOnClickListener { onClick() }
     }
 

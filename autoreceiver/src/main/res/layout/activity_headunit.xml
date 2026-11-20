@@ -72,7 +72,7 @@
 
             <!-- Visible from the start: without a phone the first frame never arrives, so the
                  user needs a way out that does not depend on the immersive fullscreen BACK key. -->
-            <Button
+            <android.widget.Button
                 android:id="@+id/disconnect_button"
                 android:layout_width="wrap_content"
                 android:layout_height="44dp"
