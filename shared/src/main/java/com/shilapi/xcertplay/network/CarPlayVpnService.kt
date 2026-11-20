@@ -667,7 +667,13 @@ class CarPlayVpnService : VpnService() {
                         mfi = current.mfi,
                         listener = object : AirPlaySessionListener by current.listener {
                             override fun onSessionActive(session: AirPlaySession) {
-                                val chain16 = "WIRED-CHAIN [16/16] SUCCESS: AirPlay session active"
+                                // IKU53B/IKTCRS (2026-11-20): this listener binds the
+                                // wildcard address, so it also accepts the phone's Wi-Fi
+                                // TCP — a [16/16] here does not by itself prove a USB
+                                // transport. Record the local address the TCP arrived
+                                // on, so the next report can tell a hotspot-IP
+                                // arrival from a USB-network one.
+                                val chain16 = "WIRED-CHAIN [16/16] SUCCESS: AirPlay session active via=${socket.localAddress?.hostAddress ?: "unknown"}"
                                 runCatching { current.listener.onDebugLog(chain16) }
                                 runCatching { current.listener.onChainStage(ChainStageEvent(ChainKind.WIRED, 16, SystemClock.elapsedRealtime(), chain16)) }
                                 if (current.listenerIdentity == null || !internalPeer) current.listener.onSessionActive(session)
