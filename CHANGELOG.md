@@ -1,3 +1,11 @@
+# DiPlay 0.3.35 — 2026-11-20
+
+- Stop boot fronting watchdog only when the window has actual focus to avoid OEM desktop mask false-positives (IKTCRS §1).
+- Record accepted socket local IP on WIRED-CHAIN sessions to disambiguate USB network from hotspot traffic.
+- Enumerate and log USB device interface classes on non-matching scan results for external Bluetooth dongle diagnostics (IKUZ2R).
+
+See [v0.3.35 release notes](docs/RELEASE-NOTES-0.3.35.md) for details.
+
 # DiPlay 0.3.34 — 2026-11-19
 
 - Guard video decoder configuration against invalid surface after destruction to stop OMX rebuild loops (IKU53B).
