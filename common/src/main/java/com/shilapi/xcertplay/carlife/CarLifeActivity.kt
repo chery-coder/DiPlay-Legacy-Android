@@ -137,6 +137,10 @@ class CarLifeActivity : Activity() {
                     showControlBar(temporarily = true)
                 }
             },
+            onStallDetected = {
+                log("decoder stall detected; requesting CarLife video encoder reset")
+                carLifeSession?.requestVideoReset()
+            },
         )
 
         surfaceView.holder.addCallback(object : android.view.SurfaceHolder.Callback {
@@ -364,6 +368,16 @@ class CarLifeActivity : Activity() {
 
         videoWidth = carlife.videoWidth.takeIf { it > 0 } ?: targetW
         videoHeight = carlife.videoHeight.takeIf { it > 0 } ?: targetH
+        carlife.onVideoSizeChanged = { newW, newH ->
+            main.post {
+                if (!stopping && (newW != videoWidth || newH != videoHeight)) {
+                    videoWidth = newW
+                    videoHeight = newH
+                    layoutSurface()
+                    surface?.let { decoder?.setSurface(it, videoWidth, videoHeight) }
+                }
+            }
+        }
         com.shilapi.xcertplay.AapDiagnostics.recordSessionStart("Baidu CarLife", "${videoWidth}x${videoHeight}", "H.264")
         audioFocus.requestFocus()
 

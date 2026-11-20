@@ -90,20 +90,44 @@ class AapVideoDecoder(
     /** Queues one access unit, in microseconds, as the phone stamped it. */
     @Synchronized
     fun queue(data: ByteArray, offset: Int, length: Int, presentationTimeUs: Long) {
+        val nals = AnnexB.split(data, offset, length)
         if (!loggedFirstUnit) {
             loggedFirstUnit = true
             // NAL types say most of it: 5 is an IDR, 7/8 are the parameter sets, 6 is SEI. A first
             // unit without a 5 decodes to nothing until the next key frame.
-            log("first access unit NALs ${AnnexB.split(data, offset, length).map { it.type }}")
+            log("first access unit NALs ${nals.map { it.type }}")
         }
-        val codec = codec ?: run {
-            // No parameter sets yet. Some phones send the first key frame complete with in-band SPS
-            // and PPS; feeding it as a codec-config buffer is the only way to recover from that.
-            if ((sps == null || pps == null) && AnnexB.hasParameterSets(data, offset, length)) {
-                setCodecConfig(data, offset, length)
+
+        // Handle initial or mid-stream in-band SPS/PPS (e.g. CarLife splash -> landscape map
+        // transition where the phone restarts its encoder with updated dimensions/profile).
+        var newSps: ByteArray? = null
+        var newPps: ByteArray? = null
+        for (nal in nals) {
+            when (nal.type) {
+                7 -> newSps = AnnexB.withStartCode(nal.bytes)
+                8 -> newPps = AnnexB.withStartCode(nal.bytes)
             }
-            codec ?: return
         }
+        if (newSps != null || newPps != null) {
+            val spsChanged = newSps != null && !newSps.contentEquals(sps)
+            val ppsChanged = newPps != null && !newPps.contentEquals(pps)
+            if (newSps != null) sps = newSps
+            if (newPps != null) pps = newPps
+            if (codec != null && (spsChanged || ppsChanged)) {
+                log("codec config changed in-band (sps=${sps?.size ?: 0}B pps=${pps?.size ?: 0}B); reconfiguring decoder")
+                release()
+                startIfReady()
+            } else if (codec == null) {
+                startIfReady()
+            }
+            // Standalone SPS/PPS packets have already been applied via csd-0/csd-1; do not feed
+            // them as regular video frames with flags=0 (some hardware decoders wedge on them).
+            if (nals.isNotEmpty() && nals.all { it.type == 7 || it.type == 8 }) {
+                return
+            }
+        }
+
+        val codec = codec ?: return
         val index = try {
             codec.dequeueInputBuffer(0)
         } catch (e: IllegalStateException) {
@@ -134,7 +158,17 @@ class AapVideoDecoder(
         }
         buffer.put(data, offset, length)
         codec.queueInputBuffer(index, 0, length, presentationTimeUs, 0)
+        queuedWithoutOutput++
         drain(codec)
+        if (queuedWithoutOutput >= OUTPUT_STALL_RESET_THRESHOLD &&
+            System.nanoTime() - lastOutputNanos >= OUTPUT_STALL_WINDOW_NS
+        ) {
+            log("decoder output stalled ($queuedWithoutOutput queued without output), auto-resetting for keyframe recovery")
+            queuedWithoutOutput = 0
+            stallRecoveries++
+            reset()
+            onStallDetected()
+        }
     }
 
     /** Drops the decoder so the next frame reconfigures. Used when focus returns. */
@@ -149,6 +183,7 @@ class AapVideoDecoder(
         val current = codec ?: return
         codec = null
         inputBuffers = null
+        queuedWithoutOutput = 0
         runCatching { current.stop() }
         runCatching { current.release() }
     }
@@ -174,9 +209,13 @@ class AapVideoDecoder(
             when {
                 index == MediaCodec.INFO_TRY_AGAIN_LATER -> return
                 index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> log("decoder output format changed")
+                @Suppress("DEPRECATION")
+                index == MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED -> Unit
                 index >= 0 -> {
                     codec.releaseOutputBuffer(index, true)
                     renderedFrames++
+                    queuedWithoutOutput = 0
+                    lastOutputNanos = System.nanoTime()
                     if (!reportedFirstFrame) {
                         reportedFirstFrame = true
                         log("first frame on screen")
@@ -191,6 +230,8 @@ class AapVideoDecoder(
     private var reportedFirstFrame = false
     private var loggedFirstUnit = false
     private var inputBuffers: Array<ByteBuffer>? = null
+    private var queuedWithoutOutput = 0
+    private var lastOutputNanos = 0L
 
     private fun getInputBuffer(codec: MediaCodec, index: Int): ByteBuffer? =
         if (realSdkInt() >= Build.VERSION_CODES.LOLLIPOP) {
@@ -224,6 +265,8 @@ class AapVideoDecoder(
                 inputBuffers = created.inputBuffers
             }
             codec = created
+            queuedWithoutOutput = 0
+            lastOutputNanos = System.nanoTime()
             log("decoder started for ${width}x$height")
         } catch (e: Exception) {
             log("could not start the decoder: ${e.message}")
@@ -234,6 +277,9 @@ class AapVideoDecoder(
         const val MIME = "video/avc"
         /** Reset the hardware decoder after this many consecutive input-buffer drops. */
         const val CONSECUTIVE_DROP_RESET_THRESHOLD = 15
+        /** Reset the hardware decoder if frames are accepted without producing any output. */
+        const val OUTPUT_STALL_RESET_THRESHOLD = 30
+        const val OUTPUT_STALL_WINDOW_NS = 2_000_000_000L
     }
 }
 

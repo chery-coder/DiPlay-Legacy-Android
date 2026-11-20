@@ -859,7 +859,7 @@ class DiPlayActivity : ComponentActivity() {
         content.addView(headerRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         // 2. Dual Service Cards (CarLife+ & Android Auto)
-        val cardsRow = if (wide) row() else column()
+        val cardsRow = if (wide) row().apply { isBaselineAligned = false } else column()
         val cardPad = dp(if (isUltraCompact) 10 else if (isCompact) 12 else 20)
         val tileDim = dp(if (isUltraCompact) 34 else if (isCompact) 38 else 44)
         val tilePad = dp(if (isUltraCompact) 6 else 7)
@@ -924,6 +924,9 @@ class DiPlayActivity : ComponentActivity() {
 
             // Actions Row
             addView(space(if (isUltraCompact) 6 else if (isCompact) 8 else 14))
+            if (wide) {
+                addView(View(this@DiPlayActivity), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            }
             val actRow = row()
             val launchBtn = button(getString(R.string.android_home_carlife_launch), true) {
                 startActivity(com.shilapi.xcertplay.carlife.CarLifeActivity.intentForWireless(this@DiPlayActivity))
@@ -1005,6 +1008,9 @@ class DiPlayActivity : ComponentActivity() {
 
             // Actions Row
             addView(space(if (isUltraCompact) 6 else if (isCompact) 8 else 14))
+            if (wide) {
+                addView(View(this@DiPlayActivity), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            }
             val actRow = row()
             val launchBtn = button(getString(R.string.android_home_aa_launch), true) {
                 startActivity(AndroidAutoActivity.intentForListening(this@DiPlayActivity))
@@ -1029,10 +1035,10 @@ class DiPlayActivity : ComponentActivity() {
 
         if (wide) {
             val cardGap = dp(if (isCompact) 10 else 16)
-            cardsRow.addView(cardCarLife, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            cardsRow.addView(cardCarLife, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
                 rightMargin = cardGap
             })
-            cardsRow.addView(cardAa, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            cardsRow.addView(cardAa, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
                 leftMargin = cardGap
             })
         } else {

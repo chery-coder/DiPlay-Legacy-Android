@@ -77,6 +77,10 @@ open class CarLifeSession(
     var videoHeight = 0
         private set
 
+    /** Invoked when the phone re-announces its encoder dimensions mid-session. */
+    @Volatile
+    var onVideoSizeChanged: ((Int, Int) -> Unit)? = null
+
     /** True once the phone answered the version exchange with "match". */
     @Volatile
     var versionMatched = false
@@ -220,6 +224,26 @@ open class CarLifeSession(
                         cmdWriter?.write(CarLifeMessage.VEHICLE_FOREGROUND)
                         cmdWriter?.write(CarLifeMessage.GO_TO_FOREGROUND)
                     }
+                    CarLifeMessage.MD_AUTHEN_RESULT, CarLifeMessage.MD_AUTHEN_RESPONSE -> {
+                        cmdWriter?.write(CarLifeMessage.HU_AUTHEN_RESULT, byteArrayOf())
+                        cmdWriter?.write(CarLifeMessage.VIDEO_ENCODER_START)
+                    }
+                    CarLifeMessage.VIDEO_ENCODER_INIT_DONE, CarLifeMessage.VIDEO_ENCODER_READY -> {
+                        if (frame.payload.isNotEmpty()) {
+                            val info = CarLifeProto.decodeVideoEncoderInfo(frame.payload)
+                            val changed = (info.width > 0 && info.width != videoWidth) ||
+                                (info.height > 0 && info.height != videoHeight)
+                            if (info.width > 0) videoWidth = info.width
+                            if (info.height > 0) videoHeight = info.height
+                            log("carlife encoder re-confirmed mid-session: ${videoWidth}x${videoHeight} @${info.frameRate}")
+                            if (changed && videoWidth > 0 && videoHeight > 0) {
+                                onVideoSizeChanged?.invoke(videoWidth, videoHeight)
+                            }
+                        }
+                        cmdWriter?.write(CarLifeMessage.VIDEO_ENCODER_START)
+                        cmdWriter?.write(CarLifeMessage.GO_TO_FOREGROUND)
+                        cmdWriter?.write(CarLifeMessage.VEHICLE_FOREGROUND)
+                    }
                     CarLifeMessage.CARLIFE_MODULE_STATUS -> {
                         // ignore background status ticks
                     }
@@ -351,11 +375,12 @@ open class CarLifeSession(
     }
 
     /**
-     * Reads the video channel until it ends, feeding complete NAL units to [onNal].
+     * Reads the video channel until it ends, feeding complete Annex-B access units to [onNal].
      */
     fun pumpVideo(onNal: (ByteArray) -> Unit) {
         val reader = videoReader ?: return
         val splitter = AnnexBSplitter()
+        var splitterActive = false
         while (true) {
             val frame = try {
                 reader.read()
@@ -373,9 +398,23 @@ open class CarLifeSession(
                 }
                 continue
             }
-            for (nal in splitter.feed(frame.payload)) onNal(AnnexB.withStartCode(nal))
+            val payload = frame.payload
+            if (payload.isEmpty()) continue
+            if (!splitterActive && startsWithAnnexBStartCode(payload)) {
+                // CarLife VIDEO_DATA packets are already framed as complete Annex-B access units
+                // (e.g. SPS+PPS, SPS+PPS+IDR, or P-frame). Forwarding directly avoids both the
+                // 1-frame holdback in AnnexBSplitter and splitting SPS/PPS away from their IDR.
+                onNal(payload)
+            } else {
+                splitterActive = true
+                for (nal in splitter.feed(payload)) onNal(AnnexB.withStartCode(nal))
+            }
         }
     }
+
+    private fun startsWithAnnexBStartCode(data: ByteArray): Boolean =
+        (data.size >= 4 && data[0].toInt() == 0 && data[1].toInt() == 0 && data[2].toInt() == 0 && data[3].toInt() == 1) ||
+            (data.size >= 3 && data[0].toInt() == 0 && data[1].toInt() == 0 && data[2].toInt() == 1)
 
     /** Sends one touch gesture, already mapped onto the encoded frame. Safe to call from the UI thread. */
     fun sendTouch(gesture: CarLifeTouchGesture, xInFrame: Int, yInFrame: Int) {
@@ -417,6 +456,23 @@ open class CarLifeSession(
     /** Asks the phone to pause its encoder; used when the head unit loses the foreground. */
     fun pauseVideo() {
         cmdWriter?.write(CarLifeMessage.VIDEO_ENCODER_PAUSE)
+    }
+
+    /** Asks the phone to reset and restart its video encoder to produce fresh SPS/PPS + IDR. */
+    fun requestVideoReset() {
+        if (closed) return
+        ctrlExecutor.execute {
+            if (!closed) {
+                try {
+                    log("carlife: requesting video encoder reset + start")
+                    cmdWriter?.write(CarLifeMessage.VIDEO_ENCODER_RESET)
+                    cmdWriter?.write(CarLifeMessage.VIDEO_ENCODER_START)
+                    cmdWriter?.write(CarLifeMessage.GO_TO_FOREGROUND)
+                } catch (e: Exception) {
+                    if (!closed) log("carlife video reset error: ${e.message}")
+                }
+            }
+        }
     }
 
     override fun close() {
