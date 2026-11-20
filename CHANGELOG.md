@@ -1,3 +1,11 @@
+# DiPlay 0.3.36 — 2026-11-20
+
+- Add `VideoIdleWatchdog` with bounded `forceKeyFrame` probing to detect dead peers or wedged main-screen video streams and either close dead sessions or recover stalled streams.
+- Extend `TcpLiveness` tuning across control, event, and screen sockets with per-channel diagnostics and API < 29 fallback logging.
+- Scope stream active state and audio metadata/capture cleanup per session in `CarPlayMediaEngine` to avoid disrupting concurrent sessions.
+
+See [v0.3.36 release notes](docs/RELEASE-NOTES-0.3.36.md) for details.
+
 # DiPlay 0.3.35 — 2026-11-20
 
 - Stop boot fronting watchdog only when the window has actual focus to avoid OEM desktop mask false-positives (IKTCRS §1).
