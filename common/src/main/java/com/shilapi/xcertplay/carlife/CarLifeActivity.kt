@@ -61,6 +61,7 @@ class CarLifeActivity : Activity() {
     private lateinit var touchStrip: View
 
     private val main = Handler(Looper.getMainLooper())
+    private lateinit var audioFocus: com.shilapi.xcertplay.AapAudioFocusHelper
     private var decoder: AapVideoDecoder? = null
     private var surface: Surface? = null
     private var carLifeSession: CarLifeSession? = null
@@ -81,6 +82,13 @@ class CarLifeActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         goImmersive()
+
+        audioFocus = com.shilapi.xcertplay.AapAudioFocusHelper(
+            context = this,
+            onDuckChanged = { duck -> carLifeSession?.setAudioDucking(duck) },
+            onMuteChanged = { mute -> carLifeSession?.setAudioMuted(mute) },
+            log = { log(it) },
+        )
 
         root = FrameLayout(this).apply { setBackgroundColor(BACKGROUND) }
         surfaceView = SurfaceView(this)
@@ -325,8 +333,9 @@ class CarLifeActivity : Activity() {
 
         val screenW = resources.displayMetrics.widthPixels
         val screenH = resources.displayMetrics.heightPixels
-        val targetW = if (maxOf(screenW, screenH) > 1024) 1280 else 800
-        val targetH = if (maxOf(screenW, screenH) > 1024) 720 else 480
+        val highResEligible = realSdkInt() > Build.VERSION_CODES.LOLLIPOP && maxOf(screenW, screenH) > 1024
+        val targetW = if (highResEligible) 1280 else 800
+        val targetH = if (highResEligible) 720 else 480
 
         val matched = carlife.handshake(
             deviceInfo = CarLifeDeviceInfo(
@@ -355,12 +364,20 @@ class CarLifeActivity : Activity() {
 
         videoWidth = carlife.videoWidth.takeIf { it > 0 } ?: targetW
         videoHeight = carlife.videoHeight.takeIf { it > 0 } ?: targetH
+        com.shilapi.xcertplay.AapDiagnostics.recordSessionStart("Baidu CarLife", "${videoWidth}x${videoHeight}", "H.264")
+        audioFocus.requestFocus()
 
         main.post {
             layoutSurface()
             surface?.let { decoder?.setSurface(it, videoWidth, videoHeight) }
             waitingStatus.text = getString(R.string.carlife_status_connected)
             waitingDetail.text = getString(R.string.carlife_waiting_screen_permission)
+            com.shilapi.xcertplay.DiPlaySessionService.startForMode(
+                this,
+                com.shilapi.xcertplay.DiPlaySessionService.MODE_CARLIFE,
+            ) {
+                main.post { finish() }
+            }
         }
 
         var videoFrames = 0
@@ -380,8 +397,19 @@ class CarLifeActivity : Activity() {
     }
 
     private fun onSessionFailed(reason: String) {
+        val current = carLifeSession
+        com.shilapi.xcertplay.AapDiagnostics.updateSessionMetrics(
+            resolution = "${videoWidth}x${videoHeight}",
+            renderedFrames = decoder?.renderedFrames ?: 0L,
+            droppedVideoFrames = (decoder?.dropped ?: 0).toLong(),
+            decoderResets = decoder?.stallRecoveries ?: 0,
+            playedAudioChunks = current?.playedAudioChunks() ?: 0L,
+            droppedAudioChunks = current?.droppedAudioChunks() ?: 0L,
+        )
+        com.shilapi.xcertplay.AapDiagnostics.recordSessionEnd(reason)
         main.post {
             projected = false
+            com.shilapi.xcertplay.DiPlaySessionService.stopAndroidSession(this)
             waitingTitle.text = getString(R.string.carlife_disconnected)
             waitingStatus.text = reason
             waitingDetail.text = getString(R.string.carlife_xiaomi_hint)
@@ -393,8 +421,22 @@ class CarLifeActivity : Activity() {
 
     private fun stopSession() {
         stopping = true
+        com.shilapi.xcertplay.DiPlaySessionService.stopAndroidSession(this)
+        audioFocus.abandonFocus()
         discoveryCloser?.close()
         discoveryCloser = null
+        val current = carLifeSession
+        if (current != null) {
+            com.shilapi.xcertplay.AapDiagnostics.updateSessionMetrics(
+                resolution = "${videoWidth}x${videoHeight}",
+                renderedFrames = decoder?.renderedFrames ?: 0L,
+                droppedVideoFrames = (decoder?.dropped ?: 0).toLong(),
+                decoderResets = decoder?.stallRecoveries ?: 0,
+                playedAudioChunks = current.playedAudioChunks(),
+                droppedAudioChunks = current.droppedAudioChunks(),
+            )
+            com.shilapi.xcertplay.AapDiagnostics.recordSessionEnd(null)
+        }
         carLifeSession?.close()
         carLifeSession = null
         adbSession?.close()

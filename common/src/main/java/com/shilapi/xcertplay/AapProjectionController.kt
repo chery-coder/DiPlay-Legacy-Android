@@ -3,7 +3,9 @@ package com.shilapi.xcertplay
 import android.content.Context
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
+import android.os.Build
 import android.view.Surface
+import com.shilapi.xcertplay.compat.realSdkInt
 import com.shilapi.xcertplay.aap.AapAudioStream
 import com.shilapi.xcertplay.aap.AapAudioStreamType
 import com.shilapi.xcertplay.aap.AapHeadUnitInfo
@@ -91,11 +93,14 @@ class AapProjectionController(
      * land somewhere between them. A 1024x600 panel therefore picks 1280x720 and letterboxes,
      * which is also what an aftermarket unit does.
      */
-    private val videoConfig: AapVideoConfig = if (maxOf(screenWidth, screenHeight) > 1024) {
-        AapVideoConfig(AapResolution.P1280x720, frameRate = 30, density = 160)
-    } else {
-        AapVideoConfig(AapResolution.P800x480, frameRate = 30, density = 160)
-    }
+    // Legacy head units (e.g. Allwinner T3 / API <= 21) or compact displays default to 800x480@30fps
+    // to protect weaker hardware H.264 decoders from OOM or stalls.
+    private val videoConfig: AapVideoConfig =
+        if (realSdkInt() > Build.VERSION_CODES.LOLLIPOP && maxOf(screenWidth, screenHeight) > 1024) {
+            AapVideoConfig(AapResolution.P1280x720, frameRate = 30, density = 160)
+        } else {
+            AapVideoConfig(AapResolution.P800x480, frameRate = 30, density = 160)
+        }
 
     /**
      * What the head unit offers.
@@ -130,10 +135,43 @@ class AapProjectionController(
     )
 
     private val identity: AapIdentity = AapIdentityStore.load(context)
-    private val decoder = AapVideoDecoder(log = { note(it) }, onFirstFrame = { listener.onFirstFrame() })
+    private val decoder = AapVideoDecoder(
+        log = { note(it) },
+        onFirstFrame = {
+            AapDiagnostics.updateSessionMetrics(resolution = "${videoWidth}x${videoHeight}")
+            listener.onFirstFrame()
+        },
+        onStallDetected = {
+            sendFromUi("keyframe recovery") { target ->
+                target.send(
+                    services.videoChannel,
+                    AapMessageIds.Media.VIDEO_FOCUS_NOTIFICATION,
+                    AapMediaMessages.encodeVideoFocusNotification(unsolicited = true),
+                )
+            }
+        },
+    )
 
     /** One player per audio sink: the three streams run at different rates and must not share one. */
     private val audioPlayers = HashMap<Int, AapAudioPlayer>()
+    @Volatile
+    private var guidanceActive = false
+    @Volatile
+    private var focusDucked = false
+    private val audioFocus = AapAudioFocusHelper(
+        context = context,
+        onDuckChanged = { duck ->
+            focusDucked = duck
+            updateMediaDucking()
+        },
+        onMuteChanged = { mute ->
+            synchronized(audioPlayers) {
+                audioPlayers.values.filter { it.role == AapAudioPlayer.AudioRole.MEDIA }
+                    .forEach { it.setMuted(mute) }
+            }
+        },
+        log = { note(it) },
+    )
     private val microphone = AapMicrophone { note(it) }
     private var microphoneSession = 0
 
@@ -378,6 +416,7 @@ class AapProjectionController(
             // Night mode first: the phone decides its palette from this before it draws anything.
             session.sendNightMode(nightMode)
             session.sendDrivingStatus(drivingStatus)
+            AapDiagnostics.recordSessionStart("Android Auto", "${videoWidth}x${videoHeight}", "H.264")
             notify(say(R.string.aa_status_running_waiting_video))
         }
 
@@ -400,6 +439,18 @@ class AapProjectionController(
         override fun onClosed(reason: String, cause: Throwable?) {
             lastFailure = reason
             note("closed: $reason")
+            val (played, droppedAudio) = synchronized(audioPlayers) {
+                audioPlayers.values.sumOf { it.playedChunks } to audioPlayers.values.sumOf { it.droppedChunks }
+            }
+            AapDiagnostics.updateSessionMetrics(
+                resolution = "${videoWidth}x${videoHeight}",
+                renderedFrames = decoder.renderedFrames,
+                droppedVideoFrames = decoder.dropped.toLong(),
+                decoderResets = decoder.stallRecoveries,
+                playedAudioChunks = played,
+                droppedAudioChunks = droppedAudio,
+            )
+            AapDiagnostics.recordSessionEnd(reason)
         }
     }
 
@@ -503,14 +554,24 @@ class AapProjectionController(
             AapMessageIds.Media.START -> {
                 val start = AapMediaMessages.decodeStart(message.body)
                 audioSessionIds[channel] = start.sessionId
+                if (stream.type == AapAudioStreamType.MEDIA) {
+                    audioFocus.requestFocus()
+                } else if (stream.type == AapAudioStreamType.GUIDANCE) {
+                    guidanceActive = true
+                    updateMediaDucking()
+                }
                 playerFor(channel).start(stream.sampleRate, stream.channels, stream.bitDepth)
-                note("audio START $start on $channel")
+                note("audio START $start on $channel (${stream.type})")
             }
 
             AapMessageIds.Media.STOP -> {
                 audioSessionIds.remove(channel)
                 playerFor(channel).stop()
-                note("audio STOP on $channel")
+                if (stream.type == AapAudioStreamType.GUIDANCE) {
+                    guidanceActive = false
+                    updateMediaDucking()
+                }
+                note("audio STOP on $channel (${stream.type})")
             }
 
             AapMessageIds.Media.DATA -> {
@@ -645,10 +706,28 @@ class AapProjectionController(
     // ------------------------------------------------------------------ plumbing
 
     private fun playerFor(channel: Int): AapAudioPlayer = synchronized(audioPlayers) {
-        audioPlayers.getOrPut(channel) { AapAudioPlayer { note(it) } }
+        audioPlayers.getOrPut(channel) {
+            val role = when (services.audioChannels[channel]?.type) {
+                AapAudioStreamType.GUIDANCE -> AapAudioPlayer.AudioRole.GUIDANCE
+                AapAudioStreamType.SYSTEM -> AapAudioPlayer.AudioRole.SYSTEM
+                else -> AapAudioPlayer.AudioRole.MEDIA
+            }
+            AapAudioPlayer(role = role) { note(it) }
+        }
+    }
+
+    private fun updateMediaDucking() {
+        val shouldDuck = guidanceActive || focusDucked
+        synchronized(audioPlayers) {
+            audioPlayers.values.filter { it.role == AapAudioPlayer.AudioRole.MEDIA }
+                .forEach { it.setDucking(shouldDuck) }
+        }
     }
 
     private fun stopAllAudio() {
+        guidanceActive = false
+        focusDucked = false
+        audioFocus.abandonFocus()
         synchronized(audioPlayers) {
             for (player in audioPlayers.values) player.stop()
             audioPlayers.clear()

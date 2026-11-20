@@ -39,8 +39,26 @@ open class CarLifeSession(
     private var mediaReader: CarLifeFrameReader? = null
     private var ttsReader: CarLifeFrameReader? = null
 
-    private var mediaPlayer: AapAudioPlayer? = AapAudioPlayer { log("carlife-media: $it") }
-    private var ttsPlayer: AapAudioPlayer? = AapAudioPlayer { log("carlife-tts: $it") }
+    private var mediaPlayer: AapAudioPlayer? = AapAudioPlayer(AapAudioPlayer.AudioRole.MEDIA) { log("carlife-media: $it") }
+    private var ttsPlayer: AapAudioPlayer? = AapAudioPlayer(AapAudioPlayer.AudioRole.GUIDANCE) { log("carlife-tts: $it") }
+
+    @Volatile
+    private var ttsActive = false
+    @Volatile
+    private var focusDucked = false
+
+    fun setAudioDucking(duck: Boolean) {
+        focusDucked = duck
+        mediaPlayer?.setDucking(ttsActive || focusDucked)
+    }
+
+    fun setAudioMuted(mute: Boolean) {
+        mediaPlayer?.setMuted(mute)
+    }
+
+    fun playedAudioChunks(): Long = (mediaPlayer?.playedChunks ?: 0L) + (ttsPlayer?.playedChunks ?: 0L)
+
+    fun droppedAudioChunks(): Long = (mediaPlayer?.droppedChunks ?: 0L) + (ttsPlayer?.droppedChunks ?: 0L)
 
     @Volatile
     private var closed = false
@@ -294,9 +312,15 @@ open class CarLifeSession(
                 CarLifeMessage.TTS_INIT -> {
                     val info = decodeAudioInitInfo(frame.payload, defaultRate = 16000, defaultChannels = 1, defaultBits = 16)
                     log("carlife tts audio init: ${info.sampleRate}Hz, ${info.channel}ch, ${info.sampleBits}bit")
+                    ttsActive = true
+                    mediaPlayer?.setDucking(true)
                     ttsPlayer?.start(info.sampleRate, info.channel, info.sampleBits)
                 }
                 CarLifeMessage.TTS_DATA -> {
+                    if (!ttsActive) {
+                        ttsActive = true
+                        mediaPlayer?.setDucking(true)
+                    }
                     if (ttsPlayer?.isRunning != true) {
                         ttsPlayer?.start(16000, 1, 16)
                     }
@@ -306,6 +330,8 @@ open class CarLifeSession(
                 }
                 CarLifeMessage.TTS_STOP -> {
                     ttsPlayer?.stop()
+                    ttsActive = false
+                    mediaPlayer?.setDucking(focusDucked)
                 }
             }
         }

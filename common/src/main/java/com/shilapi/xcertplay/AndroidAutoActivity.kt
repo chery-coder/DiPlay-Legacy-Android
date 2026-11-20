@@ -56,6 +56,7 @@ import com.shilapi.xcertplay.host.R
 class AndroidAutoActivity : Activity(), AapProjectionController.Listener {
 
     private lateinit var root: FrameLayout
+    private lateinit var nightModeController: CarPlayNightModeController
     private lateinit var surfaceView: SurfaceView
     private lateinit var waitingPanel: View
     private lateinit var waitingTitle: TextView
@@ -120,7 +121,45 @@ class AndroidAutoActivity : Activity(), AapProjectionController.Listener {
         })
         surfaceView.setOnTouchListener { view, event -> onVideoTouch(view, event) }
 
+        val systemNight = (resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        nightModeController = CarPlayNightModeController(
+            light = AndroidAmbientLight(this),
+            scheduler = object : CarPlayNightModeController.Scheduler {
+                override fun postDelayed(task: Runnable, delayMillis: Long) {
+                    main.postDelayed(task, delayMillis)
+                }
+                override fun remove(task: Runnable) {
+                    main.removeCallbacks(task)
+                }
+            },
+            initialNight = systemNight,
+            onNightChanged = { night -> controller.setNightMode(night) },
+        ).apply {
+            configure(
+                mode = AirPlayPersistence.loadCarPlayNightMode(this@AndroidAutoActivity),
+                systemNight = systemNight,
+                threshold = AirPlayPersistence.loadAmbientLightThreshold(this@AndroidAutoActivity),
+                schedule = AirPlayPersistence.loadCarPlayNightSchedule(this@AndroidAutoActivity),
+            )
+            controller.setNightMode(night)
+        }
+
         startFrom(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val systemNight = (resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        nightModeController.resume(systemNight)
+    }
+
+    override fun onPause() {
+        nightModeController.pause()
+        super.onPause()
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -134,6 +173,7 @@ class AndroidAutoActivity : Activity(), AapProjectionController.Listener {
     }
 
     override fun onDestroy() {
+        DiPlaySessionService.stopAndroidSession(this)
         controller.stop()
         super.onDestroy()
     }
@@ -150,29 +190,45 @@ class AndroidAutoActivity : Activity(), AapProjectionController.Listener {
      * screen", which is the phone's decision. Leaving the projection is the capsule's job, and the
      * bottom strip makes it reachable without a keyboard.
      */
+    private fun isForwardedCarKey(keyCode: Int): Boolean = when (keyCode) {
+        KeyEvent.KEYCODE_BACK,
+        KeyEvent.KEYCODE_HOME,
+        KeyEvent.KEYCODE_DPAD_UP,
+        KeyEvent.KEYCODE_DPAD_DOWN,
+        KeyEvent.KEYCODE_DPAD_LEFT,
+        KeyEvent.KEYCODE_DPAD_RIGHT,
+        KeyEvent.KEYCODE_DPAD_CENTER,
+        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+        KeyEvent.KEYCODE_MEDIA_PLAY,
+        KeyEvent.KEYCODE_MEDIA_PAUSE,
+        KeyEvent.KEYCODE_MEDIA_STOP,
+        KeyEvent.KEYCODE_MEDIA_NEXT,
+        KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+        KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+        KeyEvent.KEYCODE_MEDIA_REWIND,
+        KeyEvent.KEYCODE_VOLUME_UP,
+        KeyEvent.KEYCODE_VOLUME_DOWN,
+        KeyEvent.KEYCODE_CALL,
+        KeyEvent.KEYCODE_ENDCALL,
+        KeyEvent.KEYCODE_HEADSETHOOK,
+        KeyEvent.KEYCODE_VOICE_ASSIST,
+        KeyEvent.KEYCODE_ASSIST,
+        KeyEvent.KEYCODE_SEARCH,
+        -> true
+        else -> false
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        when (keyCode) {
-            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
-            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER,
-            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_NEXT,
-            KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
-            KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN,
-            -> {
-                if (!projected) return super.onKeyDown(keyCode, event)
-                controller.sendKey(keyCode, down = true)
-                return true
-            }
+        if (isForwardedCarKey(keyCode)) {
+            if (!projected) return super.onKeyDown(keyCode, event)
+            controller.sendKey(keyCode, down = true)
+            return true
         }
         return super.onKeyDown(keyCode, event)
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        if (!projected) return super.onKeyUp(keyCode, event)
-        if (keyCode == KeyEvent.KEYCODE_BACK) {
-            controller.sendKey(keyCode, down = false)
-            return true
-        }
-        if (KeyEvent.KEYCODE_DPAD_UP <= keyCode && keyCode <= KeyEvent.KEYCODE_VOLUME_DOWN) {
+        if (projected && isForwardedCarKey(keyCode)) {
             controller.sendKey(keyCode, down = false)
             return true
         }
@@ -224,6 +280,9 @@ class AndroidAutoActivity : Activity(), AapProjectionController.Listener {
             projected = true
             waitingPanel.visibility = View.GONE
             showControlBar(temporarily = true)
+            DiPlaySessionService.startForMode(this, DiPlaySessionService.MODE_ANDROID_AUTO) {
+                main.post { leaveProjection() }
+            }
         }
     }
 
@@ -237,6 +296,7 @@ class AndroidAutoActivity : Activity(), AapProjectionController.Listener {
     override fun onEnded(reason: String) {
         main.post {
             projected = false
+            DiPlaySessionService.stopAndroidSession(this)
             hideControlBar()
             waitingTitle.text = getString(R.string.aa_desktop_disconnected)
             // The reason comes from the session layer and may be English either way; wrapping it

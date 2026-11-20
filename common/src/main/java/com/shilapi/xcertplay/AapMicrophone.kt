@@ -3,6 +3,8 @@ package com.shilapi.xcertplay
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.NoiseSuppressor
 import android.os.Build
 import com.shilapi.xcertplay.compat.realSdkInt
 
@@ -21,6 +23,8 @@ import com.shilapi.xcertplay.compat.realSdkInt
 class AapMicrophone(private val log: (String) -> Unit = {}) {
 
     private var record: AudioRecord? = null
+    private var echoCanceler: AcousticEchoCanceler? = null
+    private var noiseSuppressor: NoiseSuppressor? = null
     private var thread: Thread? = null
 
     @Volatile
@@ -74,6 +78,7 @@ class AapMicrophone(private val log: (String) -> Unit = {}) {
             return
         }
         record = created
+        attachVoiceEffects(created.audioSessionId)
         running = true
         thread = Thread({
             val chunk = ByteArray(chunkBytes)
@@ -106,9 +111,27 @@ class AapMicrophone(private val log: (String) -> Unit = {}) {
         thread = null
         val current = record
         record = null
+        runCatching { echoCanceler?.release() }
+        echoCanceler = null
+        runCatching { noiseSuppressor?.release() }
+        noiseSuppressor = null
         if (current != null) {
             runCatching { current.stop() }
             runCatching { current.release() }
+        }
+    }
+
+    private fun attachVoiceEffects(sessionId: Int) {
+        if (sessionId <= 0) return
+        runCatching {
+            if (AcousticEchoCanceler.isAvailable()) {
+                echoCanceler = AcousticEchoCanceler.create(sessionId)?.apply { enabled = true }
+            }
+        }
+        runCatching {
+            if (NoiseSuppressor.isAvailable()) {
+                noiseSuppressor = NoiseSuppressor.create(sessionId)?.apply { enabled = true }
+            }
         }
     }
 

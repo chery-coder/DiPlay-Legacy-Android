@@ -24,6 +24,8 @@ class AapVideoDecoder(
     private val log: (String) -> Unit = {},
     /** Called once, when the decoder has actually put a frame on the surface. */
     private val onFirstFrame: () -> Unit = {},
+    /** Called when consecutive input drops exceed threshold and decoder auto-resets. */
+    private val onStallDetected: () -> Unit = {},
 ) {
 
     private var codec: MediaCodec? = null
@@ -35,6 +37,18 @@ class AapVideoDecoder(
 
     /** Frames that arrived with no input buffer free. */
     var dropped = 0
+        private set
+
+    /** Consecutive frames dropped without an available input buffer. */
+    var consecutiveDrops = 0
+        private set
+
+    /** Total frames successfully rendered to the surface. */
+    var renderedFrames = 0L
+        private set
+
+    /** Number of automatic decoder resets triggered by consecutive drops. */
+    var stallRecoveries = 0
         private set
 
     /** True once the codec has been started and is taking frames. */
@@ -99,8 +113,17 @@ class AapVideoDecoder(
         }
         if (index < 0) {
             dropped++
+            consecutiveDrops++
+            if (consecutiveDrops >= CONSECUTIVE_DROP_RESET_THRESHOLD) {
+                log("decoder stalled ($consecutiveDrops consecutive drops), auto-resetting for keyframe recovery")
+                consecutiveDrops = 0
+                stallRecoveries++
+                reset()
+                onStallDetected()
+            }
             return
         }
+        consecutiveDrops = 0
         val buffer = getInputBuffer(codec, index) ?: return
         buffer.clear()
         if (length > buffer.capacity()) {
@@ -153,6 +176,7 @@ class AapVideoDecoder(
                 index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> log("decoder output format changed")
                 index >= 0 -> {
                     codec.releaseOutputBuffer(index, true)
+                    renderedFrames++
                     if (!reportedFirstFrame) {
                         reportedFirstFrame = true
                         log("first frame on screen")
@@ -206,8 +230,10 @@ class AapVideoDecoder(
         }
     }
 
-    private companion object {
+    companion object {
         const val MIME = "video/avc"
+        /** Reset the hardware decoder after this many consecutive input-buffer drops. */
+        const val CONSECUTIVE_DROP_RESET_THRESHOLD = 15
     }
 }
 
