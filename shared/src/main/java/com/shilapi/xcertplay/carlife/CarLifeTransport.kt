@@ -13,6 +13,8 @@ import java.io.OutputStream
 interface CarLifeStream : Closeable {
     fun inputStream(): InputStream
     fun outputStream(): OutputStream
+    /** Sets the per-read socket timeout in milliseconds (0 disables timeout). */
+    fun setReadTimeout(timeoutMillis: Int) {}
 }
 
 /**

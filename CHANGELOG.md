@@ -1,3 +1,14 @@
+# DiPlay 0.3.19-pre12 (Pre-release) — 2026-11-20
+
+- Fixed CarLife video decoder starvation deadlock: added pre-draining of decoded frames before acquiring input buffers, preventing unreleased outputs from exhausting the codec buffer pool.
+- Fixed keyframe drop on mid-session encoder reconfiguration: increased `dequeueInputBuffer` timeout to 10ms and added up to 50ms retry on fresh decoder startup so bundled IDR keyframes are never dropped.
+- Preserved existing SPS/PPS on `setSurface` size changes so decoder launches immediately without waiting for future keyframes.
+- Bounded blocking reads during CarLife handshake (`setReadTimeout`) with version re-transmission, resolving infinite hang on "Connecting to phone...".
+- Removed one-way `splitterActive` latch in `pumpVideo` to keep direct Annex-B pass-through active.
+- Piped full CarLife lifecycle and frame logs to `AapDiagnostics.log("carlife", ...)`.
+
+See [v0.3.19-pre12 release notes](docs/RELEASE-NOTES-0.3.19-pre12.md) for details.
+
 # DiPlay 0.3.19-pre11 (Pre-release) — 2026-11-20
 
 - Fixed Android Interconnect dual-card layout alignment: set both `Baidu CarLife+` and `Android Auto` cards to `MATCH_PARENT` height in landscape (`isBaselineAligned = false`) with flexible bottom spacers so outer borders and action button rows align evenly.

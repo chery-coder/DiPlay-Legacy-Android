@@ -63,10 +63,8 @@ class AapVideoDecoder(
         this.surface = surface
         this.width = width
         this.height = height
-        // Parameter sets belong to the stream, not the surface, but a resolution change comes with
-        // new ones; waiting for them again is cheaper than decoding with the old ones.
-        sps = null
-        pps = null
+        // Retain existing SPS/PPS if already known so startIfReady() can immediately launch
+        // the decoder without waiting for a new keyframe or going silent.
         startIfReady()
     }
 
@@ -108,6 +106,7 @@ class AapVideoDecoder(
                 8 -> newPps = AnnexB.withStartCode(nal.bytes)
             }
         }
+        var reconfigured = false
         if (newSps != null || newPps != null) {
             val spsChanged = newSps != null && !newSps.contentEquals(sps)
             val ppsChanged = newPps != null && !newPps.contentEquals(pps)
@@ -117,8 +116,10 @@ class AapVideoDecoder(
                 log("codec config changed in-band (sps=${sps?.size ?: 0}B pps=${pps?.size ?: 0}B); reconfiguring decoder")
                 release()
                 startIfReady()
+                reconfigured = true
             } else if (codec == null) {
                 startIfReady()
+                reconfigured = true
             }
             // Standalone SPS/PPS packets have already been applied via csd-0/csd-1; do not feed
             // them as regular video frames with flags=0 (some hardware decoders wedge on them).
@@ -128,13 +129,30 @@ class AapVideoDecoder(
         }
 
         val codec = codec ?: return
-        val index = try {
-            codec.dequeueInputBuffer(0)
-        } catch (e: IllegalStateException) {
-            log("decoder went away: ${e.message}")
-            release()
-            return
+
+        // Always drain decoded output frames BEFORE requesting an input buffer.
+        // Releasing finished output buffers returns them to the pool, preventing input starvation.
+        drain(codec)
+
+        // If the codec was freshly started or reconfigured, give it a few retries (up to 50ms)
+        // to acquire an input buffer so we never drop the crucial IDR keyframe bundled with SPS/PPS.
+        val maxAttempts = if (reconfigured) 5 else 1
+        var index = -1
+        for (attempt in 0 until maxAttempts) {
+            index = try {
+                codec.dequeueInputBuffer(INPUT_TIMEOUT_US)
+            } catch (e: IllegalStateException) {
+                log("decoder went away: ${e.message}")
+                release()
+                return
+            }
+            if (index >= 0) break
+            if (attempt < maxAttempts - 1) {
+                drain(codec)
+                try { Thread.sleep(10) } catch (_: InterruptedException) {}
+            }
         }
+
         if (index < 0) {
             dropped++
             consecutiveDrops++
@@ -151,7 +169,7 @@ class AapVideoDecoder(
         val buffer = getInputBuffer(codec, index) ?: return
         buffer.clear()
         if (length > buffer.capacity()) {
-            log("frame of $length bytes does not fit the decoder buffer")
+            log("frame of $length bytes does not fit the decoder buffer (${buffer.capacity()})")
             dropped++
             codec.queueInputBuffer(index, 0, 0, presentationTimeUs, 0)
             return
@@ -208,7 +226,12 @@ class AapVideoDecoder(
             }
             when {
                 index == MediaCodec.INFO_TRY_AGAIN_LATER -> return
-                index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> log("decoder output format changed")
+                index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                    val format = try { codec.outputFormat } catch (_: Exception) { null }
+                    val w = format?.let { if (it.containsKey(MediaFormat.KEY_WIDTH)) it.getInteger(MediaFormat.KEY_WIDTH) else null }
+                    val h = format?.let { if (it.containsKey(MediaFormat.KEY_HEIGHT)) it.getInteger(MediaFormat.KEY_HEIGHT) else null }
+                    log("decoder output format changed to ${w ?: "?"}x${h ?: "?"}")
+                }
                 @Suppress("DEPRECATION")
                 index == MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED -> Unit
                 index >= 0 -> {
@@ -275,11 +298,12 @@ class AapVideoDecoder(
 
     companion object {
         const val MIME = "video/avc"
+        const val INPUT_TIMEOUT_US = 10_000L
         /** Reset the hardware decoder after this many consecutive input-buffer drops. */
-        const val CONSECUTIVE_DROP_RESET_THRESHOLD = 15
+        const val CONSECUTIVE_DROP_RESET_THRESHOLD = 60
         /** Reset the hardware decoder if frames are accepted without producing any output. */
-        const val OUTPUT_STALL_RESET_THRESHOLD = 30
-        const val OUTPUT_STALL_WINDOW_NS = 2_000_000_000L
+        const val OUTPUT_STALL_RESET_THRESHOLD = 90
+        const val OUTPUT_STALL_WINDOW_NS = 3_000_000_000L
     }
 }
 

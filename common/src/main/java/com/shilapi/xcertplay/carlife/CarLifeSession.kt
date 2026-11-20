@@ -10,6 +10,7 @@ import com.shilapi.xcertplay.carlife.CarLifeChannel.TTS
 import com.shilapi.xcertplay.carlife.CarLifeChannel.VIDEO
 import java.io.Closeable
 import java.io.IOException
+import java.net.SocketTimeoutException
 import java.util.concurrent.Executors
 
 /**
@@ -102,6 +103,10 @@ open class CarLifeSession(
     ): Boolean {
         val cmd = openChannel(CMD, timeoutMillis) ?: return false
         cmdStream = cmd
+        // Bound blocking reads during handshake so deadline loops actually expire instead of
+        // hanging forever when the phone's CarLife app is stuck in a previous session or waiting
+        // for VIDEO/CTRL sockets to connect first.
+        cmd.setReadTimeout(HANDSHAKE_READ_SLICE_MS)
         val writer = CarLifeFrameWriter(CMD, cmd.outputStream())
         val reader = CarLifeFrameReader(CMD, cmd.inputStream())
         cmdWriter = writer
@@ -109,7 +114,10 @@ open class CarLifeSession(
 
         // Version first: the phone drops every other message until the pair has been agreed.
         writer.write(CarLifeMessage.HU_PROTOCOL_VERSION, CarLifeProto.encodeProtocolVersion(1, 0))
-        if (!awaitVersionMatch(timeoutMillis)) return false
+        if (!awaitVersionMatch(timeoutMillis, writer)) {
+            cmd.setReadTimeout(0)
+            return false
+        }
 
         // Proactively provide statistics info with authorized vehicle channel (prevents unauthorized dialog)
         writer.write(CarLifeMessage.HU_STATISTICAL_INFO, CarLifeProto.encodeStatisticsInfo())
@@ -119,10 +127,15 @@ open class CarLifeSession(
             CarLifeProto.encodeVideoEncoderInfo(width, height, frameRate),
         )
 
-        val deadline = System.currentTimeMillis() + timeoutMillis
+        val encoderWaitMs = minOf(timeoutMillis, ENCODER_READY_WAIT_MS)
+        val deadline = System.currentTimeMillis() + encoderWaitMs
         var encoderReady = false
-        while (System.currentTimeMillis() < deadline && !encoderReady) {
-            val frame = reader.read() ?: break
+        while (System.currentTimeMillis() < deadline && !encoderReady && !closed) {
+            val frame = try {
+                reader.read()
+            } catch (_: SocketTimeoutException) {
+                continue
+            } ?: break
             log("carlife rx ${hex(frame.type)} (payload=${frame.payload.size}b)")
             when (frame.type) {
                 CarLifeMessage.MD_INFO -> {
@@ -158,6 +171,7 @@ open class CarLifeSession(
                 }
                 CarLifeMessage.CONNECT_EXCEPTION, CarLifeMessage.MD_EXIT -> {
                     log("carlife: phone aborted during setup (${hex(frame.type)})")
+                    cmd.setReadTimeout(0)
                     return false
                 }
                 else -> {
@@ -173,14 +187,28 @@ open class CarLifeSession(
             writer.write(CarLifeMessage.LAUNCH_MODE_NORMAL)
         }
 
+        cmd.setReadTimeout(0)
         openVideoAndControl(timeoutMillis)
         return true
     }
 
-    private fun awaitVersionMatch(timeoutMillis: Int): Boolean {
-        val deadline = System.currentTimeMillis() + timeoutMillis
-        while (System.currentTimeMillis() < deadline) {
-            val frame = cmdReader!!.read() ?: return false
+    private fun awaitVersionMatch(timeoutMillis: Int, writer: CarLifeFrameWriter): Boolean {
+        val startedAt = System.currentTimeMillis()
+        val deadline = startedAt + timeoutMillis
+        var retried = false
+        while (System.currentTimeMillis() < deadline && !closed) {
+            val frame = try {
+                cmdReader!!.read()
+            } catch (_: SocketTimeoutException) {
+                if (!retried && System.currentTimeMillis() - startedAt >= VERSION_RETRY_DELAY_MS) {
+                    retried = true
+                    log("carlife: no version reply yet; re-sending HU_PROTOCOL_VERSION")
+                    runCatching {
+                        writer.write(CarLifeMessage.HU_PROTOCOL_VERSION, CarLifeProto.encodeProtocolVersion(1, 0))
+                    }
+                }
+                continue
+            } ?: return false
             if (frame.type == CarLifeMessage.PROTOCOL_VERSION_MATCH_STATUS) {
                 val status = CarLifeProto.decodeSingleInt(frame.payload)
                 versionMatched = status == CarLifeMessage.VERSION_MATCH_OK || status == 1 || status == 0
@@ -223,10 +251,12 @@ open class CarLifeSession(
                     CarLifeMessage.MD_FOREGROUND -> {
                         cmdWriter?.write(CarLifeMessage.VEHICLE_FOREGROUND)
                         cmdWriter?.write(CarLifeMessage.GO_TO_FOREGROUND)
+                        cmdWriter?.write(CarLifeMessage.VIDEO_ENCODER_START)
                     }
                     CarLifeMessage.MD_AUTHEN_RESULT, CarLifeMessage.MD_AUTHEN_RESPONSE -> {
                         cmdWriter?.write(CarLifeMessage.HU_AUTHEN_RESULT, byteArrayOf())
                         cmdWriter?.write(CarLifeMessage.VIDEO_ENCODER_START)
+                        cmdWriter?.write(CarLifeMessage.GO_TO_FOREGROUND)
                     }
                     CarLifeMessage.VIDEO_ENCODER_INIT_DONE, CarLifeMessage.VIDEO_ENCODER_READY -> {
                         if (frame.payload.isNotEmpty()) {
@@ -380,7 +410,6 @@ open class CarLifeSession(
     fun pumpVideo(onNal: (ByteArray) -> Unit) {
         val reader = videoReader ?: return
         val splitter = AnnexBSplitter()
-        var splitterActive = false
         while (true) {
             val frame = try {
                 reader.read()
@@ -400,13 +429,12 @@ open class CarLifeSession(
             }
             val payload = frame.payload
             if (payload.isEmpty()) continue
-            if (!splitterActive && startsWithAnnexBStartCode(payload)) {
+            if (startsWithAnnexBStartCode(payload)) {
                 // CarLife VIDEO_DATA packets are already framed as complete Annex-B access units
                 // (e.g. SPS+PPS, SPS+PPS+IDR, or P-frame). Forwarding directly avoids both the
                 // 1-frame holdback in AnnexBSplitter and splitting SPS/PPS away from their IDR.
                 onNal(payload)
             } else {
-                splitterActive = true
                 for (nal in splitter.feed(payload)) onNal(AnnexB.withStartCode(nal))
             }
         }
@@ -468,6 +496,7 @@ open class CarLifeSession(
                     cmdWriter?.write(CarLifeMessage.VIDEO_ENCODER_RESET)
                     cmdWriter?.write(CarLifeMessage.VIDEO_ENCODER_START)
                     cmdWriter?.write(CarLifeMessage.GO_TO_FOREGROUND)
+                    cmdWriter?.write(CarLifeMessage.VEHICLE_FOREGROUND)
                 } catch (e: Exception) {
                     if (!closed) log("carlife video reset error: ${e.message}")
                 }
@@ -510,5 +539,8 @@ open class CarLifeSession(
 
     private companion object {
         const val HANDSHAKE_TIMEOUT_MS = 8_000
+        const val HANDSHAKE_READ_SLICE_MS = 1_000
+        const val VERSION_RETRY_DELAY_MS = 2_500L
+        const val ENCODER_READY_WAIT_MS = 3_500
     }
 }

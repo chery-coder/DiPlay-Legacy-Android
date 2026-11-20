@@ -78,6 +78,8 @@ class AndroidAutoPlanFeaturesTest {
         assertEquals(0, decoder.consecutiveDrops)
         assertEquals(0L, decoder.renderedFrames)
         assertEquals(0, decoder.stallRecoveries)
-        assertTrue(AapVideoDecoder.CONSECUTIVE_DROP_RESET_THRESHOLD > 0)
+        assertEquals(60, AapVideoDecoder.CONSECUTIVE_DROP_RESET_THRESHOLD)
+        assertEquals(90, AapVideoDecoder.OUTPUT_STALL_RESET_THRESHOLD)
+        assertEquals(10_000L, AapVideoDecoder.INPUT_TIMEOUT_US)
     }
 }

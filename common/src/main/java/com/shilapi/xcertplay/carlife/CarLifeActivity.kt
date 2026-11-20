@@ -371,6 +371,7 @@ class CarLifeActivity : Activity() {
         carlife.onVideoSizeChanged = { newW, newH ->
             main.post {
                 if (!stopping && (newW != videoWidth || newH != videoHeight)) {
+                    log("carlife video size changed: ${videoWidth}x$videoHeight -> ${newW}x$newH")
                     videoWidth = newW
                     videoHeight = newH
                     layoutSurface()
@@ -712,6 +713,7 @@ class CarLifeActivity : Activity() {
 
     private fun log(message: String) {
         android.util.Log.d("CarLifeActivity", message)
+        com.shilapi.xcertplay.AapDiagnostics.log("carlife", message)
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()

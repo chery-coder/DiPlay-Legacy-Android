@@ -38,6 +38,9 @@ class CarLifeSocketTransport(
             object : CarLifeStream {
                 override fun inputStream(): InputStream = socket.getInputStream()
                 override fun outputStream(): OutputStream = socket.getOutputStream()
+                override fun setReadTimeout(timeoutMillis: Int) {
+                    runCatching { socket.soTimeout = timeoutMillis.coerceAtLeast(0) }
+                }
                 override fun close() {
                     runCatching { socket.close() }
                     sockets.remove(channel)
