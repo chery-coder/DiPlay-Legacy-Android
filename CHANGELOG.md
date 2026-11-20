@@ -1,3 +1,13 @@
+# DiPlay 0.3.19-pre11 (Pre-release) — 2026-11-20
+
+- Fixed Android Interconnect dual-card layout alignment: set both `Baidu CarLife+` and `Android Auto` cards to `MATCH_PARENT` height in landscape (`isBaselineAligned = false`) with flexible bottom spacers so outer borders and action button rows align evenly.
+- Fixed Baidu CarLife screen freezing on the splash logo after entering landscape navigation while touch control still worked:
+  - Added mid-session `VIDEO_ENCODER_INIT_DONE` / `VIDEO_ENCODER_READY` handling in `CarLifeSession` to update video dimensions and re-send `VIDEO_ENCODER_START`.
+  - Forwarded complete Annex-B `VIDEO_DATA` access units directly without `AnnexBSplitter` tail holdback or splitting SPS/PPS away from IDR frames.
+  - Upgraded `AapVideoDecoder` to detect in-band SPS/PPS changes and reconfigure `MediaCodec` dynamically, ignore bare SPS/PPS as regular frames, and detect output stalls (30 queued frames over 2s without output) to trigger `CarLifeSession.requestVideoReset()`.
+
+See [v0.3.19-pre11 release notes](docs/RELEASE-NOTES-0.3.19-pre11.md) for details.
+
 # DiPlay 0.3.19-pre10 (Pre-release) — 2026-11-20
 
 - Completed all remaining Android Auto Development Plan (P0–P5) milestones across AAP and CarLife stacks.
