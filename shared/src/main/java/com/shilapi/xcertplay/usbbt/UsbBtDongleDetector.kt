@@ -235,11 +235,17 @@ class UsbBtDongleDetector(private val appContext: Context) {
             // unrecognized look identical from the outside (both yield zero
             // dongles and no candidate lines). Log the raw bus contents,
             // deduped like the candidate lines, so the next report tells
-            // them apart.
+            // them apart. Interface classes are included: a device with no
+            // 0xE0 interface and a PID outside the known table is rejected
+            // for having no Bluetooth interface at all, which the bare
+            // device class alone cannot show.
             val scanInfo = buildString {
                 append("USB scan: ${devices.size} device(s), no Bluetooth dongle:")
                 devices.take(12).forEach { device ->
-                    append(" [vid=0x${device.vendorId.toString(16)} pid=0x${device.productId.toString(16)} class=0x${device.deviceClass.toString(16)}]")
+                    val ifaces = (0 until device.interfaceCount).mapNotNull { index ->
+                        runCatching { device.getInterface(index)?.interfaceClass }.getOrNull()
+                    }.joinToString(",") { "0x${it.toString(16)}" }
+                    append(" [vid=0x${device.vendorId.toString(16)} pid=0x${device.productId.toString(16)} class=0x${device.deviceClass.toString(16)} ifaces=[$ifaces]]")
                 }
             }
             if (scanInfo != lastEmptyScanInfo) {
