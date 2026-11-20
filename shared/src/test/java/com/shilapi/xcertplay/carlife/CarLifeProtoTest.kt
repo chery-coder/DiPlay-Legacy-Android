@@ -94,6 +94,22 @@ class CarLifeProtoTest {
     }
 
     @Test
+    fun multiTouchActionAndHardKeyEncodeAsProtobuf() {
+        val actionPayload = CarLifeTouch.encodeAction(261, 640, 360)
+        val reader = CarLifeWire.Reader(actionPayload)
+        val fields = mutableMapOf<Int, Int>()
+        while (true) {
+            val f = reader.next() ?: break
+            fields[f.number] = f.intValue.toInt()
+        }
+        assertEquals(mapOf(1 to 261, 2 to 640, 3 to 360), fields)
+
+        assertEquals(0x0E, CarLifeProto.decodeSingleInt(CarLifeProto.encodeHardKeyCode(0x0E)))
+        assertEquals(1, CarLifeProto.DEFAULT_FEATURE_CONFIG.toMap()["AUDIO_TRANSMISSION_MODE"])
+        assertTrue(CarLifeProto.encodeFeatureConfigList().isNotEmpty())
+    }
+
+    @Test
     fun aTapInTheLetterboxBarIsDropped() {
         // 1000x1000 picture centred in a 1920x1080 screen: bars are 460px wide on each side.
         val inPicture = CarLifeTouch.toFrame(960f, 540f, 460, 0, 1000, 1080, 1000, 1080)

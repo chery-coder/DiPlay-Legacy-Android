@@ -147,6 +147,9 @@ open class CarLifeSession(
         // Proactively provide statistics info with authorized vehicle channel (prevents unauthorized dialog)
         writer.write(CarLifeMessage.HU_STATISTICAL_INFO, CarLifeProto.encodeStatisticsInfo())
         writer.write(CarLifeMessage.HU_INFO, CarLifeProto.encodeDeviceInfo(deviceInfo))
+        // Proactively advertise independent TCP audio channels (AUDIO_TRANSMISSION_MODE=1)
+        // so music & navigation TTS route to head-unit speakers instead of the phone speaker.
+        writer.write(CarLifeMessage.HU_FEATURE_CONFIG_RESPONSE_V2, CarLifeProto.encodeFeatureConfigList())
         writer.write(
             CarLifeMessage.VIDEO_ENCODER_INIT,
             CarLifeProto.encodeVideoEncoderInfo(width, height, frameRate),
@@ -392,6 +395,7 @@ open class CarLifeSession(
     }
 
     private fun pumpMedia(reader: CarLifeFrameReader) {
+        var mediaChunks = 0L
         while (!closed) {
             val frame = try {
                 reader.read()
@@ -409,6 +413,9 @@ open class CarLifeSession(
                         mediaPlayer?.start(44100, 2, 16)
                     }
                     if (frame.payload.isNotEmpty()) {
+                        if (++mediaChunks == 1L) {
+                            log("carlife media audio first chunk: ${frame.payload.size}B")
+                        }
                         mediaPlayer?.write(frame.payload, 0, frame.payload.size)
                     }
                 }
@@ -420,6 +427,7 @@ open class CarLifeSession(
     }
 
     private fun pumpTts(reader: CarLifeFrameReader) {
+        var ttsChunks = 0L
         while (!closed) {
             val frame = try {
                 reader.read()
@@ -443,6 +451,9 @@ open class CarLifeSession(
                         ttsPlayer?.start(16000, 1, 16)
                     }
                     if (frame.payload.isNotEmpty()) {
+                        if (++ttsChunks == 1L) {
+                            log("carlife tts audio first chunk: ${frame.payload.size}B")
+                        }
                         ttsPlayer?.write(frame.payload, 0, frame.payload.size)
                     }
                 }
@@ -527,15 +538,30 @@ open class CarLifeSession(
         }
     }
 
+    /**
+     * Sends a compound multi-touch action (`TOUCH_ACTION` `0x00068001`) carrying an Android
+     * `MotionEvent` action code (with pointer index in high byte) and frame coordinates.
+     */
+    fun sendTouchAction(action: Int, xInFrame: Int, yInFrame: Int) {
+        if (closed) return
+        val writer = ctrlWriter ?: return
+        val payload = CarLifeTouch.encodeAction(action, xInFrame, yInFrame)
+        ctrlExecutor.execute {
+            if (!closed) {
+                try {
+                    writer.write(CarLifeMessage.TOUCH_ACTION, payload)
+                } catch (e: Exception) {
+                    if (!closed) log("carlife multi-touch send error: ${e.message}")
+                }
+            }
+        }
+    }
+
     /** Sends a hard key, e.g. HOME or BACK, when the driver uses the dash buttons. */
     fun sendHardKey(keyCode: Int) {
         if (closed) return
         val writer = ctrlWriter ?: return
-        val payload = ByteArray(4)
-        payload[0] = (keyCode and 0xff).toByte()
-        payload[1] = ((keyCode ushr 8) and 0xff).toByte()
-        payload[2] = ((keyCode ushr 16) and 0xff).toByte()
-        payload[3] = ((keyCode ushr 24) and 0xff).toByte()
+        val payload = CarLifeProto.encodeHardKeyCode(keyCode)
         ctrlExecutor.execute {
             if (!closed) {
                 try {

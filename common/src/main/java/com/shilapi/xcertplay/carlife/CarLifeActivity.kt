@@ -75,6 +75,7 @@ class CarLifeActivity : Activity() {
     private var videoHeight = 0
     private var lastTouchX = -1
     private var lastTouchY = -1
+    private var multiTouchActive = false
     private var projected = false
     private var controlBarVisible = false
     private var stopping = false
@@ -489,27 +490,65 @@ class CarLifeActivity : Activity() {
         if (!projected) return false
         if (videoWidth <= 0 || videoHeight <= 0 || view.width <= 0 || view.height <= 0) return false
 
-        val frameX = ((event.x * videoWidth) / view.width).toInt().coerceIn(0, videoWidth - 1)
-        val frameY = ((event.y * videoHeight) / view.height).toInt().coerceIn(0, videoHeight - 1)
+        fun mapX(rawX: Float): Int = ((rawX * videoWidth) / view.width).toInt().coerceIn(0, videoWidth - 1)
+        fun mapY(rawY: Float): Int = ((rawY * videoHeight) / view.height).toInt().coerceIn(0, videoHeight - 1)
+
+        val frameX = mapX(event.x)
+        val frameY = mapY(event.y)
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                multiTouchActive = false
                 lastTouchX = frameX
                 lastTouchY = frameY
                 log("touch DOWN: ($frameX, $frameY)")
                 session.sendTouch(CarLifeTouchGesture.DOWN, frameX, frameY)
             }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                multiTouchActive = true
+                val idx = event.actionIndex
+                val px = mapX(event.getX(idx))
+                val py = mapY(event.getY(idx))
+                val action = MotionEvent.ACTION_POINTER_DOWN or (idx shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+                log("touch POINTER_DOWN #$idx (action=$action): ($px, $py)")
+                session.sendTouchAction(action, px, py)
+            }
             MotionEvent.ACTION_MOVE -> {
-                if (frameX == lastTouchX && frameY == lastTouchY) return true
-                lastTouchX = frameX
-                lastTouchY = frameY
-                session.sendTouch(CarLifeTouchGesture.MOVE, frameX, frameY)
+                if (multiTouchActive || event.pointerCount > 1) {
+                    multiTouchActive = true
+                    val count = event.pointerCount
+                    for (i in 0 until count) {
+                        val px = mapX(event.getX(i))
+                        val py = mapY(event.getY(i))
+                        val action = MotionEvent.ACTION_MOVE or (i shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+                        session.sendTouchAction(action, px, py)
+                    }
+                } else {
+                    if (frameX == lastTouchX && frameY == lastTouchY) return true
+                    lastTouchX = frameX
+                    lastTouchY = frameY
+                    session.sendTouch(CarLifeTouchGesture.MOVE, frameX, frameY)
+                }
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                val idx = event.actionIndex
+                val px = mapX(event.getX(idx))
+                val py = mapY(event.getY(idx))
+                val action = MotionEvent.ACTION_POINTER_UP or (idx shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+                log("touch POINTER_UP #$idx (action=$action): ($px, $py)")
+                session.sendTouchAction(action, px, py)
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 lastTouchX = -1
                 lastTouchY = -1
-                log("touch UP: ($frameX, $frameY)")
-                session.sendTouch(CarLifeTouchGesture.UP, frameX, frameY)
+                if (multiTouchActive) {
+                    multiTouchActive = false
+                    log("touch multi UP: ($frameX, $frameY)")
+                    session.sendTouchAction(MotionEvent.ACTION_UP, frameX, frameY)
+                } else {
+                    log("touch UP: ($frameX, $frameY)")
+                    session.sendTouch(CarLifeTouchGesture.UP, frameX, frameY)
+                }
             }
         }
         return true

@@ -241,9 +241,16 @@ object CarLifeProto {
         "CONTENT_ENCRYPTION" to 0,
         "FOCUS_UI" to 0,
         "VOICE_WAKEUP" to 0,
-        "AUDIO_TRANSMISSION_MODE" to 0,
+        // 1 = INDEPENDENT_CHANNEL (route MEDIA 9240 & TTS 9241 PCM audio over CarLife TCP/USB
+        // to the head unit instead of Bluetooth / phone speaker).
+        "AUDIO_TRANSMISSION_MODE" to 1,
         "MEDIA_SAMPLE_RATE" to 44100,
     )
+
+    /** `CarlifeCarHardKeyCode { keycode = 1; }` for `TOUCH_CAR_HARD_KEY_CODE` (`0x00068008`). */
+    fun encodeHardKeyCode(keyCode: Int): ByteArray = CarLifeWire.Writer()
+        .int32(1, keyCode)
+        .build()
 
     fun decodeStatisticsInfo(payload: ByteArray): StatisticsInfo {
         var cuid = ""
@@ -394,6 +401,18 @@ object CarLifeTouch {
         CarLifeWire.Writer()
             .int32(1, x)
             .int32(2, y)
+            .build()
+
+    /**
+     * `CarlifeTouchAction { action = 1; x = 2; y = 3; }` for `TOUCH_ACTION` (`0x00068001`).
+     * Used for multi-touch gestures (pinch-to-zoom) where [action] carries the Android
+     * `MotionEvent` action code including the pointer index in the high byte (`action | (idx << 8)`).
+     */
+    fun encodeAction(action: Int, x: Int, y: Int): ByteArray =
+        CarLifeWire.Writer()
+            .int32(1, action)
+            .int32(2, x)
+            .int32(3, y)
             .build()
 
     fun decode(payload: ByteArray): Pair<Int, Int> {
