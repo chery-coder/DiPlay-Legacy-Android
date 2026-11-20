@@ -1,3 +1,13 @@
+# DiPlay 0.3.19-pre13 (Pre-release) — 2026-11-20
+
+- Fixed Baidu CarLife+ sending only 1 static splash logo frame (`9037B`) and never streaming live map video:
+  - Connected `VIDEO (8240)`, `CTRL (9340)`, and auxiliary `MEDIA (9240)` / `TTS (9241)` / `VR (9242)` channels before sending `VIDEO_ENCODER_INIT` / `VIDEO_ENCODER_START`.
+  - Added `HU_FEATURE_CONFIG_RESPONSE_V2 (0x00018052)` with encoded `CarlifeFeatureConfigList` protobuf payload in response to `0x00010051`.
+  - Stopped writing reverse `VIDEO_HEARTBEAT (0x00020002)` to the MD→HU video socket and added single-frame logo stall nudges (`VIDEO_ENCODER_INIT` + `VIDEO_ENCODER_START`).
+- Refactored `CarLifeActivity` control bar: fixed squished button styling (`36dp` capsule buttons, high-contrast `Return to DiPlay`), added live `Refresh` and `Log` buttons, kept bar visible until continuous video (`>= 5` frames) arrives, and added an always-accessible top-center pull handle pill.
+
+See [v0.3.19-pre13 release notes](docs/RELEASE-NOTES-0.3.19-pre13.md) for details.
+
 # DiPlay 0.3.19-pre12 (Pre-release) — 2026-11-20
 
 - Fixed CarLife video decoder starvation deadlock: added pre-draining of decoded frames before acquiring input buffers, preventing unreleased outputs from exhausting the codec buffer pool.

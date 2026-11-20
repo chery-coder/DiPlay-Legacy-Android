@@ -219,6 +219,32 @@ object CarLifeProto {
         .string(FIELD_STAT_CHANNEL, info.channel)
         .build()
 
+    /**
+     * `CarlifeFeatureConfigList { cnt = 1; repeated CarlifeFeatureConfig featureConfig = 2; }`
+     * where `CarlifeFeatureConfig { key = 1; value = 2; }`.
+     */
+    fun encodeFeatureConfigList(
+        features: List<Pair<String, Int>> = DEFAULT_FEATURE_CONFIG,
+    ): ByteArray {
+        val writer = CarLifeWire.Writer().int32(1, features.size)
+        for ((key, value) in features) {
+            val item = CarLifeWire.Writer()
+                .string(1, key)
+                .int32(2, value)
+                .build()
+            writer.message(2, item)
+        }
+        return writer.build()
+    }
+
+    val DEFAULT_FEATURE_CONFIG: List<Pair<String, Int>> = listOf(
+        "CONTENT_ENCRYPTION" to 0,
+        "FOCUS_UI" to 0,
+        "VOICE_WAKEUP" to 0,
+        "AUDIO_TRANSMISSION_MODE" to 0,
+        "MEDIA_SAMPLE_RATE" to 44100,
+    )
+
     fun decodeStatisticsInfo(payload: ByteArray): StatisticsInfo {
         var cuid = ""
         var versionName = ""

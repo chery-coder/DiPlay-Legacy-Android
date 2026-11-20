@@ -59,6 +59,7 @@ class CarLifeActivity : Activity() {
     private lateinit var controlBar: View
     private lateinit var controlStatus: TextView
     private lateinit var touchStrip: View
+    private lateinit var topHandle: View
 
     private val main = Handler(Looper.getMainLooper())
     private lateinit var audioFocus: com.shilapi.xcertplay.AapAudioFocusHelper
@@ -116,12 +117,20 @@ class CarLifeActivity : Activity() {
             ),
         )
         root.addView(
+            buildTopHandle(),
+            FrameLayout.LayoutParams(
+                dp(128),
+                dp(32),
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL,
+            ).apply { topMargin = dp(4) },
+        )
+        root.addView(
             buildControlBar(),
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
-            ).apply { bottomMargin = dp(16) },
+            ).apply { bottomMargin = dp(18) },
         )
         setContentView(root)
 
@@ -134,7 +143,9 @@ class CarLifeActivity : Activity() {
                 main.post {
                     projected = true
                     waitingPanel.visibility = View.GONE
-                    showControlBar(temporarily = true)
+                    // Keep control bar visible until continuous live video (>= 5 frames) flows,
+                    // so drivers always have a clean exit & diagnostic button if stuck on splash.
+                    showControlBar(temporarily = false)
                 }
             },
             onStallDetected = {
@@ -398,10 +409,18 @@ class CarLifeActivity : Activity() {
         var videoFrames = 0
         carlife.pumpVideo { nal ->
             if (!stopping) {
-                if (++videoFrames % 30 == 1) {
-                    log("video frame #$videoFrames ${nal.size}B dropped=${decoder?.dropped ?: 0}")
+                val frameNum = ++videoFrames
+                if (frameNum <= 10 || frameNum % 30 == 1) {
+                    log("video frame #$frameNum ${nal.size}B dropped=${decoder?.dropped ?: 0} rendered=${decoder?.renderedFrames ?: 0}")
                 }
                 decoder?.queue(nal, 0, nal.size, System.nanoTime() / 1_000)
+                if (frameNum == 5) {
+                    main.post {
+                        if (!stopping && projected && controlBarVisible) {
+                            showControlBar(temporarily = true)
+                        }
+                    }
+                }
             }
         }
 
@@ -424,6 +443,10 @@ class CarLifeActivity : Activity() {
         com.shilapi.xcertplay.AapDiagnostics.recordSessionEnd(reason)
         main.post {
             projected = false
+            controlBarVisible = false
+            main.removeCallbacks(hideControlRunnable)
+            controlBar.visibility = View.GONE
+            topHandle.visibility = View.GONE
             com.shilapi.xcertplay.DiPlaySessionService.stopAndroidSession(this)
             waitingTitle.text = getString(R.string.carlife_disconnected)
             waitingStatus.text = reason
@@ -493,6 +516,10 @@ class CarLifeActivity : Activity() {
     }
 
     private fun showWaiting(status: String) {
+        controlBarVisible = false
+        main.removeCallbacks(hideControlRunnable)
+        controlBar.visibility = View.GONE
+        topHandle.visibility = View.GONE
         waitingTitle.text = getString(R.string.carlife_waiting_title)
         waitingStatus.text = status
         waitingDetail.text = getString(R.string.carlife_desktop_hint)
@@ -649,45 +676,114 @@ class CarLifeActivity : Activity() {
     private fun buildTouchStrip(): View {
         touchStrip = View(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
-            setOnClickListener { showControlBar(temporarily = true) }
+            setOnClickListener {
+                if (projected) showControlBar(temporarily = true)
+            }
         }
         return touchStrip
+    }
+
+    private fun buildTopHandle(): View {
+        val container = FrameLayout(this).apply {
+            visibility = View.GONE
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                if (projected) showControlBar(temporarily = true)
+            }
+        }
+        val pill = View(this).apply {
+            background = rounded(4f, Color.argb(140, 220, 232, 250))
+        }
+        container.addView(
+            pill,
+            FrameLayout.LayoutParams(dp(48), dp(5), Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply {
+                topMargin = dp(8)
+            },
+        )
+        topHandle = container
+        return container
     }
 
     private fun buildControlBar(): View {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = rounded(24f, CAPSULE, stroke = 1f, strokeColor = CAPSULE_STROKE)
-            setPadding(dp(16), dp(8), dp(16), dp(8))
+            background = rounded(28f, CAPSULE, stroke = 1f, strokeColor = CAPSULE_STROKE)
+            setPadding(dp(18), dp(10), dp(12), dp(10))
             visibility = View.GONE
         }
         controlStatus = TextView(this).apply {
             text = "Baidu CarLife"
             setTextColor(INK)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            isSingleLine = true
         }
-        bar.addView(controlStatus, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        bar.addView(capsuleButton(getString(R.string.aa_desktop_leave), quiet = true, compact = true) {
-            finish()
-        })
+        bar.addView(
+            controlStatus,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                rightMargin = dp(16)
+            },
+        )
+        bar.addView(
+            capsuleButton("刷新画面", quiet = true, compact = true) {
+                log("user tapped refresh video")
+                carLifeSession?.requestVideoReset()
+                showControlBar(temporarily = true)
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)).apply {
+                rightMargin = dp(8)
+            },
+        )
+        bar.addView(
+            capsuleButton("诊断日志", quiet = true, compact = true) {
+                showLiveLogDialog()
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)).apply {
+                rightMargin = dp(8)
+            },
+        )
+        bar.addView(
+            capsuleButton(getString(R.string.aa_desktop_leave), quiet = false, compact = true) {
+                finish()
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)),
+        )
         controlBar = bar
         return bar
+    }
+
+    private fun showLiveLogDialog() {
+        main.removeCallbacks(hideControlRunnable)
+        val lines = com.shilapi.xcertplay.AapDiagnostics.snapshot().takeLast(45)
+        val body = if (lines.isEmpty()) "暂无 CarLife 诊断日志" else lines.joinToString("\n")
+        AlertDialog.Builder(this)
+            .setTitle("CarLife 实时日志")
+            .setMessage(body)
+            .setPositiveButton("刷新") { _, _ -> showLiveLogDialog() }
+            .setNeutralButton("返回 DiPlay") { _, _ -> finish() }
+            .setNegativeButton("关闭") { _, _ ->
+                if (projected) showControlBar(temporarily = true)
+            }
+            .show()
     }
 
     private fun showControlBar(temporarily: Boolean) {
         controlBarVisible = true
         controlBar.visibility = View.VISIBLE
         controlBar.alpha = 1f
+        topHandle.visibility = View.GONE
+        main.removeCallbacks(hideControlRunnable)
         if (temporarily) {
-            main.removeCallbacks(hideControlRunnable)
-            main.postDelayed(hideControlRunnable, 4_000L)
+            main.postDelayed(hideControlRunnable, 6_000L)
         }
     }
 
     private val hideControlRunnable = Runnable {
         controlBarVisible = false
         controlBar.visibility = View.GONE
+        topHandle.visibility = if (projected) View.VISIBLE else View.GONE
     }
 
     private fun goImmersive() {

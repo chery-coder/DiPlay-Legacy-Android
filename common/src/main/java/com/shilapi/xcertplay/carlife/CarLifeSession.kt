@@ -8,6 +8,7 @@ import com.shilapi.xcertplay.carlife.CarLifeChannel.CTRL
 import com.shilapi.xcertplay.carlife.CarLifeChannel.MEDIA
 import com.shilapi.xcertplay.carlife.CarLifeChannel.TTS
 import com.shilapi.xcertplay.carlife.CarLifeChannel.VIDEO
+import com.shilapi.xcertplay.carlife.CarLifeChannel.VR
 import java.io.Closeable
 import java.io.IOException
 import java.net.SocketTimeoutException
@@ -31,6 +32,7 @@ open class CarLifeSession(
     private var ctrlStream: CarLifeStream? = null
     private var mediaStream: CarLifeStream? = null
     private var ttsStream: CarLifeStream? = null
+    private var vrStream: CarLifeStream? = null
 
     private var cmdWriter: CarLifeFrameWriter? = null
     private var cmdReader: CarLifeFrameReader? = null
@@ -39,6 +41,19 @@ open class CarLifeSession(
     private var ctrlWriter: CarLifeFrameWriter? = null
     private var mediaReader: CarLifeFrameReader? = null
     private var ttsReader: CarLifeFrameReader? = null
+
+    @Volatile
+    private var requestedWidth = 1280
+    @Volatile
+    private var requestedHeight = 720
+    @Volatile
+    private var requestedFrameRate = 30
+    @Volatile
+    var receivedVideoDataFrames = 0L
+        private set
+    @Volatile
+    var receivedVideoHeartbeats = 0L
+        private set
 
     private var mediaPlayer: AapAudioPlayer? = AapAudioPlayer(AapAudioPlayer.AudioRole.MEDIA) { log("carlife-media: $it") }
     private var ttsPlayer: AapAudioPlayer? = AapAudioPlayer(AapAudioPlayer.AudioRole.GUIDANCE) { log("carlife-tts: $it") }
@@ -101,6 +116,10 @@ open class CarLifeSession(
         frameRate: Int,
         timeoutMillis: Int = HANDSHAKE_TIMEOUT_MS,
     ): Boolean {
+        requestedWidth = width
+        requestedHeight = height
+        requestedFrameRate = frameRate
+
         val cmd = openChannel(CMD, timeoutMillis) ?: return false
         cmdStream = cmd
         // Bound blocking reads during handshake so deadline loops actually expire instead of
@@ -111,6 +130,12 @@ open class CarLifeSession(
         val reader = CarLifeFrameReader(CMD, cmd.inputStream())
         cmdWriter = writer
         cmdReader = reader
+
+        // Open VIDEO, CTRL, and auxiliary sockets BEFORE sending VIDEO_ENCODER_INIT/START.
+        // Baidu CarLife+'s ConnectManager waits for the data channels to be accepted before
+        // binding its hardware screen encoder; sending VIDEO_ENCODER_START before port 8240
+        // connects causes the app to emit only its static 1-frame splash logo.
+        openDataChannels(timeoutMillis)
 
         // Version first: the phone drops every other message until the pair has been agreed.
         writer.write(CarLifeMessage.HU_PROTOCOL_VERSION, CarLifeProto.encodeProtocolVersion(1, 0))
@@ -150,7 +175,10 @@ open class CarLifeSession(
                     )
                 }
                 CarLifeMessage.MD_FEATURE_CONFIG_REQUEST -> {
-                    writer.write(CarLifeMessage.HU_FEATURE_CONFIG_RESPONSE)
+                    writer.write(CarLifeMessage.HU_FEATURE_CONFIG_RESPONSE, CarLifeProto.encodeFeatureConfigList())
+                }
+                CarLifeMessage.MD_FEATURE_CONFIG_LIST -> {
+                    writer.write(CarLifeMessage.HU_FEATURE_CONFIG_RESPONSE_V2, CarLifeProto.encodeFeatureConfigList())
                 }
                 CarLifeMessage.MD_FOREGROUND -> {
                     writer.write(CarLifeMessage.VEHICLE_FOREGROUND)
@@ -181,14 +209,15 @@ open class CarLifeSession(
         }
 
         if (!encoderReady) {
-            log("carlife: proceeding to open video & start stream (fallback)")
+            log("carlife: proceeding to start stream (fallback)")
             writer.write(CarLifeMessage.VIDEO_ENCODER_START)
             writer.write(CarLifeMessage.GO_TO_FOREGROUND)
             writer.write(CarLifeMessage.LAUNCH_MODE_NORMAL)
+            writer.write(CarLifeMessage.VEHICLE_FOREGROUND)
         }
 
         cmd.setReadTimeout(0)
-        openVideoAndControl(timeoutMillis)
+        startSessionPumps()
         return true
     }
 
@@ -221,20 +250,61 @@ open class CarLifeSession(
         return false
     }
 
-    private fun openVideoAndControl(timeoutMillis: Int) {
-        openChannel(VIDEO, timeoutMillis)?.let {
-            videoStream = it
-            videoReader = CarLifeFrameReader(VIDEO, it.inputStream())
-            videoWriter = CarLifeFrameWriter(VIDEO, it.outputStream())
+    private fun openDataChannels(timeoutMillis: Int) {
+        if (videoStream == null) {
+            openChannel(VIDEO, timeoutMillis)?.let {
+                videoStream = it
+                videoReader = CarLifeFrameReader(VIDEO, it.inputStream())
+                videoWriter = CarLifeFrameWriter(VIDEO, it.outputStream())
+            }
         }
-        openChannel(CTRL, timeoutMillis)?.let {
-            ctrlStream = it
-            ctrlWriter = CarLifeFrameWriter(CTRL, it.outputStream())
+        if (ctrlStream == null) {
+            openChannel(CTRL, timeoutMillis)?.let {
+                ctrlStream = it
+                ctrlWriter = CarLifeFrameWriter(CTRL, it.outputStream())
+            }
         }
         if (videoReader == null || ctrlWriter == null) {
             log("carlife: video=${videoReader != null} control=${ctrlWriter != null}")
         }
 
+        // Auxiliary channels (MEDIA, TTS, VR): connect asynchronously so all 6 CarLife
+        // ports are accepted by the phone's ConnectManager without blocking video setup.
+        Thread({
+            try {
+                openChannel(MEDIA, 2000)?.let { stream ->
+                    mediaStream = stream
+                    val reader = CarLifeFrameReader(MEDIA, stream.inputStream())
+                    mediaReader = reader
+                    log("carlife: media audio channel connected")
+                    mediaPumpThread = Thread({ pumpMedia(reader) }, "carlife-media-pump").apply { start() }
+                }
+            } catch (e: Exception) {
+                if (!closed) log("carlife media audio setup error: ${e.message}")
+            }
+            try {
+                openChannel(TTS, 2000)?.let { stream ->
+                    ttsStream = stream
+                    val reader = CarLifeFrameReader(TTS, stream.inputStream())
+                    ttsReader = reader
+                    log("carlife: tts audio channel connected")
+                    ttsPumpThread = Thread({ pumpTts(reader) }, "carlife-tts-pump").apply { start() }
+                }
+            } catch (e: Exception) {
+                if (!closed) log("carlife tts audio setup error: ${e.message}")
+            }
+            try {
+                openChannel(VR, 2000)?.let { stream ->
+                    vrStream = stream
+                    log("carlife: vr channel connected")
+                }
+            } catch (e: Exception) {
+                if (!closed) log("carlife vr channel setup error: ${e.message}")
+            }
+        }, "carlife-aux-setup").apply { isDaemon = true; start() }
+    }
+
+    private fun startSessionPumps() {
         cmdPumpThread = Thread({
             val reader = cmdReader ?: return@Thread
             while (!closed) {
@@ -246,7 +316,12 @@ open class CarLifeSession(
                 } ?: break
                 when (frame.type) {
                     CarLifeMessage.MD_FEATURE_CONFIG_REQUEST -> {
-                        cmdWriter?.write(CarLifeMessage.HU_FEATURE_CONFIG_RESPONSE)
+                        log("carlife cmd rx: MD_FEATURE_CONFIG_REQUEST (legacy)")
+                        cmdWriter?.write(CarLifeMessage.HU_FEATURE_CONFIG_RESPONSE, CarLifeProto.encodeFeatureConfigList())
+                    }
+                    CarLifeMessage.MD_FEATURE_CONFIG_LIST -> {
+                        log("carlife cmd rx: MD_FEATURE_CONFIG_LIST (0x00010051)")
+                        cmdWriter?.write(CarLifeMessage.HU_FEATURE_CONFIG_RESPONSE_V2, CarLifeProto.encodeFeatureConfigList())
                     }
                     CarLifeMessage.MD_FOREGROUND -> {
                         cmdWriter?.write(CarLifeMessage.VEHICLE_FOREGROUND)
@@ -285,12 +360,27 @@ open class CarLifeSession(
         }, "carlife-cmd-pump").apply { start() }
 
         heartbeatThread = Thread({
+            var logoStallNudges = 0
             while (!closed) {
                 try {
                     Thread.sleep(2000)
                     if (closed) break
                     cmdWriter?.write(CarLifeMessage.VEHICLE_FOREGROUND)
-                    videoWriter?.write(CarLifeMessage.VIDEO_HEARTBEAT, byteArrayOf())
+                    // If the phone only sent the initial splash logo frame (<= 1 frame) and stopped,
+                    // re-trigger VIDEO_ENCODER_INIT / VIDEO_ENCODER_START so the phone binds its
+                    // live screen encoder to the connected VIDEO socket.
+                    if (receivedVideoDataFrames <= 1 && logoStallNudges < MAX_LOGO_STALL_NUDGES) {
+                        logoStallNudges++
+                        log("carlife: video stalled at $receivedVideoDataFrames frame(s) (hb=$receivedVideoHeartbeats); nudge #$logoStallNudges")
+                        if (logoStallNudges >= 2) {
+                            cmdWriter?.write(
+                                CarLifeMessage.VIDEO_ENCODER_INIT,
+                                CarLifeProto.encodeVideoEncoderInfo(requestedWidth, requestedHeight, requestedFrameRate),
+                            )
+                        }
+                        cmdWriter?.write(CarLifeMessage.VIDEO_ENCODER_START)
+                        cmdWriter?.write(CarLifeMessage.GO_TO_FOREGROUND)
+                    }
                 } catch (e: InterruptedException) {
                     break
                 } catch (e: Exception) {
@@ -299,32 +389,6 @@ open class CarLifeSession(
                 }
             }
         }, "carlife-foreground-ping").apply { start() }
-
-        // Audio channels (MEDIA & TTS): asynchronously connect without blocking video start
-        Thread({
-            try {
-                openChannel(MEDIA, 2000)?.let { stream ->
-                    mediaStream = stream
-                    val reader = CarLifeFrameReader(MEDIA, stream.inputStream())
-                    mediaReader = reader
-                    log("carlife: media audio channel connected")
-                    mediaPumpThread = Thread({ pumpMedia(reader) }, "carlife-media-pump").apply { start() }
-                }
-            } catch (e: Exception) {
-                if (!closed) log("carlife media audio setup error: ${e.message}")
-            }
-            try {
-                openChannel(TTS, 2000)?.let { stream ->
-                    ttsStream = stream
-                    val reader = CarLifeFrameReader(TTS, stream.inputStream())
-                    ttsReader = reader
-                    log("carlife: tts audio channel connected")
-                    ttsPumpThread = Thread({ pumpTts(reader) }, "carlife-tts-pump").apply { start() }
-                }
-            } catch (e: Exception) {
-                if (!closed) log("carlife tts audio setup error: ${e.message}")
-            }
-        }, "carlife-audio-setup").apply { isDaemon = true; start() }
     }
 
     private fun pumpMedia(reader: CarLifeFrameReader) {
@@ -419,9 +483,10 @@ open class CarLifeSession(
             } ?: return
             if (frame.type != CarLifeMessage.VIDEO_DATA) {
                 if (frame.type == CarLifeMessage.VIDEO_HEARTBEAT) {
-                    try {
-                        videoWriter?.write(CarLifeMessage.VIDEO_HEARTBEAT, byteArrayOf())
-                    } catch (_: Exception) {}
+                    val hb = ++receivedVideoHeartbeats
+                    if (hb == 1L || hb % 10L == 0L) {
+                        log("carlife video rx VIDEO_HEARTBEAT #$hb")
+                    }
                 } else {
                     log("carlife video rx non-data: ${hex(frame.type)} len=${frame.payload.size}")
                 }
@@ -429,6 +494,7 @@ open class CarLifeSession(
             }
             val payload = frame.payload
             if (payload.isEmpty()) continue
+            receivedVideoDataFrames++
             if (startsWithAnnexBStartCode(payload)) {
                 // CarLife VIDEO_DATA packets are already framed as complete Annex-B access units
                 // (e.g. SPS+PPS, SPS+PPS+IDR, or P-frame). Forwarding directly avoids both the
@@ -527,11 +593,13 @@ open class CarLifeSession(
         runCatching { ctrlStream?.close() }
         runCatching { mediaStream?.close() }
         runCatching { ttsStream?.close() }
+        runCatching { vrStream?.close() }
         cmdStream = null
         videoStream = null
         ctrlStream = null
         mediaStream = null
         ttsStream = null
+        vrStream = null
         runCatching { transport.close() }
     }
 
@@ -542,5 +610,6 @@ open class CarLifeSession(
         const val HANDSHAKE_READ_SLICE_MS = 1_000
         const val VERSION_RETRY_DELAY_MS = 2_500L
         const val ENCODER_READY_WAIT_MS = 3_500
+        const val MAX_LOGO_STALL_NUDGES = 5
     }
 }
