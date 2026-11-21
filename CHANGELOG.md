@@ -1,3 +1,10 @@
+# DiPlay 0.3.19-pre15 (Pre-release) — 2026-11-21
+
+- Fixed `pre14` regression where sending an unsolicited `HU_FEATURE_CONFIG_RESPONSE_V2 (0x00018052)` during `CarLifeSession.handshake()` caused Baidu CarLife+ to refuse or time out the handshake; now only replies when requested (`0x00010051` / `0x00010018`) while keeping `AUDIO_TRANSMISSION_MODE = 1` and multi-touch pinch-to-zoom.
+- Added a `诊断日志` button to the CarLife waiting/disconnected panel for immediate handshake inspection.
+
+See [v0.3.19-pre15 release notes](docs/RELEASE-NOTES-0.3.19-pre15.md) for details.
+
 # DiPlay 0.3.19-pre14 (Pre-release) — 2026-11-21
 
 - Added multi-touch pinch-to-zoom support for Baidu CarLife via `TOUCH_ACTION (0x00068001)` (`CarlifeTouchAction` protobuf with pointer-indexed Android `MotionEvent` actions) and fixed `TOUCH_CAR_HARD_KEY_CODE (0x00068008)` to use protobuf `CarlifeCarHardKeyCode`.

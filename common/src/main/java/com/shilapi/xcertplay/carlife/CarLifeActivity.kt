@@ -700,6 +700,12 @@ class CarLifeActivity : Activity() {
             rightMargin = dp(12)
         })
 
+        buttonRow.addView(capsuleButton("诊断日志", quiet = true) {
+            showLiveLogDialog()
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)).apply {
+            rightMargin = dp(12)
+        })
+
         buttonRow.addView(capsuleButton(getString(R.string.aa_desktop_leave), quiet = true) {
             finish()
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)))

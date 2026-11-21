@@ -147,9 +147,6 @@ open class CarLifeSession(
         // Proactively provide statistics info with authorized vehicle channel (prevents unauthorized dialog)
         writer.write(CarLifeMessage.HU_STATISTICAL_INFO, CarLifeProto.encodeStatisticsInfo())
         writer.write(CarLifeMessage.HU_INFO, CarLifeProto.encodeDeviceInfo(deviceInfo))
-        // Proactively advertise independent TCP audio channels (AUDIO_TRANSMISSION_MODE=1)
-        // so music & navigation TTS route to head-unit speakers instead of the phone speaker.
-        writer.write(CarLifeMessage.HU_FEATURE_CONFIG_RESPONSE_V2, CarLifeProto.encodeFeatureConfigList())
         writer.write(
             CarLifeMessage.VIDEO_ENCODER_INIT,
             CarLifeProto.encodeVideoEncoderInfo(width, height, frameRate),
