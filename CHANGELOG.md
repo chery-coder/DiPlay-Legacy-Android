@@ -1,3 +1,9 @@
+# DiPlay 0.3.19-pre18 (Pre-release) — 2026-11-21
+
+- Added two-finger pinch-in zoom-out gesture in `CarLifeActivity` (`scale <= 0.84` -> `CarLifeSession.sendDoubleTapDragZoomOut`), synthesizing a single-finger double-tap-and-drag-up gesture over CarLife's single-point control channel to complete bidirectional pinch zoom.
+
+See [v0.3.19-pre18 release notes](docs/RELEASE-NOTES-0.3.19-pre18.md) for details.
+
 # DiPlay 0.3.19-pre17 (Pre-release) — 2026-11-21
 
 - Fixed Bluetooth A2DP audio falling back to the phone speaker on BYD DiLink even when Bluetooth was connected: stopped grabbing `AUDIOFOCUS_GAIN` upfront in `CarLifeActivity` (now requested lazily only if TCP PCM audio arrives on `9240`/`9241`) and restored `AUDIO_TRANSMISSION_MODE = 0` for standard wireless Bluetooth audio routing.

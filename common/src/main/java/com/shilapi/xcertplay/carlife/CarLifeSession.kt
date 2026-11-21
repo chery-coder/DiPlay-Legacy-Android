@@ -595,6 +595,44 @@ open class CarLifeSession(
         }
     }
 
+    /**
+     * Synthesizes a single-finger double-tap-and-drag-up gesture at `(xInFrame, yInFrame)`
+     * to zoom out on map apps (Baidu Map / Amap / Google Maps) over CarLife's single-point
+     * control channel.
+     */
+    fun sendDoubleTapDragZoomOut(xInFrame: Int, yInFrame: Int, frameHeight: Int) {
+        if (closed) return
+        val writer = ctrlWriter ?: return
+        val dragDistance = (frameHeight * 0.22f).toInt().coerceIn(120, 260)
+        val startY = yInFrame.coerceIn(dragDistance + 16, (frameHeight - 16).coerceAtLeast(dragDistance + 16))
+        val endY = (startY - dragDistance).coerceAtLeast(8)
+        ctrlExecutor.execute {
+            if (!closed) {
+                try {
+                    val startPayload = CarLifeTouch.encode(xInFrame, startY)
+                    // First tap
+                    writer.write(CarLifeMessage.TOUCH_ACTION_DOWN, startPayload)
+                    Thread.sleep(25)
+                    writer.write(CarLifeMessage.TOUCH_ACTION_UP, startPayload)
+                    Thread.sleep(50)
+                    // Second tap + smooth drag upward to zoom out
+                    writer.write(CarLifeMessage.TOUCH_ACTION_DOWN, startPayload)
+                    Thread.sleep(25)
+                    val steps = 8
+                    for (step in 1..steps) {
+                        if (closed) return@execute
+                        val curY = startY - ((startY - endY) * step) / steps
+                        writer.write(CarLifeMessage.TOUCH_ACTION_MOVE, CarLifeTouch.encode(xInFrame, curY))
+                        Thread.sleep(20)
+                    }
+                    writer.write(CarLifeMessage.TOUCH_ACTION_UP, CarLifeTouch.encode(xInFrame, endY))
+                } catch (e: Exception) {
+                    if (!closed) log("carlife double-tap-drag zoom-out error: ${e.message}")
+                }
+            }
+        }
+    }
+
     /** Sends a hard key, e.g. HOME or BACK, when the driver uses the dash buttons. */
     fun sendHardKey(keyCode: Int) {
         if (closed) return

@@ -194,14 +194,22 @@ class CarLifeActivity : Activity() {
 
                 override fun onScale(detector: ScaleGestureDetector): Boolean {
                     pinchScale *= detector.scaleFactor
-                    if (!pinchZoomTriggered && pinchScale >= 1.18f &&
+                    if (!pinchZoomTriggered &&
                         videoWidth > 0 && videoHeight > 0 && surfaceView.width > 0 && surfaceView.height > 0
                     ) {
-                        pinchZoomTriggered = true
-                        val fx = ((detector.focusX * videoWidth) / surfaceView.width).toInt().coerceIn(0, videoWidth - 1)
-                        val fy = ((detector.focusY * videoHeight) / surfaceView.height).toInt().coerceIn(0, videoHeight - 1)
-                        log("touch pinch-out zoom-in -> doubleTap ($fx, $fy) scale=${"%.2f".format(pinchScale)}")
-                        carLifeSession?.sendDoubleTap(fx, fy)
+                        if (pinchScale >= 1.18f) {
+                            pinchZoomTriggered = true
+                            val fx = ((detector.focusX * videoWidth) / surfaceView.width).toInt().coerceIn(0, videoWidth - 1)
+                            val fy = ((detector.focusY * videoHeight) / surfaceView.height).toInt().coerceIn(0, videoHeight - 1)
+                            log("touch pinch-out zoom-in -> doubleTap ($fx, $fy) scale=${"%.2f".format(pinchScale)}")
+                            carLifeSession?.sendDoubleTap(fx, fy)
+                        } else if (pinchScale <= 0.84f) {
+                            pinchZoomTriggered = true
+                            val fx = ((detector.focusX * videoWidth) / surfaceView.width).toInt().coerceIn(0, videoWidth - 1)
+                            val fy = ((detector.focusY * videoHeight) / surfaceView.height).toInt().coerceIn(0, videoHeight - 1)
+                            log("touch pinch-in zoom-out -> doubleTapDragUp ($fx, $fy) scale=${"%.2f".format(pinchScale)}")
+                            carLifeSession?.sendDoubleTapDragZoomOut(fx, fy, videoHeight)
+                        }
                     }
                     return true
                 }
