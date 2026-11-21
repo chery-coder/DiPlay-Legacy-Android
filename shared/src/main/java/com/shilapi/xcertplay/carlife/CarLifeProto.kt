@@ -241,6 +241,8 @@ object CarLifeProto {
         "CONTENT_ENCRYPTION" to 0,
         "FOCUS_UI" to 0,
         "VOICE_WAKEUP" to 0,
+        "BLUETOOTH_INTERNAL_UI" to 0,
+        "BLUETOOTH_AUTO_PAIR" to 0,
         // 1 = INDEPENDENT_CHANNEL (route MEDIA 9240 & TTS 9241 PCM audio over CarLife TCP/USB
         // to the head unit instead of Bluetooth / phone speaker).
         "AUDIO_TRANSMISSION_MODE" to 1,

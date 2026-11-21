@@ -1,3 +1,10 @@
+# DiPlay 0.3.19-pre16 (Pre-release) — 2026-11-21
+
+- Fixed `HU_FEATURE_CONFIG_RESPONSE` message ID typo (`0x00018018` -> `0x00018019`) so Baidu CarLife+ actually accepts our `AUDIO_TRANSMISSION_MODE = 1` (independent TCP PCM audio channels `9240`/`9241`) response to `0x00010018`.
+- Removed experimental multi-touch `TOUCH_ACTION (0x00068001)` pointer-index packets from `CarLifeActivity.onVideoTouch`, restoring clean single-finger touch (Baidu CarLife's control protocol is single-point only).
+
+See [v0.3.19-pre16 release notes](docs/RELEASE-NOTES-0.3.19-pre16.md) for details.
+
 # DiPlay 0.3.19-pre15 (Pre-release) — 2026-11-21
 
 - Fixed `pre14` regression where sending an unsolicited `HU_FEATURE_CONFIG_RESPONSE_V2 (0x00018052)` during `CarLifeSession.handshake()` caused Baidu CarLife+ to refuse or time out the handshake; now only replies when requested (`0x00010051` / `0x00010018`) while keeping `AUDIO_TRANSMISSION_MODE = 1` and multi-touch pinch-to-zoom.

@@ -175,9 +175,11 @@ open class CarLifeSession(
                     )
                 }
                 CarLifeMessage.MD_FEATURE_CONFIG_REQUEST -> {
+                    log("carlife: replying HU_FEATURE_CONFIG_RESPONSE (0x00018019) AUDIO_TRANSMISSION_MODE=1")
                     writer.write(CarLifeMessage.HU_FEATURE_CONFIG_RESPONSE, CarLifeProto.encodeFeatureConfigList())
                 }
                 CarLifeMessage.MD_FEATURE_CONFIG_LIST -> {
+                    log("carlife: replying HU_FEATURE_CONFIG_RESPONSE_V2 (0x00018052) AUDIO_TRANSMISSION_MODE=1")
                     writer.write(CarLifeMessage.HU_FEATURE_CONFIG_RESPONSE_V2, CarLifeProto.encodeFeatureConfigList())
                 }
                 CarLifeMessage.MD_FOREGROUND -> {
