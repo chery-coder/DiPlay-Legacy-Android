@@ -16,6 +16,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.Surface
 import android.view.SurfaceView
 import android.view.View
@@ -75,6 +76,11 @@ class CarLifeActivity : Activity() {
     private var videoHeight = 0
     private var lastTouchX = -1
     private var lastTouchY = -1
+    private var singleFingerDown = false
+    private var pinchActive = false
+    private var pinchZoomTriggered = false
+    private var pinchScale = 1f
+    private lateinit var scaleDetector: ScaleGestureDetector
     private var projected = false
     private var controlBarVisible = false
     private var stopping = false
@@ -172,6 +178,39 @@ class CarLifeActivity : Activity() {
                 decoder?.reset()
             }
         })
+        scaleDetector = ScaleGestureDetector(
+            this,
+            object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+                    pinchActive = true
+                    pinchZoomTriggered = false
+                    pinchScale = 1f
+                    if (singleFingerDown && lastTouchX >= 0 && lastTouchY >= 0) {
+                        singleFingerDown = false
+                        carLifeSession?.sendTouch(CarLifeTouchGesture.UP, lastTouchX, lastTouchY)
+                    }
+                    return true
+                }
+
+                override fun onScale(detector: ScaleGestureDetector): Boolean {
+                    pinchScale *= detector.scaleFactor
+                    if (!pinchZoomTriggered && pinchScale >= 1.18f &&
+                        videoWidth > 0 && videoHeight > 0 && surfaceView.width > 0 && surfaceView.height > 0
+                    ) {
+                        pinchZoomTriggered = true
+                        val fx = ((detector.focusX * videoWidth) / surfaceView.width).toInt().coerceIn(0, videoWidth - 1)
+                        val fy = ((detector.focusY * videoHeight) / surfaceView.height).toInt().coerceIn(0, videoHeight - 1)
+                        log("touch pinch-out zoom-in -> doubleTap ($fx, $fy) scale=${"%.2f".format(pinchScale)}")
+                        carLifeSession?.sendDoubleTap(fx, fy)
+                    }
+                    return true
+                }
+
+                override fun onScaleEnd(detector: ScaleGestureDetector) {
+                    pinchScale = 1f
+                }
+            },
+        )
         surfaceView.setOnTouchListener { view, event -> onVideoTouch(view, event) }
 
         startFrom(intent)
@@ -391,7 +430,11 @@ class CarLifeActivity : Activity() {
             }
         }
         com.shilapi.xcertplay.AapDiagnostics.recordSessionStart("Baidu CarLife", "${videoWidth}x${videoHeight}", "H.264")
-        audioFocus.requestFocus()
+        // Do NOT grab AUDIOFOCUS_GAIN upfront: on BYD DiLink and Android head units, holding
+        // AUDIOFOCUS_GAIN while no TCP PCM audio is streaming mutes/suspends the car's Bluetooth
+        // A2DP sink so phone music & navigation fall back to the phone speaker. Only request
+        // focus lazily if the phone actually pushes PCM audio on TCP 9240/9241.
+        carlife.onTcpAudioActive = { audioFocus.requestFocus() }
 
         main.post {
             layoutSurface()
@@ -489,27 +532,47 @@ class CarLifeActivity : Activity() {
         if (!projected) return false
         if (videoWidth <= 0 || videoHeight <= 0 || view.width <= 0 || view.height <= 0) return false
 
+        scaleDetector.onTouchEvent(event)
+
         val frameX = ((event.x * videoWidth) / view.width).toInt().coerceIn(0, videoWidth - 1)
         val frameY = ((event.y * videoHeight) / view.height).toInt().coerceIn(0, videoHeight - 1)
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                pinchActive = false
+                pinchZoomTriggered = false
+                pinchScale = 1f
+                singleFingerDown = true
                 lastTouchX = frameX
                 lastTouchY = frameY
                 log("touch DOWN: ($frameX, $frameY)")
                 session.sendTouch(CarLifeTouchGesture.DOWN, frameX, frameY)
             }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                pinchActive = true
+                if (singleFingerDown && lastTouchX >= 0 && lastTouchY >= 0) {
+                    singleFingerDown = false
+                    session.sendTouch(CarLifeTouchGesture.UP, lastTouchX, lastTouchY)
+                }
+            }
             MotionEvent.ACTION_MOVE -> {
-                if (frameX == lastTouchX && frameY == lastTouchY) return true
+                if (pinchActive || event.pointerCount > 1) return true
+                if (!singleFingerDown || (frameX == lastTouchX && frameY == lastTouchY)) return true
                 lastTouchX = frameX
                 lastTouchY = frameY
                 session.sendTouch(CarLifeTouchGesture.MOVE, frameX, frameY)
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (singleFingerDown) {
+                    singleFingerDown = false
+                    log("touch UP: ($frameX, $frameY)")
+                    session.sendTouch(CarLifeTouchGesture.UP, frameX, frameY)
+                }
+                pinchActive = false
+                pinchZoomTriggered = false
+                pinchScale = 1f
                 lastTouchX = -1
                 lastTouchY = -1
-                log("touch UP: ($frameX, $frameY)")
-                session.sendTouch(CarLifeTouchGesture.UP, frameX, frameY)
             }
         }
         return true

@@ -1,3 +1,10 @@
+# DiPlay 0.3.19-pre17 (Pre-release) — 2026-11-21
+
+- Fixed Bluetooth A2DP audio falling back to the phone speaker on BYD DiLink even when Bluetooth was connected: stopped grabbing `AUDIOFOCUS_GAIN` upfront in `CarLifeActivity` (now requested lazily only if TCP PCM audio arrives on `9240`/`9241`) and restored `AUDIO_TRANSMISSION_MODE = 0` for standard wireless Bluetooth audio routing.
+- Added two-finger pinch-out zoom-in gesture in `CarLifeActivity` via `ScaleGestureDetector`, translating a spread gesture (`scale >= 1.18`) into a clean synthesized single-finger double-tap (`CarLifeSession.sendDoubleTap`) at the pinch focal point.
+
+See [v0.3.19-pre17 release notes](docs/RELEASE-NOTES-0.3.19-pre17.md) for details.
+
 # DiPlay 0.3.19-pre16 (Pre-release) — 2026-11-21
 
 - Fixed `HU_FEATURE_CONFIG_RESPONSE` message ID typo (`0x00018018` -> `0x00018019`) so Baidu CarLife+ actually accepts our `AUDIO_TRANSMISSION_MODE = 1` (independent TCP PCM audio channels `9240`/`9241`) response to `0x00010018`.

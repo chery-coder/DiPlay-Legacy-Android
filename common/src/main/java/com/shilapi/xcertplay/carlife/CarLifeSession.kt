@@ -97,6 +97,12 @@ open class CarLifeSession(
     @Volatile
     var onVideoSizeChanged: ((Int, Int) -> Unit)? = null
 
+    /** Invoked once if the phone actually streams PCM audio over TCP MEDIA (9240) / TTS (9241). */
+    @Volatile
+    var onTcpAudioActive: (() -> Unit)? = null
+    @Volatile
+    private var tcpAudioActivated = false
+
     /** True once the phone answered the version exchange with "match". */
     @Volatile
     var versionMatched = false
@@ -414,6 +420,10 @@ open class CarLifeSession(
                     if (frame.payload.isNotEmpty()) {
                         if (++mediaChunks == 1L) {
                             log("carlife media audio first chunk: ${frame.payload.size}B")
+                            if (!tcpAudioActivated) {
+                                tcpAudioActivated = true
+                                onTcpAudioActive?.invoke()
+                            }
                         }
                         mediaPlayer?.write(frame.payload, 0, frame.payload.size)
                     }
@@ -452,6 +462,10 @@ open class CarLifeSession(
                     if (frame.payload.isNotEmpty()) {
                         if (++ttsChunks == 1L) {
                             log("carlife tts audio first chunk: ${frame.payload.size}B")
+                            if (!tcpAudioActivated) {
+                                tcpAudioActivated = true
+                                onTcpAudioActive?.invoke()
+                            }
                         }
                         ttsPlayer?.write(frame.payload, 0, frame.payload.size)
                     }
@@ -551,6 +565,31 @@ open class CarLifeSession(
                     writer.write(CarLifeMessage.TOUCH_ACTION, payload)
                 } catch (e: Exception) {
                     if (!closed) log("carlife multi-touch send error: ${e.message}")
+                }
+            }
+        }
+    }
+
+    /**
+     * Synthesizes a quick single-finger double-tap at `(xInFrame, yInFrame)` using standard
+     * `TOUCH_ACTION_DOWN` / `TOUCH_ACTION_UP` events so map apps (e.g. Baidu Map) zoom in.
+     */
+    fun sendDoubleTap(xInFrame: Int, yInFrame: Int) {
+        if (closed) return
+        val writer = ctrlWriter ?: return
+        val payload = CarLifeTouch.encode(xInFrame, yInFrame)
+        ctrlExecutor.execute {
+            if (!closed) {
+                try {
+                    writer.write(CarLifeMessage.TOUCH_ACTION_DOWN, payload)
+                    Thread.sleep(25)
+                    writer.write(CarLifeMessage.TOUCH_ACTION_UP, payload)
+                    Thread.sleep(45)
+                    writer.write(CarLifeMessage.TOUCH_ACTION_DOWN, payload)
+                    Thread.sleep(25)
+                    writer.write(CarLifeMessage.TOUCH_ACTION_UP, payload)
+                } catch (e: Exception) {
+                    if (!closed) log("carlife double-tap send error: ${e.message}")
                 }
             }
         }

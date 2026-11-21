@@ -243,9 +243,9 @@ object CarLifeProto {
         "VOICE_WAKEUP" to 0,
         "BLUETOOTH_INTERNAL_UI" to 0,
         "BLUETOOTH_AUTO_PAIR" to 0,
-        // 1 = INDEPENDENT_CHANNEL (route MEDIA 9240 & TTS 9241 PCM audio over CarLife TCP/USB
-        // to the head unit instead of Bluetooth / phone speaker).
-        "AUDIO_TRANSMISSION_MODE" to 1,
+        // 0 = standard Bluetooth A2DP audio routing for wireless CarLife+ on Android 10–14
+        // (lets navigation TTS and 3rd-party music apps play through the car's Bluetooth sink).
+        "AUDIO_TRANSMISSION_MODE" to 0,
         "MEDIA_SAMPLE_RATE" to 44100,
     )
 

@@ -105,7 +105,7 @@ class CarLifeProtoTest {
         assertEquals(mapOf(1 to 261, 2 to 640, 3 to 360), fields)
 
         assertEquals(0x0E, CarLifeProto.decodeSingleInt(CarLifeProto.encodeHardKeyCode(0x0E)))
-        assertEquals(1, CarLifeProto.DEFAULT_FEATURE_CONFIG.toMap()["AUDIO_TRANSMISSION_MODE"])
+        assertEquals(0, CarLifeProto.DEFAULT_FEATURE_CONFIG.toMap()["AUDIO_TRANSMISSION_MODE"])
         assertTrue(CarLifeProto.encodeFeatureConfigList().isNotEmpty())
     }
 
