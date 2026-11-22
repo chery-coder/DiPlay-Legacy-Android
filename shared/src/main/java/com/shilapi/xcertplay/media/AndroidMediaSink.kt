@@ -1222,6 +1222,51 @@ internal fun isBrokenHardwareAvcDecoder(decoderName: String?, hardware: String):
     return hardware.lowercase(java.util.Locale.US).contains("ac83")
 }
 
+/**
+ * Pre-Marshmallow AOSP ACodec::setMinBufferSize (API 16..22, Android 4.2..5.1)
+ * aborts the process with native SIGABRT (`CHECK(def.nBufferSize >= size)`)
+ * whenever `KEY_MAX_INPUT_SIZE` (8 MB in tuned format) exceeds an OMX decoder's
+ * hardware input port capacity — observed on HiSilicon K3v2 (`OMX.k3.video.decoder.avc`,
+ * issue #324) and Qualcomm MSM8960/APQ8064 (`OMX.qcom.video.decoder.avc` on HTC X920e,
+ * Android 5.0.2 / API 21). `KEY_PRIORITY` was also only added in API 23 and
+ * `KEY_LOW_LATENCY` in API 30, so tuned configure has no benefit on API <= 22.
+ */
+internal fun needsNativePortSizing(decoderName: String?, sdkInt: Int): Boolean {
+    if (sdkInt <= Build.VERSION_CODES.LOLLIPOP_MR1) return true
+    if (decoderName == null) return false
+    return decoderName.startsWith("OMX.k3.video.decoder", ignoreCase = true)
+}
+
+internal data class VideoDecoderAttempt(val codecName: String?, val tuned: Boolean)
+
+internal fun selectVideoDecoderAttempts(
+    defaultBroken: Boolean,
+    nativeSizing: Boolean,
+    software: String?,
+): List<VideoDecoderAttempt> = when {
+    defaultBroken && software != null -> {
+        val hwFallbacks = if (nativeSizing) {
+            listOf(VideoDecoderAttempt(codecName = null, tuned = false))
+        } else {
+            listOf(
+                VideoDecoderAttempt(codecName = null, tuned = true),
+                VideoDecoderAttempt(codecName = null, tuned = false),
+            )
+        }
+        listOf(VideoDecoderAttempt(software, tuned = false)) + hwFallbacks
+    }
+    nativeSizing -> {
+        listOf(VideoDecoderAttempt(codecName = null, tuned = false)) +
+            software?.let { listOf(VideoDecoderAttempt(it, tuned = false)) }.orEmpty()
+    }
+    else -> {
+        listOf(
+            VideoDecoderAttempt(codecName = null, tuned = true),
+            VideoDecoderAttempt(codecName = null, tuned = false),
+        ) + software?.let { listOf(VideoDecoderAttempt(it, tuned = false)) }.orEmpty()
+    }
+}
+
 /** Serial MediaCodec video decoder: one worker owns configure and frame feeding. */
 private class VideoDecoder(
     streamType: Int,
@@ -1549,25 +1594,12 @@ private class VideoDecoder(
                 START_CODE + sps + START_CODE + pps
             } else null
         } else null
-        val attempts = when {
-            nativeSizing -> {
-                Log.w(TAG, "default hardware decoder for $mime needs native port sizing on this device; trying hardware without forced input size first")
-                listOf(DecoderAttempt(codecName = null, tuned = false)) +
-                    software?.let { listOf(DecoderAttempt(it, tuned = false)) }.orEmpty()
-            }
-            defaultBroken && software != null -> {
+        val attempts = selectVideoDecoderAttempts(defaultBroken, nativeSizing, software)
+        when {
+            defaultBroken && software != null ->
                 Log.w(TAG, "default hardware decoder for $mime is known broken on this device; prioritizing software decoder: $software")
-                listOf(DecoderAttempt(software, tuned = false)) + listOf(
-                    DecoderAttempt(codecName = null, tuned = true),
-                    DecoderAttempt(codecName = null, tuned = false),
-                )
-            }
-            else -> {
-                listOf(
-                    DecoderAttempt(codecName = null, tuned = true),
-                    DecoderAttempt(codecName = null, tuned = false),
-                ) + software?.let { listOf(DecoderAttempt(it, tuned = false)) }.orEmpty()
-            }
+            nativeSizing ->
+                Log.w(TAG, "default hardware decoder for $mime needs native port sizing on this device (api=${realSdkInt()}); trying hardware without forced input size first")
         }
         var next: MediaCodec? = null
         for (attempt in attempts) {
@@ -1598,8 +1630,6 @@ private class VideoDecoder(
             "unknown"
         }
 
-    private data class DecoderAttempt(val codecName: String?, val tuned: Boolean)
-
     private fun buildFormat(mime: String, csd: List<ByteArray>, tuned: Boolean): MediaFormat =
         MediaFormat.createVideoFormat(mime, width, height).apply {
             if (tuned) {
@@ -1613,7 +1643,7 @@ private class VideoDecoder(
         mime: String,
         csd: List<ByteArray>,
         surface: Surface,
-        attempt: DecoderAttempt,
+        attempt: VideoDecoderAttempt,
     ): MediaCodec? {
         var candidate: MediaCodec? = null
         return try {
@@ -1624,6 +1654,8 @@ private class VideoDecoder(
                 codec.codecInfo.getCapabilitiesForType(mime).isFeatureSupported("low-latency")) {
                 format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
             }
+            val candidateName = attempt.codecName ?: safeDecoderName(codec)
+            report("decoder configuring name=$candidateName tuned=${attempt.tuned} mime=$mime size=${width}x$height")
             codec.configure(format, surface, null, 0)
             codec.start()
             codec
@@ -1646,18 +1678,9 @@ private class VideoDecoder(
         return isBrokenHardwareAvcDecoder(defaultDecoder, Build.HARDWARE)
     }
 
-    /**
-     * Issue #324 follow-up: OMX.k3.video.decoder.avc on HiSilicon/K3v2
-     * (Huawei Ascend P6/P7 etc.) aborts with CHECK(def.nBufferSize >= size)
-     * in ACodec.cpp when KEY_MAX_INPUT_SIZE forces a port buffer larger
-     * than the OMX port's native capacity — but it is the only decoder on
-     * KitKat that handles CarPlay's Main/High CABAC stream, so it must be
-     * used with native (unconstrained) port sizing, not skipped.
-     */
     private fun isNativeSizingHardwareDecoder(mime: String): Boolean {
-        if (mime != MediaFormat.MIMETYPE_VIDEO_AVC) return false
-        val defaultDecoder = defaultDecoderName(mime) ?: return false
-        return defaultDecoder.startsWith("OMX.k3.video.decoder", ignoreCase = true)
+        val defaultDecoder = if (mime == MediaFormat.MIMETYPE_VIDEO_AVC) defaultDecoderName(mime) else null
+        return needsNativePortSizing(defaultDecoder, realSdkInt())
     }
 
     private fun defaultDecoderName(mime: String): String? {
