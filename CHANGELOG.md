@@ -1,3 +1,11 @@
+# DiPlay 0.3.37 — 2026-11-22
+
+- Skip forced 8 MB `KEY_MAX_INPUT_SIZE` and `KEY_PRIORITY` video decoder configuration on Android 5.1 and below (API <= 22) to prevent native `ACodec::setMinBufferSize` `SIGABRT` crashes on legacy OMX hardware decoders such as Qualcomm MSM8960/APQ8064 (`OMX.qcom.video.decoder.avc`).
+- Preserve software-first decoder priority for known broken legacy hardware (AutoChips AC83xx) while ensuring its hardware fallback also uses native port sizing on API <= 22.
+- Log the resolved video decoder candidate, tuning mode, and dimensions immediately before `MediaCodec.configure()` for faster crash triage.
+
+See [v0.3.37 release notes](docs/RELEASE-NOTES-0.3.37.md) for details.
+
 # DiPlay 0.3.36 — 2026-11-20
 
 - Add `VideoIdleWatchdog` with bounded `forceKeyFrame` probing to detect dead peers or wedged main-screen video streams and either close dead sessions or recover stalled streams.
