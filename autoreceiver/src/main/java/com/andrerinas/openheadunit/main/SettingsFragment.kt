@@ -2782,7 +2782,7 @@ class SettingsFragment : Fragment() {
 
     private fun shareSettingsBackup(file: File) {
         val context = requireContext()
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.autoreceiver.fileprovider", file)
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.diauto.fileprovider", file)
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = SettingsBackupManager.MIME_TYPE
             putExtra(Intent.EXTRA_STREAM, uri)

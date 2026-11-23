@@ -63,8 +63,9 @@ android {
         }
         release {
             optimization {
-                enable = false
+                enable = true
             }
+            proguardFiles("release-dex.pro")
             signingConfig = signingConfigs.getByName("release")
         }
     }

@@ -191,7 +191,7 @@ object LogExporter {
     }
 
     fun shareLogFile(context: Context, file: File) {
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.autoreceiver.fileprovider", file)
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.diauto.fileprovider", file)
 
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"

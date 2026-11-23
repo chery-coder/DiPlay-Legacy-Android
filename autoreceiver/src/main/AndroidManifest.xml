@@ -42,7 +42,7 @@
         android:required="false" />
 
     <permission
-        android:name="com.shihab.diplay.autoreceiver.permission.NAVIGATION_UPDATE"
+        android:name="${applicationId}.diauto.permission.NAVIGATION_UPDATE"
         android:protectionLevel="signature" />
 
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
@@ -258,7 +258,7 @@
 
         <provider
             android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.autoreceiver.fileprovider"
+            android:authorities="${applicationId}.diauto.fileprovider"
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data
