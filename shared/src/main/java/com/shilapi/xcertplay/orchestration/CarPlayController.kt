@@ -3779,6 +3779,7 @@ class CarPlayController(
                 passphrase = config.hostapdPassphrase.orEmpty(),
                 channel = config.hostapdChannel,
                 appleVendorIe = config.hostapdAppleVendorIe,
+                skipRadioReload = config.skipHostapdRadioReload,
                 onDiagnostic = { debugLog("generation=$generation $it") },
                 isCancelled = { isStaleWirelessRun(generation) },
             )

@@ -836,6 +836,8 @@
     <string name="settings_root_hotspot_mode_description">For rooted head units whose hotspot cannot be opened by apps at all. DiPlay runs the system hostapd as root and creates its own hotspot; pick the Root hotspot mode in Connection setup and set its name and password there. Applies at the next connection.</string>
     <string name="settings_hostapd_apple_vendor_ie">Apple vendor IE on Root hotspot (experimental)</string>
     <string name="settings_hostapd_apple_vendor_ie_description">Adds the Apple vendor information element to the Root hotspot (hostapd) beacon, so iPhones auto-join it. Without it, iPhones never associate on their own even though a manual tap connects fine. Only affects Root hotspot mode. Applies at the next connection.</string>
+    <string name="settings_skip_hostapd_radio_reload">Skip the radio reload after a hotspot failure (experimental)</string>
+    <string name="settings_skip_hostapd_radio_reload_description">After a Root hotspot start fails, skips the Wi-Fi radio reload (disable and re-enable) that normally flushes driver residue. Only for head units where the reload itself wedges the driver; applies at the next connection.</string>
     <string name="settings_carplay_auto_disconnect_bt">Auto-disconnect phone Bluetooth after CarPlay connects (experimental)</string>
     <string name="settings_carplay_auto_disconnect_bt_description">After wireless CarPlay connects, disconnects native phone Bluetooth links (HFP and A2DP on Honda DA+ and similar units) to prevent native call popups; Bluetooth is restored at session end. Wireless only, applies at the next connection.</string>
     <string name="settings_telephony_downlink_via_music">Route the call downlink through the music stream (experimental)</string>

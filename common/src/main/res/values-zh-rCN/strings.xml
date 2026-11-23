@@ -799,6 +799,8 @@
     <string name="settings_root_hotspot_mode_description">适用于已 root、且应用完全无法打开热点的车机。DiPlay 以 root 身份运行系统 hostapd 并自行创建热点；在连接设置中选择 Root 热点模式并设置名称与密码。下次连接时生效。</string>
     <string name="settings_hostapd_apple_vendor_ie">Root 热点 Apple 厂商信息元（实验性）</string>
     <string name="settings_hostapd_apple_vendor_ie_description">给 Root 热点（hostapd）的信标加上 Apple 厂商信息元，iPhone 才会自动加入。没有它时 iPhone 不会自动关联（手动点选却能连上）。仅影响 Root 热点模式。下次连接时生效。</string>
+    <string name="settings_skip_hostapd_radio_reload">热点失败后跳过收音机重载（实验性）</string>
+    <string name="settings_skip_hostapd_radio_reload_description">Root 热点启动失败后，跳过 Wi-Fi 收音机重载（先关再开）——正常流程用重载冲掉驱动残留。只给重载本身会把驱动弄僵的车机用，下次连接时生效。</string>
     <string name="settings_carplay_auto_disconnect_bt">连上 CarPlay 后自动断开手机蓝牙（实验性）</string>
     <string name="settings_carplay_auto_disconnect_bt_description">无线 CarPlay 连上后，自动断开车机原生蓝牙电话及音频通道（解决本田 DA+ 等车机来电弹出原车通话界面的问题）；会话结束时再把蓝牙打开。仅无线连接生效，下次连接时生效。</string>
     <string name="settings_telephony_downlink_via_music">通话下行改走音乐流（实验性）</string>

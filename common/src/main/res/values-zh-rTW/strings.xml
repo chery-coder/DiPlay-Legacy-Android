@@ -788,6 +788,8 @@
     <string name="settings_root_hotspot_mode_description">適用於已 root、且應用完全無法打開熱點的車機。DiPlay 以 root 身份運行系統 hostapd 並自行建立熱點；在連接設定中選擇 Root 熱點模式並設定名稱與密碼。下次連接時生效。</string>
     <string name="settings_hostapd_apple_vendor_ie">Root 熱點 Apple 廠商資訊元（實驗性）</string>
     <string name="settings_hostapd_apple_vendor_ie_description">給 Root 熱點（hostapd）的信標加上 Apple 廠商資訊元，iPhone 才會自動加入。沒有它時 iPhone 不會自動關聯（手動點選卻能連上）。僅影響 Root 熱點模式。下次連接時生效。</string>
+    <string name="settings_skip_hostapd_radio_reload">熱點失敗後跳過收音機重載（實驗性）</string>
+    <string name="settings_skip_hostapd_radio_reload_description">Root 熱點啟動失敗後，跳過 Wi-Fi 收音機重載（先關再開）——正常流程用重載沖掉驅動殘留。只給重載本身會把驅動弄僵的車機用，下次連線時生效。</string>
     <string name="settings_carplay_auto_disconnect_bt">連上 CarPlay 後自動斷開手機藍牙（實驗性）</string>
     <string name="settings_carplay_auto_disconnect_bt_description">無線 CarPlay 連上後，自動斷開車機原生藍牙電話及音訊通道（解決本田 DA+ 等車機來電彈出原車通話介面的問題）；工作階段結束時再把藍牙打開。僅無線連線生效，下次連線時生效。</string>
     <string name="settings_telephony_downlink_via_music">通話下行改走音樂流（實驗性）</string>

@@ -234,6 +234,7 @@ class CarPlayHostActivity : ComponentActivity() {
         hostapdPassphrase = hostapdPassphrase,
         hostapdChannel = hostapdChannel,
         hostapdAppleVendorIe = hostapdAppleVendorIe,
+        skipHostapdRadioReload = skipHostapdRadioReload,
         carplayAutoDisconnectBt = carplayAutoDisconnectBt,
         locationReportingEnabled = locationReportingEnabled,
         directUsbfsMode = AirPlayPersistence.loadDirectUsbfsMode(this),
@@ -761,6 +762,7 @@ class CarPlayHostActivity : ComponentActivity() {
     private var hostapdPassphrase = ""
     private var hostapdChannel = 1
     private var hostapdAppleVendorIe = false
+    private var skipHostapdRadioReload = false
     private var carplayAutoDisconnectBt = false
     private var telephonyDownlinkViaMusic = false
     private var announcementDuckMedia = false
@@ -1120,6 +1122,7 @@ class CarPlayHostActivity : ComponentActivity() {
         hostapdPassphrase = AirPlayPersistence.loadHostapdPassphrase(this)
         hostapdChannel = AirPlayPersistence.loadHostapdChannel(this)
         hostapdAppleVendorIe = AirPlayPersistence.loadHostapdAppleVendorIe(this)
+        skipHostapdRadioReload = AirPlayPersistence.loadSkipHostapdRadioReload(this)
         carplayAutoDisconnectBt = AirPlayPersistence.loadCarplayAutoDisconnectBt(this)
         telephonyDownlinkViaMusic = AirPlayPersistence.loadTelephonyDownlinkViaMusic(this)
         announcementDuckMedia = AirPlayPersistence.loadAnnouncementDuckMedia(this)

@@ -37,6 +37,7 @@ class HostapdHotspotManager(
     private val passphrase: String,
     private val channel: Int,
     private val appleVendorIe: Boolean = false,
+    private val skipRadioReload: Boolean = false,
     private val onDiagnostic: (String) -> Unit = {},
     private val isCancelled: () -> Boolean = { false },
 ) : WirelessHotspotManager {
@@ -438,21 +439,27 @@ class HostapdHotspotManager(
                 // half: fall back to the privileged helper when `svc`
                 // demonstrably did not move the radio, and wait for the
                 // interface to come back before the next start binds.
-                RootShell.run("svc wifi disable", 10_000)
-                runCatching { Thread.sleep(wifiReloadSettleMillis) }
-                if (readFrameworkWifiOn()) {
-                    val helper = WifiRadioHelper.run(appContext, WifiRadioHelper.RadioAction.DISABLE)
-                    onDiagnostic("hostapd: svc wifi disable left the radio on; helper disable ok=${helper.ok} (${helper.raw})")
+                if (skipRadioReload) {
+                    // IKVWMF: the reload itself wedges the driver on this head unit;
+                    // leave the radio as it is and let the next start bind against it.
+                    onDiagnostic("hostapd: radio reload skipped by setting")
+                } else {
+                    RootShell.run("svc wifi disable", 10_000)
                     runCatching { Thread.sleep(wifiReloadSettleMillis) }
-                }
-                RootShell.run("svc wifi enable", 10_000)
-                awaitInterface(15_000) { interfaceExists() }
-                if (!interfaceExists()) {
-                    val helper = WifiRadioHelper.run(appContext, WifiRadioHelper.RadioAction.ENABLE)
-                    onDiagnostic("hostapd: svc wifi enable left ${HostapdConfig.INTERFACE_NAME} absent after reload; helper ok=${helper.ok} (${helper.raw})")
+                    if (readFrameworkWifiOn()) {
+                        val helper = WifiRadioHelper.run(appContext, WifiRadioHelper.RadioAction.DISABLE)
+                        onDiagnostic("hostapd: svc wifi disable left the radio on; helper disable ok=${helper.ok} (${helper.raw})")
+                        runCatching { Thread.sleep(wifiReloadSettleMillis) }
+                    }
+                    RootShell.run("svc wifi enable", 10_000)
                     awaitInterface(15_000) { interfaceExists() }
+                    if (!interfaceExists()) {
+                        val helper = WifiRadioHelper.run(appContext, WifiRadioHelper.RadioAction.ENABLE)
+                        onDiagnostic("hostapd: svc wifi enable left ${HostapdConfig.INTERFACE_NAME} absent after reload; helper ok=${helper.ok} (${helper.raw})")
+                        awaitInterface(15_000) { interfaceExists() }
+                    }
+                    onDiagnostic("hostapd: radio reload finished interfacePresent=${interfaceExists()}")
                 }
-                onDiagnostic("hostapd: radio reload finished interfacePresent=${interfaceExists()}")
             }
         }
         started = false

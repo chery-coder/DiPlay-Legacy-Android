@@ -720,6 +720,8 @@
     <string name="settings_root_hotspot_mode_description">لوحدات السيارة ذات صلاحيات الجذر التي لا تستطيع التطبيقات فتح نقطة اتصالها مطلقًا. يشغّل DiPlay برنامج hostapd الخاص بالنظام بصلاحيات الجذر وينشئ نقطة اتصاله الخاصة؛ اختر وضع نقطة اتصال الجذر في إعدادات الاتصال وحدّد اسمها وكلمة مرورها هناك. يُطبق عند الاتصال التالي.</string>
     <string name="settings_hostapd_apple_vendor_ie">عنصر بائع Apple في نقطة اتصال الجذر (تجريبي)</string>
     <string name="settings_hostapd_apple_vendor_ie_description">يضيف عنصر بائع Apple إلى إشارة نقطة اتصال الجذر (hostapd) حتى تنضم هواتف iPhone تلقائيًا. بدونه لا ترتبط هواتف iPhone من تلقاء نفسها رغم أن النقر اليدوي ينجح. يؤثر على وضع نقطة اتصال الجذر فقط. يُطبق عند الاتصال التالي.</string>
+    <string name="settings_skip_hostapd_radio_reload">تخطي إعادة تحميل الراديو بعد فشل نقطة الاتصال (تجريبي)</string>
+    <string name="settings_skip_hostapd_radio_reload_description">بعد فشل بدء نقطة اتصال الجذر، يتخطى إعادة تحميل راديو Wi-Fi (إيقاف ثم تشغيل) التي تزيل عادة بقايا برنامج التشغيل. مخصص فقط للوحدات التي تؤدي فيها إعادة التحميل نفسها إلى تعطيل برنامج التشغيل؛ ويطبق عند الاتصال التالي.</string>
     <string name="settings_carplay_auto_disconnect_bt">فصل بلوتوث الهاتف تلقائيًا بعد اتصال CarPlay (تجريبي)</string>
     <string name="settings_carplay_auto_disconnect_bt_description">بعد اتصال CarPlay اللاسلكي، يفصل روابط البلوتوث الأصلية (HFP و A2DP في Honda DA+ والوحدات المماثلة) لمنع ظهور شاشة المكالمات الأصلية؛ ويُعاد تشغيل البلوتوث عند انتهاء الجلسة. لاسلكي فقط.</string>
     <string name="settings_telephony_downlink_via_music">توجيه الصوت الهابط للمكالمة عبر دفق الموسيقى (تجريبي)</string>

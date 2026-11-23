@@ -75,6 +75,8 @@ class CarPlayRuntimeConfig(
     val hostapdChannel: Int = 1,
     /** Issue #344: Apple vendor IE on the root hostapd beacon; only used in HOSTAPD mode. */
     val hostapdAppleVendorIe: Boolean = false,
+    /** IKVWMF: skip the failure-path radio reload in the root hostapd backend; only used in HOSTAPD mode. */
+    val skipHostapdRadioReload: Boolean = false,
     /** Issue #343: auto-disconnect phone Bluetooth after wireless CarPlay connects (experimental). */
     val carplayAutoDisconnectBt: Boolean = false,
     val userspaceNetworkEnabled: Boolean = true,

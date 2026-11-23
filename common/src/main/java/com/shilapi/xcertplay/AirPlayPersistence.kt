@@ -81,6 +81,7 @@ object AirPlayPersistence {
     private const val KEY_HOSTAPD_PASSPHRASE = "hostapd_passphrase"
     private const val KEY_HOSTAPD_CHANNEL = "hostapd_channel"
     private const val KEY_HOSTAPD_APPLE_VENDOR_IE = "hostapd_apple_vendor_ie"
+    private const val KEY_SKIP_HOSTAPD_RADIO_RELOAD = "skip_hostapd_radio_reload"
     private const val KEY_CARPLAY_AUTO_DISCONNECT_BT = "carplay_auto_disconnect_bt"
     private const val KEY_BLUETOOTH_SOURCE = "bluetooth_source"
     private const val KEY_WIFI_FOREGROUND_TRIGGER = "wifi_foreground_trigger"
@@ -826,6 +827,14 @@ object AirPlayPersistence {
 
     fun saveHostapdAppleVendorIe(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_HOSTAPD_APPLE_VENDOR_IE, enabled).apply()
+    }
+
+    /** IKVWMF: skip the failure-path radio reload in the root hostapd backend (Advanced, experimental). */
+    fun loadSkipHostapdRadioReload(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_SKIP_HOSTAPD_RADIO_RELOAD, false)
+
+    fun saveSkipHostapdRadioReload(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_SKIP_HOSTAPD_RADIO_RELOAD, enabled).apply()
     }
 
     /** Issue #343: auto-disconnect phone Bluetooth after wireless CarPlay connects (Advanced, experimental). */

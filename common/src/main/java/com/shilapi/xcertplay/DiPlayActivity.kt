@@ -2348,6 +2348,17 @@ class DiPlayActivity : ComponentActivity() {
                 AirPlayPersistence.saveHostapdAppleVendorIe(this, it)
                 markReconnectNeeded()
             }
+            // IKVWMF: on head units where the failure-path radio reload itself
+            // wedges the driver, skip it and leave the radio as it is. Off by
+            // default — the reload is what flushes driver residue on the Honda
+            // units (#330/#348). Only affects the Root hotspot failure path;
+            // applies at the next connection.
+            toggle(card, getString(R.string.settings_skip_hostapd_radio_reload),
+                getString(R.string.settings_skip_hostapd_radio_reload_description),
+                AirPlayPersistence.loadSkipHostapdRadioReload(this)) {
+                AirPlayPersistence.saveSkipHostapdRadioReload(this, it)
+                markReconnectNeeded()
+            }
             // Issue #343: after wireless CarPlay connects, the phone's native
             // Bluetooth call screen keeps popping up next to the CarPlay call
             // screen. This switch turns the head unit Bluetooth off once the
