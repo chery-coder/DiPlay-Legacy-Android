@@ -881,7 +881,7 @@
     <string name="android_home_carlife_tag">Прямий бездротовий Socket</string>
     <string name="android_home_carlife_desc">Завантаження з офіційних магазинів · Просте підключення</string>
     <string name="android_home_aa_tag">Автомобільний робочий стіл</string>
-    <string name="android_home_aa_desc">Оригінальна система Google · Для міжнародних моделей та пристроїв з GMS</string>
+    <string name="android_home_aa_desc">Підключіть сумісний телефон через USB або використайте AARE в локальній мережі.</string>
     <string name="android_home_carlife_launch">Запустити CarLife</string>
     <string name="android_home_carlife_manual_ip">Ввести IP телефона</string>
     <string name="android_home_aa_launch">Запустити Android Auto</string>

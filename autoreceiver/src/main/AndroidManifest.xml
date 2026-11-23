@@ -258,7 +258,7 @@
 
         <provider
             android:name="androidx.core.content.FileProvider"
-            android:authorities="com.shihab.diplay.autoreceiver.fileprovider"
+            android:authorities="${applicationId}.autoreceiver.fileprovider"
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data

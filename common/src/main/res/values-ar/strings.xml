@@ -869,7 +869,7 @@
     <string name="android_home_carlife_tag">اتصال Socket لاسلكي مباشر</string>
     <string name="android_home_carlife_desc">تنزيل من المتاجر الرسمية · اتصال سهل وسريع</string>
     <string name="android_home_aa_tag">سطح مكتب السيارة</string>
-    <string name="android_home_aa_desc">نظام Google الأصلي · للأجهزة العالمية أو التي تدعم GMS</string>
+    <string name="android_home_aa_desc">وصّل هاتفًا متوافقًا عبر USB أو استخدم AARE على الشبكة المحلية.</string>
     <string name="android_home_carlife_launch">بدء تشغيل CarLife</string>
     <string name="android_home_carlife_manual_ip">إدخال عنوان IP للهاتف</string>
     <string name="android_home_aa_launch">بدء تشغيل Android Auto</string>

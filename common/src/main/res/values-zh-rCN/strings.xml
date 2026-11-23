@@ -949,7 +949,7 @@
     <string name="android_home_carlife_tag">无线 Socket 直连</string>
     <string name="android_home_carlife_desc">国行手机零门槛互联 · 官方正版应用商店即可下载</string>
     <string name="android_home_aa_tag">车载桌面</string>
-    <string name="android_home_aa_desc">Google 原生车载系统 · 适合外版机型或安装 GMS 的手机</string>
+    <string name="android_home_aa_desc">通过 USB 连接兼容手机，或使用 AARE 在局域网内连接。</string>
     <string name="android_home_carlife_launch">启动 CarLife 投屏</string>
     <string name="android_home_carlife_manual_ip">输入手机 IP</string>
     <string name="android_home_aa_launch">启动 Android Auto</string>

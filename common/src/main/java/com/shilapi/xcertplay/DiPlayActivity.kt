@@ -988,7 +988,7 @@ class DiPlayActivity : ComponentActivity() {
 
             val meta = column()
             val nameRow = row().apply { gravity = Gravity.CENTER_VERTICAL }
-            nameRow.addView(label("百度 CarLife+", if (isUltraCompact) 14 else if (isCompact) 15 else 18, TEXT, true))
+            nameRow.addView(label(getString(R.string.carlife_waiting_title) + "+", if (isUltraCompact) 14 else if (isCompact) 15 else 18, TEXT, true))
             val tag = TextView(this@DiPlayActivity).apply {
                 text = getString(R.string.android_home_carlife_tag)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 9.5f else 11f)
@@ -1093,20 +1093,6 @@ class DiPlayActivity : ComponentActivity() {
             h.addView(meta, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(h)
 
-            // Features Checklist
-            addView(space(if (isUltraCompact) 4 else if (isCompact) 6 else 14))
-            val featSize = if (isUltraCompact) 10 else if (isCompact) 11 else 13
-            val featPad = dp(if (isUltraCompact) 1 else 1)
-            addView(label("✓ Google Maps, Spotify, Waze 原生大屏适配", featSize, Color.rgb(203, 213, 225)).apply {
-                setPadding(0, featPad, 0, featPad)
-            })
-            addView(label("✓ 支持 USB AOA 协议或无线局域网 TCP 端口", featSize, Color.rgb(203, 213, 225)).apply {
-                setPadding(0, featPad, 0, featPad)
-            })
-            addView(label("✓ 沉浸式横屏全屏渲染与车规手势触控", featSize, Color.rgb(203, 213, 225)).apply {
-                setPadding(0, featPad, 0, featPad)
-            })
-
             // Actions Row
             addView(space(if (isUltraCompact) 6 else if (isCompact) 8 else 14))
             if (wide) {
@@ -1122,7 +1108,11 @@ class DiPlayActivity : ComponentActivity() {
                 isSingleLine = true
             }
             val helpBtn = button(getString(R.string.android_home_aa_help), false) {
-                openOverlayPermission()
+                AlertDialog.Builder(this@DiPlayActivity)
+                    .setTitle(R.string.android_home_aa_help)
+                    .setMessage(R.string.aa_desktop_waiting_hint)
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show()
             }.apply {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 11.5f else 13f)
                 setPadding(dp(4), 0, dp(4), 0)

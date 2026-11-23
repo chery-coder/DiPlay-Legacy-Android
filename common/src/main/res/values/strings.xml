@@ -988,7 +988,7 @@
     <string name="android_home_carlife_tag">Wireless Socket Direct Link</string>
     <string name="android_home_carlife_desc">Official app store download · Easy connection for domestic phones</string>
     <string name="android_home_aa_tag">In-Car Desktop</string>
-    <string name="android_home_aa_desc">Google native car system · For overseas or GMS-enabled phones</string>
+    <string name="android_home_aa_desc">Connect a compatible phone by USB or use AARE on the local network.</string>
     <string name="android_home_carlife_launch">Launch CarLife Casting</string>
     <string name="android_home_carlife_manual_ip">Enter Phone IP</string>
     <string name="android_home_aa_launch">Launch Android Auto</string>

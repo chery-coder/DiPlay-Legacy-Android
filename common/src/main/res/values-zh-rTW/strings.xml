@@ -937,7 +937,7 @@
     <string name="android_home_carlife_tag">無線 Socket 直連</string>
     <string name="android_home_carlife_desc">零門檻互聯 · 官方正版應用商店即可下載</string>
     <string name="android_home_aa_tag">車載桌面</string>
-    <string name="android_home_aa_desc">Google 原生車載系統 · 適合外版機型或安裝 GMS 的手機</string>
+    <string name="android_home_aa_desc">透過 USB 連接相容手機，或使用 AARE 在區域網路內連接。</string>
     <string name="android_home_carlife_launch">啟動 CarLife 投螢</string>
     <string name="android_home_carlife_manual_ip">輸入手機 IP</string>
     <string name="android_home_aa_launch">啟動 Android Auto</string>

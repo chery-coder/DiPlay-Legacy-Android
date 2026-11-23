@@ -869,7 +869,7 @@
     <string name="android_home_carlife_tag">Socket directo inalámbrico</string>
     <string name="android_home_carlife_desc">Descarga oficial de tienda · Conexión sencilla para teléfonos locales</string>
     <string name="android_home_aa_tag">Escritorio del vehículo</string>
-    <string name="android_home_aa_desc">Sistema nativo de Google · Para teléfonos globales o con GMS</string>
+    <string name="android_home_aa_desc">Conecta un teléfono compatible por USB o usa AARE en la red local.</string>
     <string name="android_home_carlife_launch">Iniciar CarLife</string>
     <string name="android_home_carlife_manual_ip">Ingresar IP del teléfono</string>
     <string name="android_home_aa_launch">Iniciar Android Auto</string>
