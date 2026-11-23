@@ -19,6 +19,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- Android mode mirrors the phone screen, and 34+ refuses the projection without this. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -110,6 +112,33 @@
                 android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
                 android:resource="@xml/usb_device_filter" />
         </activity>
+
+        <!-- The self-written AAP head unit: the car gives the screen to the phone's own car UI (AARE
+             or Google's Android Auto over the AAP link) instead of mirroring it. Separate affinity so
+             it does not replace the CarPlay screen in the recents stack. Only DiPlay starts it, so it
+             stays internal; debug builds re-export it for `am start`. -->
+        <activity
+            android:name="com.shilapi.xcertplay.AndroidAutoActivity"
+            android:taskAffinity="${applicationId}.androidauto"
+            android:configChanges="density|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:resizeableActivity="true"
+            android:screenOrientation="fullSensor"
+            android:theme="@style/Theme.Xcertplay"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- Baidu CarLife desktop activity for domestic Android phones. -->
+        <activity
+            android:name="com.shilapi.xcertplay.carlife.CarLifeActivity"
+            android:taskAffinity="${applicationId}.carlife"
+            android:configChanges="density|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:resizeableActivity="true"
+            android:screenOrientation="fullSensor"
+            android:theme="@style/Theme.Xcertplay"
+            android:windowSoftInputMode="adjustResize" />
 
         <!-- Issue #321: Dedicated trampoline activity for external USB Bluetooth dongles (e.g. UGREEN CM591).
              Provides the static intent-filter with usb_bt_device_filter.xml required for Android to persist

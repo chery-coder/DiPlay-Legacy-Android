@@ -6,6 +6,8 @@ import android.util.Log
 import com.shilapi.xcertplay.compat.realSdkInt
 import com.shilapi.xcertplay.airplay.AirPlayIdentity
 import com.shilapi.xcertplay.mfi.LocalMfiAuthenticationClient
+import com.shilapi.xcertplay.mirroring.PhoneTypePreference
+import com.shilapi.xcertplay.mirroring.PrimaryPlatform
 import com.shilapi.xcertplay.orchestration.MfiTarget
 import java.io.File
 import java.security.MessageDigest
@@ -262,4 +264,46 @@ internal object DiPlayPreferences {
     fun saveUsbDeviceAutoLaunch(context: Context, value: Boolean) {
         prefs(context).edit().putBoolean("usb_device_auto_launch", value).apply()
     }
+
+    fun phoneType(context: Context) =
+        PhoneTypePreference.fromKey(prefs(context).getString("phone_type", null))
+    fun savePhoneType(context: Context, type: PhoneTypePreference) {
+        prefs(context).edit().putString("phone_type", type.key).apply()
+    }
+
+    /**
+     * Master switch for Android mode. Off by default (experimental): while it is off nothing in
+     * the merged receiver initialises and CarPlay behaves exactly as before.
+     */
+    fun androidModeEnabled(context: Context) = prefs(context).getBoolean("android_mode_enabled", false)
+    fun saveAndroidModeEnabled(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean("android_mode_enabled", value).apply()
+    }
+
+    fun primaryPlatform(context: Context): PrimaryPlatform? =
+        PrimaryPlatform.fromKey(prefs(context).getString("primary_platform", null))
+
+    fun savePrimaryPlatform(context: Context, platform: PrimaryPlatform) {
+        prefs(context).edit().putString("primary_platform", platform.key).apply()
+        when (platform) {
+            PrimaryPlatform.IOS -> {
+                savePhoneType(context, PhoneTypePreference.CARPLAY_ONLY)
+                saveAndroidModeEnabled(context, false)
+            }
+            PrimaryPlatform.ANDROID -> {
+                savePhoneType(context, PhoneTypePreference.ANDROID_ONLY)
+                saveAndroidModeEnabled(context, true)
+            }
+        }
+    }
+
+    fun isOnboardingCompleted(context: Context): Boolean =
+        prefs(context).contains("primary_platform")
 }
+
+/**
+ * [DiPlayPreferences] is internal to :common, but the process itself (`DiPlayApplication`, in
+ * :mobile) has to read the Android-mode switch before `Application.onCreate` so the merged
+ * receiver can stay dormant. This is the one public entry point it needs.
+ */
+fun isAndroidModeEnabled(context: Context): Boolean = DiPlayPreferences.androidModeEnabled(context)

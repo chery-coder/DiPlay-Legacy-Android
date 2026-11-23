@@ -35,6 +35,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -50,6 +51,8 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.shilapi.xcertplay.adb.LocalAdb
+import com.shilapi.xcertplay.autoreceiver.AutoReceiver
+import com.shilapi.xcertplay.autoreceiver.DiAutoReceiver
 import com.shilapi.xcertplay.bluetooth.BluetoothAddressResolver
 import com.shilapi.xcertplay.bluetooth.CarPlayBluetoothManager
 import com.shilapi.xcertplay.usbbt.UsbBtDongleDetector
@@ -69,6 +72,11 @@ import com.shilapi.xcertplay.network.CarHotspotSettings
 import com.shilapi.xcertplay.network.CarHotspotTethering
 import com.shilapi.xcertplay.network.WifiP2pChannels
 import com.shilapi.xcertplay.orchestration.WirelessHotspotMode
+import com.shilapi.xcertplay.mirroring.PhoneTypePreference
+import com.shilapi.xcertplay.mirroring.PrimaryPlatform
+import com.shilapi.xcertplay.onboarding.PlatformOnboardingDialog
+import com.shilapi.xcertplay.onboarding.PlatformSwitcherDialog
+import com.shilapi.xcertplay.settings.ConnectionSettingsSection
 import com.shilapi.xcertplay.settings.SettingsTheme
 import com.shilapi.xcertplay.settings.SettingsWidgets
 import com.shilapi.xcertplay.transport.EvChargingConnectors
@@ -180,6 +188,15 @@ class DiPlayActivity : ComponentActivity() {
     private var notificationTransport = true
     private var exportInProgress = false
     private var usbPermissionOperation: UsbPermissionSetup.Operation? = null
+
+    /** Live status of the merged Android Auto receiver, shown in the connection card. */
+    private var androidReceiverStatusView: TextView? = null
+    private val androidReceiverListener = AutoReceiver.Listener { state, detail ->
+        updateAndroidReceiverStatus(state, detail)
+    }
+
+    /** Rows that offer a background-found update, kept so a later check can refresh them. */
+    private val updateAvailableRows = mutableListOf<SettingButton>()
     private var usbPermissionDialog: AlertDialog? = null
     internal var usbPermissionOperationFactory: (Context) -> UsbPermissionSetup.Operation = {
         UsbPermissionSetup.Operation(it.applicationContext)
@@ -347,6 +364,11 @@ class DiPlayActivity : ComponentActivity() {
             ?.let { runCatching { SettingsCategory.valueOf(it) }.getOrNull() }
         page = savedInstanceState?.getString("page") ?: intent.getStringExtra("page") ?: "home"
         render()
+        if (savedInstanceState == null && !DiPlayPreferences.isOnboardingCompleted(this)) {
+            PlatformOnboardingDialog(this) {
+                render()
+            }.show()
+        }
         handler.postDelayed(automaticUpdateCheck, 4000L)
         scheduleAutomaticVehicleValidation()
         handleWirelessRecovery()
@@ -435,6 +457,7 @@ class DiPlayActivity : ComponentActivity() {
         // Results from the image picker and crop screens arrive before onResume.
         enforceInterfaceSize()
         CenterMapOverlay.onDiPlayScreenShown()
+        DiAutoReceiver.addListener(androidReceiverListener)
     }
 
     override fun onStop() {
@@ -442,6 +465,7 @@ class DiPlayActivity : ComponentActivity() {
         clusterSafeAreaDialog?.dismiss()
         startupHotspotCancelled = true
         super.onStop()
+        DiAutoReceiver.removeListener(androidReceiverListener)
         if (!isFinishing && !isChangingConfigurations) CenterMapOverlay.scheduleShow()
     }
 
@@ -623,6 +647,7 @@ class DiPlayActivity : ComponentActivity() {
         reconnectBar = null
         readinessCard = null
         exportButton = null
+        updateAvailableRows.clear()
         bydAdbControls = null
         adbSwitches.clear()
         adbStatus = null
@@ -637,10 +662,10 @@ class DiPlayActivity : ComponentActivity() {
             settingsCategoryContent(content)
             expandedSettingsShell(header, scroll)
         } else {
-            if (compact) content.setPadding(dp(12), dp(10), dp(12), dp(12))
+            if (compact) content.setPadding(dp(12), dp(6), dp(12), dp(10))
             else content.setPadding(dp(32), dp(24), dp(32), dp(32))
             content.addView(header)
-            content.addView(space(if (compact) 8 else 24))
+            content.addView(space(if (compact) 4 else 24))
             if (page == "settings") content.addView(reconnectBar(), LinearLayout.LayoutParams(-1, -2).apply {
                 bottomMargin = dp(SETTINGS_BLOCK_GAP_DP)
             })
@@ -739,6 +764,10 @@ class DiPlayActivity : ComponentActivity() {
     }
 
     private fun home(content: LinearLayout) {
+        if (DiPlayPreferences.primaryPlatform(this) == PrimaryPlatform.ANDROID) {
+            androidHome(content)
+            return
+        }
         val compact = isCompactLayout
         if (compact) {
             val card = card().apply { setPadding(dp(12), dp(10), dp(12), dp(10)) }
@@ -859,6 +888,291 @@ class DiPlayActivity : ComponentActivity() {
         }
         setupError?.let { body.addView(label(it, 16, WARNING).apply { setPadding(0, dp(16), 0, 0) }) }
         content.addView(body)
+    }
+
+    private fun androidHome(content: LinearLayout) {
+        val conf = resources.configuration
+        val isLandscape = conf.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val swDp = conf.screenWidthDp
+        val shDp = conf.screenHeightDp
+
+        val isUltraCompact = shDp < 360
+        val isCompact = isUltraCompact || shDp < 460 || swDp < 560
+        val wide = (isLandscape || swDp >= 600) && swDp >= 580
+
+        // 1. Top Header Row: Page Title + Subtitle + Switch to iOS Button
+        val headerRow = row().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(if (isUltraCompact) 4 else if (isCompact) 6 else 14))
+        }
+
+        val titleCol = column()
+        val titleLine = row().apply { gravity = Gravity.CENTER_VERTICAL }
+        titleLine.addView(label(getString(R.string.android_home_title), if (isUltraCompact) 17 else if (isCompact) 19 else 24, TEXT, true))
+        val badge = TextView(this).apply {
+            text = getString(R.string.android_home_badge)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 10f else 11.5f)
+            setTextColor(Color.rgb(52, 211, 153))
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            val bg = GradientDrawable().apply {
+                setColor(Color.argb(35, 16, 185, 129))
+                cornerRadius = dp(if (isCompact) 4 else 6).toFloat()
+                setStroke(dp(1), Color.argb(80, 16, 185, 129))
+            }
+            background = bg
+            val padH = dp(if (isCompact) 6 else 8)
+            val padV = dp(if (isUltraCompact) 1 else 2)
+            setPadding(padH, padV, padH, padV)
+        }
+        titleLine.addView(badge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            leftMargin = dp(if (isCompact) 6 else 10)
+        })
+        titleCol.addView(titleLine)
+        titleCol.addView(label(getString(R.string.android_home_sub), if (isUltraCompact) 10.5f.toInt() else if (isCompact) 11 else 13, MUTED).apply {
+            setPadding(0, dp(if (isCompact) 1 else 3), 0, 0)
+        })
+        headerRow.addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        val switchIosBtn = button(getString(R.string.android_home_switch_ios), false) {
+            com.shilapi.xcertplay.onboarding.PlatformSwitcherDialog(this) {
+                render()
+            }.show()
+        }.apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 12f else 13.5f)
+            setPadding(dp(if (isCompact) 10 else 16), 0, dp(if (isCompact) 10 else 16), 0)
+            minHeight = 0
+            isSingleLine = true
+        }
+        val settingsBtn = button(getString(R.string.settings), false) {
+            page = "settings"
+            render()
+        }.apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 12f else 13.5f)
+            setPadding(dp(if (isCompact) 10 else 16), 0, dp(if (isCompact) 10 else 16), 0)
+            minHeight = 0
+            isSingleLine = true
+        }
+        val hdrBtnH = dp(if (isUltraCompact) 34 else if (isCompact) 38 else 44)
+        headerRow.addView(switchIosBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, hdrBtnH))
+        headerRow.addView(settingsBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, hdrBtnH).apply {
+            leftMargin = dp(if (isCompact) 6 else 10)
+        })
+        content.addView(headerRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        // 2. Dual Service Cards (CarLife+ & Android Auto)
+        val cardsRow = if (wide) row().apply { isBaselineAligned = false } else column()
+        val cardPad = dp(if (isUltraCompact) 10 else if (isCompact) 12 else 20)
+        val tileDim = dp(if (isUltraCompact) 34 else if (isCompact) 38 else 44)
+        val tilePad = dp(if (isUltraCompact) 6 else 7)
+        val btnH = dp(if (isUltraCompact) 36 else if (isCompact) 38 else 46)
+
+        // CARD A: Baidu CarLife+
+        val cardCarLife = card().apply {
+            setPadding(cardPad, cardPad, cardPad, cardPad)
+            // Header
+            val h = row().apply { gravity = Gravity.CENTER_VERTICAL }
+            val iconTile = FrameLayout(this@DiPlayActivity).apply {
+                background = GradientDrawable().apply {
+                    colors = intArrayOf(Color.rgb(16, 185, 129), Color.rgb(5, 150, 105))
+                    cornerRadius = dp(if (isCompact) 10 else 14).toFloat()
+                }
+                val iv = ImageView(this@DiPlayActivity).apply {
+                    setImageDrawable(AppCompatResources.getDrawable(this@DiPlayActivity, R.drawable.ic_brand_android))
+                    setPadding(tilePad, tilePad, tilePad, tilePad)
+                }
+                addView(iv, FrameLayout.LayoutParams(tileDim, tileDim, Gravity.CENTER))
+            }
+            h.addView(iconTile, LinearLayout.LayoutParams(tileDim, tileDim).apply {
+                rightMargin = dp(if (isCompact) 10 else 12)
+            })
+
+            val meta = column()
+            val nameRow = row().apply { gravity = Gravity.CENTER_VERTICAL }
+            nameRow.addView(label("百度 CarLife+", if (isUltraCompact) 14 else if (isCompact) 15 else 18, TEXT, true))
+            val tag = TextView(this@DiPlayActivity).apply {
+                text = getString(R.string.android_home_carlife_tag)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 9.5f else 11f)
+                setTextColor(Color.rgb(52, 211, 153))
+                background = GradientDrawable().apply {
+                    setColor(Color.argb(30, 16, 185, 129))
+                    cornerRadius = dp(4).toFloat()
+                }
+                setPadding(dp(5), dp(1), dp(5), dp(1))
+            }
+            nameRow.addView(tag, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                leftMargin = dp(if (isCompact) 6 else 8)
+            })
+            meta.addView(nameRow)
+            meta.addView(label(getString(R.string.android_home_carlife_desc), if (isUltraCompact) 10 else if (isCompact) 10.5f.toInt() else 12, MUTED).apply {
+                setPadding(0, dp(if (isCompact) 1 else 2), 0, 0)
+            })
+            h.addView(meta, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(h)
+
+            // Features Checklist
+            addView(space(if (isUltraCompact) 4 else if (isCompact) 6 else 14))
+            val featSize = if (isUltraCompact) 10 else if (isCompact) 11 else 13
+            val featPad = dp(if (isUltraCompact) 1 else 1)
+            addView(label("✓ " + getString(R.string.onboarding_android_feat1), featSize, Color.rgb(203, 213, 225)).apply {
+                setPadding(0, featPad, 0, featPad)
+            })
+            addView(label("✓ " + getString(R.string.onboarding_android_feat2), featSize, Color.rgb(203, 213, 225)).apply {
+                setPadding(0, featPad, 0, featPad)
+            })
+            addView(label("✓ " + getString(R.string.onboarding_android_feat3), featSize, Color.rgb(203, 213, 225)).apply {
+                setPadding(0, featPad, 0, featPad)
+            })
+
+            // Actions Row
+            addView(space(if (isUltraCompact) 6 else if (isCompact) 8 else 14))
+            if (wide) {
+                addView(View(this@DiPlayActivity), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            }
+            val actRow = row()
+            val launchBtn = button(getString(R.string.android_home_carlife_launch), true) {
+                startActivity(com.shilapi.xcertplay.carlife.CarLifeActivity.intentForWireless(this@DiPlayActivity))
+            }.apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 12f else 13.5f)
+                setPadding(dp(4), 0, dp(4), 0)
+                minHeight = 0
+                isSingleLine = true
+            }
+            val ipBtn = button(getString(R.string.android_home_carlife_manual_ip), false) {
+                promptCarLifeManualIp()
+            }.apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 11.5f else 13f)
+                setPadding(dp(4), 0, dp(4), 0)
+                minHeight = 0
+                isSingleLine = true
+            }
+            actRow.addView(launchBtn, LinearLayout.LayoutParams(0, btnH, 1.6f).apply { rightMargin = dp(if (isCompact) 6 else 10) })
+            actRow.addView(ipBtn, LinearLayout.LayoutParams(0, btnH, 1f))
+            addView(actRow)
+        }
+
+        // CARD B: Android Auto
+        val cardAa = card().apply {
+            setPadding(cardPad, cardPad, cardPad, cardPad)
+            // Header
+            val h = row().apply { gravity = Gravity.CENTER_VERTICAL }
+            val iconTile = FrameLayout(this@DiPlayActivity).apply {
+                background = GradientDrawable().apply {
+                    colors = intArrayOf(Color.rgb(59, 130, 246), Color.rgb(37, 99, 235))
+                    cornerRadius = dp(if (isCompact) 10 else 14).toFloat()
+                }
+                val iv = ImageView(this@DiPlayActivity).apply {
+                    setImageDrawable(AppCompatResources.getDrawable(this@DiPlayActivity, R.drawable.ic_dp_navigation))
+                    setPadding(tilePad, tilePad, tilePad, tilePad)
+                }
+                addView(iv, FrameLayout.LayoutParams(tileDim, tileDim, Gravity.CENTER))
+            }
+            h.addView(iconTile, LinearLayout.LayoutParams(tileDim, tileDim).apply {
+                rightMargin = dp(if (isCompact) 10 else 12)
+            })
+
+            val meta = column()
+            val nameRow = row().apply { gravity = Gravity.CENTER_VERTICAL }
+            nameRow.addView(label("Android Auto", if (isUltraCompact) 14 else if (isCompact) 15 else 18, TEXT, true))
+            val tag = TextView(this@DiPlayActivity).apply {
+                text = getString(R.string.android_home_aa_tag)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 9.5f else 11f)
+                setTextColor(Color.rgb(96, 165, 250))
+                background = GradientDrawable().apply {
+                    setColor(Color.argb(30, 59, 130, 246))
+                    cornerRadius = dp(4).toFloat()
+                }
+                setPadding(dp(5), dp(1), dp(5), dp(1))
+            }
+            nameRow.addView(tag, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                leftMargin = dp(if (isCompact) 6 else 8)
+            })
+            meta.addView(nameRow)
+            meta.addView(label(getString(R.string.android_home_aa_desc), if (isUltraCompact) 10 else if (isCompact) 10.5f.toInt() else 12, MUTED).apply {
+                setPadding(0, dp(if (isCompact) 1 else 2), 0, 0)
+            })
+            h.addView(meta, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(h)
+
+            // Features Checklist
+            addView(space(if (isUltraCompact) 4 else if (isCompact) 6 else 14))
+            val featSize = if (isUltraCompact) 10 else if (isCompact) 11 else 13
+            val featPad = dp(if (isUltraCompact) 1 else 1)
+            addView(label("✓ Google Maps, Spotify, Waze 原生大屏适配", featSize, Color.rgb(203, 213, 225)).apply {
+                setPadding(0, featPad, 0, featPad)
+            })
+            addView(label("✓ 支持 USB AOA 协议或无线局域网 TCP 端口", featSize, Color.rgb(203, 213, 225)).apply {
+                setPadding(0, featPad, 0, featPad)
+            })
+            addView(label("✓ 沉浸式横屏全屏渲染与车规手势触控", featSize, Color.rgb(203, 213, 225)).apply {
+                setPadding(0, featPad, 0, featPad)
+            })
+
+            // Actions Row
+            addView(space(if (isUltraCompact) 6 else if (isCompact) 8 else 14))
+            if (wide) {
+                addView(View(this@DiPlayActivity), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            }
+            val actRow = row()
+            val launchBtn = button(getString(R.string.android_home_aa_launch), true) {
+                startActivity(AndroidAutoActivity.intentForListening(this@DiPlayActivity))
+            }.apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 12f else 13.5f)
+                setPadding(dp(4), 0, dp(4), 0)
+                minHeight = 0
+                isSingleLine = true
+            }
+            val helpBtn = button(getString(R.string.android_home_aa_help), false) {
+                openOverlayPermission()
+            }.apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 11.5f else 13f)
+                setPadding(dp(4), 0, dp(4), 0)
+                minHeight = 0
+                isSingleLine = true
+            }
+            actRow.addView(launchBtn, LinearLayout.LayoutParams(0, btnH, 1.6f).apply { rightMargin = dp(if (isCompact) 6 else 10) })
+            actRow.addView(helpBtn, LinearLayout.LayoutParams(0, btnH, 1f))
+            addView(actRow)
+        }
+
+        if (wide) {
+            val cardGap = dp(if (isCompact) 10 else 16)
+            cardsRow.addView(cardCarLife, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                rightMargin = cardGap
+            })
+            cardsRow.addView(cardAa, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                leftMargin = cardGap
+            })
+        } else {
+            cardsRow.addView(cardCarLife, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(if (isCompact) 10 else 16)
+            })
+            cardsRow.addView(cardAa, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+
+        content.addView(cardsRow)
+    }
+
+    private fun promptCarLifeManualIp() {
+        val input = EditText(this).apply {
+            hint = "192.168.43.xxx"
+            setText(getSharedPreferences("carlife", Context.MODE_PRIVATE).getString("manual_host", ""))
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.carlife_wireless_ip_dialog_title)
+            .setMessage(R.string.carlife_wireless_ip_dialog_message)
+            .setView(input)
+            .setPositiveButton(R.string.carlife_connect) { _, _ ->
+                val host = input.text.toString().trim()
+                if (host.isNotEmpty()) {
+                    getSharedPreferences("carlife", Context.MODE_PRIVATE)
+                        .edit()
+                        .putString("manual_host", host)
+                        .apply()
+                    startActivity(com.shilapi.xcertplay.carlife.CarLifeActivity.intentForWireless(this, host))
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     // Only the category scrolls, so the rail keeps showing where the driver is.
@@ -1547,6 +1861,55 @@ class DiPlayActivity : ComponentActivity() {
                 matchButton(12, 60),
             )
             card.addView(label(getString(R.string.settings_car_bluetooth_mac_subtitle), 14, MUTED).apply { setPadding(0, dp(4), 0, 0) })
+
+            val currentPlatform = DiPlayPreferences.primaryPlatform(this) ?: PrimaryPlatform.IOS
+            val platformLabel = getString(if (currentPlatform == PrimaryPlatform.IOS) R.string.onboarding_ios_title else R.string.onboarding_android_title)
+            card.addView(
+                button("${getString(R.string.settings_primary_platform_label)} · $platformLabel", false) {
+                    com.shilapi.xcertplay.onboarding.PlatformSwitcherDialog(this) {
+                        markReconnectNeeded()
+                        render()
+                    }.show()
+                },
+                matchButton(12, 60),
+            )
+            card.addView(label(getString(R.string.settings_primary_platform_desc), 14, MUTED).apply { setPadding(0, dp(4), 0, 0) })
+
+            // Which phone this head unit serves. Auto keeps today's behaviour: an iPhone starts
+            // CarPlay as soon as it is plugged in.
+            val phoneTypes = PhoneTypePreference.entries
+            choice(
+                card,
+                getString(R.string.settings_phone_type_title),
+                ConnectionSettingsSection.phoneTypeOptions(this),
+                phoneTypes.indexOf(DiPlayPreferences.phoneType(this)),
+                reconnects = false,
+            ) { DiPlayPreferences.savePhoneType(this, phoneTypes[it]) }
+            card.addView(label(getString(R.string.settings_phone_type_hint), 14, MUTED).apply {
+                setPadding(0, dp(4), 0, 0)
+            })
+            // The self-written AAP head unit, as opposed to the merged DiAuto receiver that starts by
+            // itself. The phone keeps drawing its own car UI and this unit only renders what it is
+            // sent, so touches and keys travel back over the same link. Useful when the phone runs a
+            // sender this unit can reach over adb forward (AARE over TCP) instead of USB AOA.
+            if (realSdkInt() >= 17) {
+                card.addView(button(getString(R.string.aa_desktop_open), true) {
+                    startActivity(AndroidAutoActivity.intentForListening(this@DiPlayActivity))
+                }, matchButton(12, 60))
+                card.addView(label(getString(R.string.aap_receiver_hint), 14, MUTED).apply {
+                    setPadding(0, dp(4), 0, 0)
+                })
+            } else {
+                card.addView(label(getString(R.string.aap_receiver_needs_api), 14, MUTED).apply {
+                    setPadding(0, dp(4), 0, 0)
+                })
+            }
+            card.addView(button(getString(R.string.carlife_desktop_open), true) {
+                startActivity(com.shilapi.xcertplay.carlife.CarLifeActivity.intentForWireless(this@DiPlayActivity))
+            }, matchButton(12, 60))
+            card.addView(label(getString(R.string.carlife_desktop_hint), 14, MUTED).apply {
+                setPadding(0, dp(4), 0, 0)
+            })
         }
         filteredSection(content, SettingsSection.USB_BLUETOOTH,
             getString(R.string.settings_usb_bluetooth_title), R.drawable.ic_dp_connection, ::usbBluetoothSettings)
@@ -1908,6 +2271,40 @@ class DiPlayActivity : ComponentActivity() {
         // Firmware-specific opt-ins that change how the wired link itself is established.
         filteredSection(content, SettingsSection.ADVANCED_CONNECTION,
             getString(R.string.settings_advanced_connection), R.drawable.ic_dp_advanced) { card ->
+            // Android mode is the merged DiAuto receiver, and it is experimental: AGENTS.md puts an
+            // experimental switch in Advanced, not in the connection flow every driver reads. It
+            // stays dormant until this switch is on — with it off nothing from the receiver
+            // initialises and CarPlay behaves as before.
+            toggle(
+                card,
+                getString(R.string.settings_android_mode_title),
+                getString(R.string.settings_android_mode_description),
+                DiPlayPreferences.androidModeEnabled(this),
+            ) { enabled ->
+                if (!enabled) {
+                    // Turning the master switch off mid-session must release the receiver and free
+                    // the USB device, hotspot and ADB link it held so CarPlay can reclaim them.
+                    DiAutoReceiver.stop(this)
+                }
+                DiPlayPreferences.saveAndroidModeEnabled(this, enabled)
+                // The status line only refreshes on receiver state events; flipping the master
+                // switch fires none, so refresh it here or it keeps showing the stale Off state.
+                updateAndroidReceiverStatus(DiAutoReceiver.state(this), null)
+                markReconnectNeeded()
+            }
+            // Live status of the merged receiver: Idle / Connecting / Projecting / Error, or Off
+            // while the experimental switch above is disabled.
+            card.addView(label(getString(R.string.settings_android_receiver_status), 15, MUTED).apply {
+                setPadding(0, dp(14), 0, dp(4))
+            })
+            androidReceiverStatusView = TextView(this).apply {
+                textSize = 15f
+                setTextColor(MUTED)
+                setPadding(0, dp(2), 0, 0)
+                text = describeAndroidReceiverStatus(DiAutoReceiver.state(this@DiPlayActivity), null)
+            }
+            card.addView(androidReceiverStatusView)
+            updateAndroidReceiverStatus(DiAutoReceiver.state(this), null)
             // Issue #266: direct usbfs mode for ROMs whose UsbManager list stays empty.
             toggle(card, getString(R.string.settings_direct_usbfs_mode),
                 getString(R.string.settings_direct_usbfs_mode_description),
@@ -2280,6 +2677,7 @@ class DiPlayActivity : ComponentActivity() {
             getString(R.string.about), R.drawable.ic_dp_about) { card ->
             card.addView(button(getString(R.string.about_diplay), false) { page = "about"; render() }, matchButton(0, 60))
             card.addView(button(getString(R.string.update_check_now), false) { updater.check(manual = true) }, matchButton(10, 60))
+            updateAvailabilityRow(card)
         }
         languageSettings(content)
     }
@@ -2298,9 +2696,42 @@ class DiPlayActivity : ComponentActivity() {
             card.addView(button(getString(R.string.update_check_now), false) {
                 updater.check(manual = true)
             }, matchButton(10, 60))
+            updateAvailabilityRow(card)
         }
         section(content, getString(R.string.made_possible_by_open_source)) { card ->
             card.addView(label(getString(R.string.receiver_based_on_xcertplay_licensed_under_gpl_3_0_diplay), 16, MUTED))
+        }
+    }
+
+    /**
+     * Offers a background-checked update as a row rather than a dialog.
+     *
+     * The automatic check runs a few seconds after the unit boots. Raising its release as a modal
+     * there covered the page the driver had just opened and demanded a Cancel tap before anything
+     * else could be touched, which is the wrong trade on a car that is starting up. The row says
+     * the same thing and waits to be pressed.
+     */
+    private fun updateAvailabilityRow(card: LinearLayout) {
+        // Somewhere on this page the current availability can be reflected as soon as it changes.
+        updater.onReleaseAvailable = { tag -> refreshUpdateAvailability(tag) }
+        val tag = updater.availableTag()
+        val row = button(updateAvailabilityText(tag), true) { updater.openAvailable() }
+        row.visibility = if (tag == null) View.GONE else View.VISIBLE
+        card.addView(row, matchButton(12, 56))
+        updateAvailableRows += row
+    }
+
+    private fun updateAvailabilityText(tag: String?): String =
+        getString(R.string.update_available_row, tag.orEmpty())
+
+    private fun refreshUpdateAvailability(tag: String?) {
+        updateAvailableRows.forEach { row ->
+            if (tag == null) {
+                row.visibility = View.GONE
+            } else {
+                row.text = updateAvailabilityText(tag)
+                row.visibility = View.VISIBLE
+            }
         }
     }
 
@@ -4168,6 +4599,39 @@ class DiPlayActivity : ComponentActivity() {
         refreshReconnectBar()
     }
 
+    /**
+     * Human-readable status for the merged Android Auto receiver. While the experimental switch is
+     * off the receiver is dormant, so it reads as "Off" rather than the idle state it would report
+     * once a session had been torn down.
+     */
+    private fun describeAndroidReceiverStatus(state: AutoReceiver.State, detail: String?): String =
+        if (!DiPlayPreferences.androidModeEnabled(this)) {
+            getString(R.string.aa_receiver_state_off)
+        } else {
+            when (state) {
+                AutoReceiver.State.PROJECTING -> getString(R.string.aa_receiver_state_projecting)
+                AutoReceiver.State.STARTING -> getString(R.string.aa_receiver_state_starting)
+                AutoReceiver.State.ERROR ->
+                    getString(R.string.aa_receiver_state_error) + (detail?.let { " · $it" } ?: "")
+                else -> getString(R.string.aa_receiver_state_idle)
+            }
+        }
+
+    /** Updates the on-screen receiver status line; no-op until the connection card has built it. */
+    private fun updateAndroidReceiverStatus(state: AutoReceiver.State, detail: String?) {
+        val view = androidReceiverStatusView ?: return
+        view.text = describeAndroidReceiverStatus(state, detail)
+        view.setTextColor(
+            when {
+                !DiPlayPreferences.androidModeEnabled(this) -> MUTED
+                state == AutoReceiver.State.PROJECTING -> READY
+                state == AutoReceiver.State.STARTING -> WARNING
+                state == AutoReceiver.State.ERROR -> Color.rgb(255, 128, 128)
+                else -> MUTED
+            },
+        )
+    }
+
     private fun refreshReconnectBar() {
         reconnectBar?.visibility =
             if (PendingReconnect.isPending(CarPlayBackgroundSession.snapshot()?.controller)) View.VISIBLE else View.GONE
@@ -5289,6 +5753,9 @@ class DiPlayActivity : ComponentActivity() {
         appendLine()
         appendLine("--- Last received boot and app-launch result ---")
         appendLine(StartupDiagnosticSnapshot.report(appContext))
+        appendLine()
+        appendLine("--- Android Auto / CarLife session diagnostics ---")
+        append(AapDiagnostics.diagnosticReport())
         appendLine("Experimental display: dockBarRefront=${AirPlayPersistence.loadDockBarRefront(appContext)}")
         appendLine("Startup settings: openAfterBoot=${AirPlayPersistence.loadAutoStartOnBoot(appContext)} " +
             "connectWhenOpened=${DiPlayPreferences.autoConnect(appContext)}")

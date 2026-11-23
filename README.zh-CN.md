@@ -1,4 +1,4 @@
-﻿# DiPlay Legacy Android (中文版)
+# DiPlay Legacy Android (中文版)
 
 [简体中文](README.zh-CN.md) · [English](README.md)
 
@@ -10,7 +10,7 @@
 >
 > 上游原项目地址：https://github.com/shihabal3amri/DiPlay
 
-为兼容的比亚迪及老旧 Android 车机提供有线（USB）及无线 CarPlay 互联支持，内置熟悉的 DiAuto 风格界面。独立应用包名：`com.shihab.diplay`。
+为兼容的比亚迪及老旧 Android 车机提供有线（USB）及无线 CarPlay，以及百度 CarLife+ 和 Android Auto 安卓互联。独立应用包名：`com.shihab.diplay`。
 
 **验证边界：最低安装版本不等于真机连接保证。** 当前 T3 / Android 4.4 适配基于 API 19 软件检查和模拟器专项测试；尚未完成该 T3 车机与 iPhone 15 Pro / iOS 26.6 的 USB、蓝牙、热点、画面、声音和触控全链路验证。内置实验性附件身份的本地签名成功，也不等于 iPhone 必然认可它。专项结果见 [T3 验证记录](docs/T3-ANDROID44-VALIDATION.md)。
 
@@ -49,6 +49,13 @@
 - **混合蓝牙适配架构 (Hybrid Bluetooth Adapter)**：运行时动态探测航盛服务，在非日产设备上 100% 干净回退至标准 Android 蓝牙，做到对所有平台透明无感。
 - **Linux 4.9 内核热点 IPv6 路由黑洞修复**：解决日产定制 Android 9 内核下 link-local IPv6 导致 iPhone 热点连接“正在搜索设备”卡死的问题，优先采用稳定 IPv4 握手。
 - **AudioTrack 兼容防护**：针对定制系统 `AudioTrack.getAudioAttributes()` 调用异常添加保护，防止音频通道初始化崩溃。
+
+### 7. 安卓互联（v0.4.0 重大更新）
+
+- 首次设置时可选择安卓或 iOS 作为主力手机平台，之后可在「设置 → 连接」中切换。
+- 百度 CarLife+ 支持同一 Wi-Fi 或热点下的无线投屏，可自动发现手机或手动输入手机 IP。
+- 安卓互联首页提供 Android Auto 入口，兼容的手机和车机还可通过 USB 连接。此接收器由开源 DiAuto 合并而来，连接能力取决于手机和车机固件。
+- 连接说明见 [v0.4.0 发布日志](docs/RELEASE-NOTES-0.4.0.md)，安装包和 SHA-256 校验文件见 [Gitee Releases](https://gitee.com/JingRuirui/DiPlay-Legacy-Android/releases)。
 
 ---
 

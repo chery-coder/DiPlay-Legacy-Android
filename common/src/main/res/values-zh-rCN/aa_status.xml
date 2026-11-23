@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Status lines the Android Auto session reports on the waiting screen. -->
+    <string name="aa_status_listening">正在监听 %1$d 端口，等待手机连接</string>
+    <string name="aa_status_phone_connected">手机已连接：%1$s</string>
+    <string name="aa_status_disconnected_waiting">连接已断开，继续等待手机</string>
+    <string name="aa_status_usb_attached">安卓手机已接入，准备 USB 会话</string>
+    <string name="aa_status_usb_transport">正在建立 USB 传输</string>
+    <string name="aa_status_aoa">AOA 版本 %1$d，等待手机重新枚举</string>
+    <string name="aa_status_dialing">正在连接 %1$s:%2$d</string>
+    <string name="aa_status_negotiating">正在协商协议…</string>
+    <string name="aa_status_negotiation_failed">协商失败，连接已关闭</string>
+    <string name="aa_status_waiting_projection">已连接，等待手机开始投影</string>
+    <string name="aa_status_session_ended">会话已结束：%1$s</string>
+    <string name="aa_status_running_waiting_video">运行中，等待视频通道</string>
+    <string name="aa_status_video_size">视频 %1$d×%2$d</string>
+    <string name="aa_status_not_connected">未连接</string>
+    <string name="aa_error_connect_failed">连接失败</string>
+    <string name="aa_error_no_bulk_endpoints">手机没有可用的批量端点，可能没有切换到配件模式</string>
+    <string name="aa_error_open_usb_failed">无法打开手机，检查 USB 权限</string>
+    <string name="aa_error_no_aoa">这台手机不支持 AOA（Android Open Accessory）</string>
+    <string name="aa_error_accessory_missing">手机没有以配件模式重新出现</string>
+</resources>

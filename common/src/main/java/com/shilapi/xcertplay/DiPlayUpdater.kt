@@ -1,4 +1,4 @@
-﻿package com.shilapi.xcertplay
+package com.shilapi.xcertplay
 
 import android.content.Context
 import android.content.Intent
@@ -27,9 +27,20 @@ internal class DiPlayUpdater(private val activity: DiPlayActivity) {
     @Volatile private var busy = false
     @Volatile private var cancelled = false
     private var awaitingInstallPermission: File? = null
-    private var pendingRelease: DiPlayUpdateClient.Release? = null
     private var publicInstallCopy: File? = null
     private var downloadDialog: DiPlayUpdateDialogs.ProgressHandle? = null
+
+    /**
+     * The release the last check found, kept until the driver asks to see it.
+     *
+     * The background check must not raise a dialog: it fires a few seconds after boot and would
+     * cover whichever page the driver had just opened, forcing a Cancel tap before the unit could
+     * be used. The settings page renders this as a row instead.
+     */
+    @Volatile private var availableRelease: DiPlayUpdateClient.Release? = null
+
+    /** Called on the UI thread with the new tag, or null once the update is no longer offered. */
+    @Volatile var onReleaseAvailable: ((String?) -> Unit)? = null
 
     fun autoEnabled(): Boolean = prefs.getBoolean("auto_check", true)
     fun setAutoEnabled(enabled: Boolean) {
@@ -61,12 +72,10 @@ internal class DiPlayUpdater(private val activity: DiPlayActivity) {
                 val release = DiPlayUpdateClient.latest(installed)
                 if (!manual) prefs.edit().putLong("last_success", System.currentTimeMillis()).apply()
                 onUi {
-                    if (release == null) {
-                        if (manual) toast(R.string.update_up_to_date)
-                    } else if (manual || !CarPlayBackgroundSession.hasSession()) {
-                        showRelease(release)
-                    } else {
-                        pendingRelease = release // Do not interrupt an active CarPlay session.
+                    when {
+                        release == null -> if (manual) toast(R.string.update_up_to_date)
+                        UpdatePromptPolicy.opensDialog(manual) -> showRelease(release)
+                        else -> publishRelease(release)
                     }
                 }
             } catch (error: Exception) {
@@ -78,7 +87,25 @@ internal class DiPlayUpdater(private val activity: DiPlayActivity) {
         }
     }
 
+    /** Records the release and lets the settings page show a row; never opens a window. */
+    private fun publishRelease(release: DiPlayUpdateClient.Release) {
+        availableRelease = release
+        onReleaseAvailable?.invoke(release.tag)
+    }
+
+    /** Tag of the release waiting to be shown, or null when there is nothing new. */
+    fun availableTag(): String? = availableRelease?.tag
+
+    /** Opens the waiting release. Does nothing when the list is already up to date. */
+    fun openAvailable() {
+        val release = availableRelease ?: return
+        if (closed || busy) return
+        showRelease(release)
+    }
+
     private fun showRelease(release: DiPlayUpdateClient.Release) {
+        availableRelease = release
+        onReleaseAvailable?.invoke(release.tag)
         val notes = release.notes.ifBlank { activity.getString(R.string.update_no_notes) }
         DiPlayUpdateDialogs.available(
             activity, release.tag, notes, activity.getString(R.string.update_parked_notice),
@@ -96,6 +123,9 @@ internal class DiPlayUpdater(private val activity: DiPlayActivity) {
         cancelled = false
         busy = true
         publicInstallCopy = null
+        // The driver is already downloading it; the settings row has nothing left to offer.
+        availableRelease = null
+        onReleaseAvailable?.invoke(null)
         downloadDialog = DiPlayUpdateDialogs.progress(activity) { cancelled = true }
         worker.execute {
             try {
@@ -246,11 +276,9 @@ internal class DiPlayUpdater(private val activity: DiPlayActivity) {
     }
 
     fun onResume() {
-        if (pendingRelease != null && !CarPlayBackgroundSession.hasSession()) {
-            val release = pendingRelease!!
-            pendingRelease = null
-            showRelease(release)
-        }
+        // A release found in the background stays a row on the settings page. Resuming the
+        // activity — which happens on every boot, every return from CarPlay — must not raise a
+        // dialog over whatever the driver was doing.
         val file = awaitingInstallPermission ?: return
         if (realSdkInt() >= 26 && activity.packageManager.canRequestPackageInstalls()) {
             awaitingInstallPermission = null
@@ -266,7 +294,8 @@ internal class DiPlayUpdater(private val activity: DiPlayActivity) {
         closed = true
         cancelled = true
         awaitingInstallPermission = null
-        pendingRelease = null
+        availableRelease = null
+        onReleaseAvailable = null
         downloadDialog?.dismiss()
         downloadDialog = null
         worker.shutdownNow()
@@ -303,3 +332,16 @@ internal class DiPlayUpdater(private val activity: DiPlayActivity) {
     }
 }
 
+/**
+ * Decides whether a release that was just found may take over the screen.
+ *
+ * Only an explicit "check now" may open a dialog. The automatic check fires a few seconds after
+ * the head unit boots, usually while the driver is still on the settings page it covers; a modal
+ * there blocks every other control until Cancel is tapped, which is exactly the wrong thing to do
+ * to a car that is starting up. A background result is offered as a row instead.
+ *
+ * Split out from [DiPlayUpdater] so the rule is testable without a live GitHub call.
+ */
+internal object UpdatePromptPolicy {
+    fun opensDialog(manual: Boolean): Boolean = manual
+}

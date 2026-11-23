@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Status lines the Android Auto session reports on the waiting screen. -->
+    <string name="aa_status_listening">Escuchando en el puerto %1$d, esperando al teléfono</string>
+    <string name="aa_status_phone_connected">Teléfono conectado: %1$s</string>
+    <string name="aa_status_disconnected_waiting">Enlace cerrado, seguimos esperando al teléfono</string>
+    <string name="aa_status_usb_attached">Teléfono Android conectado, preparando la sesión USB</string>
+    <string name="aa_status_usb_transport">Abriendo el transporte USB</string>
+    <string name="aa_status_aoa">Versión AOA %1$d, esperando a que el teléfono se vuelva a enumerar</string>
+    <string name="aa_status_dialing">Conectando a %1$s:%2$d</string>
+    <string name="aa_status_negotiating">Negociando con el teléfono…</string>
+    <string name="aa_status_negotiation_failed">La negociación falló, el enlace está cerrado</string>
+    <string name="aa_status_waiting_projection">Conectado, esperando a que el teléfono empiece a proyectar</string>
+    <string name="aa_status_session_ended">Sesión finalizada: %1$s</string>
+    <string name="aa_status_running_waiting_video">En marcha, esperando el canal de vídeo</string>
+    <string name="aa_status_video_size">Vídeo %1$d×%2$d</string>
+    <string name="aa_status_not_connected">Sin conexión</string>
+    <string name="aa_error_connect_failed">Error de conexión</string>
+    <string name="aa_error_no_bulk_endpoints">El teléfono no ofrece endpoints masivos utilizables; puede que no haya cambiado al modo accesorio</string>
+    <string name="aa_error_open_usb_failed">No se pudo abrir el teléfono; comprueba el permiso USB</string>
+    <string name="aa_error_no_aoa">Este teléfono no admite AOA (Android Open Accessory)</string>
+    <string name="aa_error_accessory_missing">El teléfono no volvió a aparecer en modo accesorio</string>
+</resources>

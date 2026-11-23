@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A background update check offers the release as a tappable row, never as a dialog. -->
+    <string name="update_available_row">新版本 %1$s 可用 · 点按查看</string>
+</resources>

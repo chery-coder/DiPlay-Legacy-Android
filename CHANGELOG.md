@@ -1,3 +1,11 @@
+# DiPlay 0.4.0 — 2026-11-23
+
+- Major update: Android phone integration with Baidu CarLife+ and Android Auto alongside iPhone CarPlay.
+- Choose a primary phone platform during setup or switch it in Settings → Connection. The Android home screen provides dedicated CarLife+ and Android Auto entry points.
+- CarLife+ connects over the same Wi-Fi network or hotspot, with automatic discovery or manual phone IP. The projection screen provides touch controls, retry and diagnostic logs.
+
+See [v0.4.0 release notes](docs/RELEASE-NOTES-0.4.0.md) for details.
+
 # DiPlay 0.3.37 — 2026-11-22
 
 - Skip forced 8 MB `KEY_MAX_INPUT_SIZE` and `KEY_PRIORITY` video decoder configuration on Android 5.1 and below (API <= 22) to prevent native `ACodec::setMinBufferSize` `SIGABRT` crashes on legacy OMX hardware decoders such as Qualcomm MSM8960/APQ8064 (`OMX.qcom.video.decoder.avc`).
@@ -157,6 +165,170 @@ See [v0.3.20 release notes](docs/RELEASE-NOTES-0.3.20.md) for details.
 
 See [v0.3.19 release notes](docs/RELEASE-NOTES-0.3.19.md) for details.
 
+# DiPlay 0.3.19-pre18 (Pre-release) — 2026-11-21
+
+- Added two-finger pinch-in zoom-out gesture in `CarLifeActivity` (`scale <= 0.84` -> `CarLifeSession.sendDoubleTapDragZoomOut`), synthesizing a single-finger double-tap-and-drag-up gesture over CarLife's single-point control channel to complete bidirectional pinch zoom.
+
+See [v0.3.19-pre18 release notes](docs/RELEASE-NOTES-0.3.19-pre18.md) for details.
+
+# DiPlay 0.3.19-pre17 (Pre-release) — 2026-11-21
+
+- Fixed Bluetooth A2DP audio falling back to the phone speaker on BYD DiLink even when Bluetooth was connected: stopped grabbing `AUDIOFOCUS_GAIN` upfront in `CarLifeActivity` (now requested lazily only if TCP PCM audio arrives on `9240`/`9241`) and restored `AUDIO_TRANSMISSION_MODE = 0` for standard wireless Bluetooth audio routing.
+- Added two-finger pinch-out zoom-in gesture in `CarLifeActivity` via `ScaleGestureDetector`, translating a spread gesture (`scale >= 1.18`) into a clean synthesized single-finger double-tap (`CarLifeSession.sendDoubleTap`) at the pinch focal point.
+
+See [v0.3.19-pre17 release notes](docs/RELEASE-NOTES-0.3.19-pre17.md) for details.
+
+# DiPlay 0.3.19-pre16 (Pre-release) — 2026-11-21
+
+- Fixed `HU_FEATURE_CONFIG_RESPONSE` message ID typo (`0x00018018` -> `0x00018019`) so Baidu CarLife+ actually accepts our `AUDIO_TRANSMISSION_MODE = 1` (independent TCP PCM audio channels `9240`/`9241`) response to `0x00010018`.
+- Removed experimental multi-touch `TOUCH_ACTION (0x00068001)` pointer-index packets from `CarLifeActivity.onVideoTouch`, restoring clean single-finger touch (Baidu CarLife's control protocol is single-point only).
+
+See [v0.3.19-pre16 release notes](docs/RELEASE-NOTES-0.3.19-pre16.md) for details.
+
+# DiPlay 0.3.19-pre15 (Pre-release) — 2026-11-21
+
+- Fixed `pre14` regression where sending an unsolicited `HU_FEATURE_CONFIG_RESPONSE_V2 (0x00018052)` during `CarLifeSession.handshake()` caused Baidu CarLife+ to refuse or time out the handshake; now only replies when requested (`0x00010051` / `0x00010018`) while keeping `AUDIO_TRANSMISSION_MODE = 1` and multi-touch pinch-to-zoom.
+- Added a `诊断日志` button to the CarLife waiting/disconnected panel for immediate handshake inspection.
+
+See [v0.3.19-pre15 release notes](docs/RELEASE-NOTES-0.3.19-pre15.md) for details.
+
+# DiPlay 0.3.19-pre14 (Pre-release) — 2026-11-21
+
+- Added multi-touch pinch-to-zoom support for Baidu CarLife via `TOUCH_ACTION (0x00068001)` (`CarlifeTouchAction` protobuf with pointer-indexed Android `MotionEvent` actions) and fixed `TOUCH_CAR_HARD_KEY_CODE (0x00068008)` to use protobuf `CarlifeCarHardKeyCode`.
+- Fixed CarLife music & navigation TTS playing from the phone speaker instead of the head unit by advertising `AUDIO_TRANSMISSION_MODE = 1` (independent TCP PCM channels `9240`/`9241`) and proactively sending `HU_FEATURE_CONFIG_RESPONSE_V2 (0x00018052)` during handshake.
+
+See [v0.3.19-pre14 release notes](docs/RELEASE-NOTES-0.3.19-pre14.md) for details.
+
+# DiPlay 0.3.19-pre13 (Pre-release) — 2026-11-20
+
+- Fixed Baidu CarLife+ sending only 1 static splash logo frame (`9037B`) and never streaming live map video:
+  - Connected `VIDEO (8240)`, `CTRL (9340)`, and auxiliary `MEDIA (9240)` / `TTS (9241)` / `VR (9242)` channels before sending `VIDEO_ENCODER_INIT` / `VIDEO_ENCODER_START`.
+  - Added `HU_FEATURE_CONFIG_RESPONSE_V2 (0x00018052)` with encoded `CarlifeFeatureConfigList` protobuf payload in response to `0x00010051`.
+  - Stopped writing reverse `VIDEO_HEARTBEAT (0x00020002)` to the MD→HU video socket and added single-frame logo stall nudges (`VIDEO_ENCODER_INIT` + `VIDEO_ENCODER_START`).
+- Refactored `CarLifeActivity` control bar: fixed squished button styling (`36dp` capsule buttons, high-contrast `Return to DiPlay`), added live `Refresh` and `Log` buttons, kept bar visible until continuous video (`>= 5` frames) arrives, and added an always-accessible top-center pull handle pill.
+
+See [v0.3.19-pre13 release notes](docs/RELEASE-NOTES-0.3.19-pre13.md) for details.
+
+# DiPlay 0.3.19-pre12 (Pre-release) — 2026-11-20
+
+- Fixed CarLife video decoder starvation deadlock: added pre-draining of decoded frames before acquiring input buffers, preventing unreleased outputs from exhausting the codec buffer pool.
+- Fixed keyframe drop on mid-session encoder reconfiguration: increased `dequeueInputBuffer` timeout to 10ms and added up to 50ms retry on fresh decoder startup so bundled IDR keyframes are never dropped.
+- Preserved existing SPS/PPS on `setSurface` size changes so decoder launches immediately without waiting for future keyframes.
+- Bounded blocking reads during CarLife handshake (`setReadTimeout`) with version re-transmission, resolving infinite hang on "Connecting to phone...".
+- Removed one-way `splitterActive` latch in `pumpVideo` to keep direct Annex-B pass-through active.
+- Piped full CarLife lifecycle and frame logs to `AapDiagnostics.log("carlife", ...)`.
+
+See [v0.3.19-pre12 release notes](docs/RELEASE-NOTES-0.3.19-pre12.md) for details.
+
+# DiPlay 0.3.19-pre11 (Pre-release) — 2026-11-20
+
+- Fixed Android Interconnect dual-card layout alignment: set both `Baidu CarLife+` and `Android Auto` cards to `MATCH_PARENT` height in landscape (`isBaselineAligned = false`) with flexible bottom spacers so outer borders and action button rows align evenly.
+- Fixed Baidu CarLife screen freezing on the splash logo after entering landscape navigation while touch control still worked:
+  - Added mid-session `VIDEO_ENCODER_INIT_DONE` / `VIDEO_ENCODER_READY` handling in `CarLifeSession` to update video dimensions and re-send `VIDEO_ENCODER_START`.
+  - Forwarded complete Annex-B `VIDEO_DATA` access units directly without `AnnexBSplitter` tail holdback or splitting SPS/PPS away from IDR frames.
+  - Upgraded `AapVideoDecoder` to detect in-band SPS/PPS changes and reconfigure `MediaCodec` dynamically, ignore bare SPS/PPS as regular frames, and detect output stalls (30 queued frames over 2s without output) to trigger `CarLifeSession.requestVideoReset()`.
+
+See [v0.3.19-pre11 release notes](docs/RELEASE-NOTES-0.3.19-pre11.md) for details.
+
+# DiPlay 0.3.19-pre10 (Pre-release) — 2026-11-20
+
+- Completed all remaining Android Auto Development Plan (P0–P5) milestones across AAP and CarLife stacks.
+- Added multi-role PCM audio (`MEDIA` / `GUIDANCE` / `SYSTEM`) with automatic navigation/TTS ducking (`0.28f`) and API 17+ system `AudioFocus` coordination (`AapAudioFocusHelper`).
+- Attached hardware `AcousticEchoCanceler` and `NoiseSuppressor` to `AapMicrophone` voice uplink.
+- Completed steering-wheel key forwarding (voice assistant, call/endcall, full media controls, home/back) and ambient-light/night-mode sensor syncing in `AndroidAutoActivity`.
+- Extended `DiPlaySessionService` foreground keep-alive for Android Auto and CarLife, and added redacted Android session telemetry to `DiPlayActivity` diagnostic reports.
+- Added legacy head-unit `800×480 @ 30fps` fallback and `AapVideoDecoder` consecutive-drop auto-reset with unsolicited IDR keyframe recovery, backed by `AndroidAutoPlanFeaturesTest`.
+
+See [v0.3.19-pre10 release notes](docs/RELEASE-NOTES-0.3.19-pre10.md) for details.
+
+# DiPlay 0.3.19-pre9 (Pre-release) — 2026-11-20
+
+- Refactored DiAuto (`:autoreceiver`) projection console & exit controls into unified automotive capsule buttons (`da_capsule_button_bg.xml`), bypassing MaterialButton teal tint override.
+- Fixed `AndroidAutoActivity` capsule button horizontal padding (`22dp`) and `minWidth` to prevent edge clipping on `Retry`, `Set Phone IP`, `Back to DiPlay`, and `Log`.
+- Enhanced `CarLifeDiscovery` for Android 11+ car hotspots: enumerates local AP IPv4 interfaces and concurrently scans DHCP client pools (`.2..30` and `.100..125`) when `/proc/net/arp` is blocked by SELinux.
+- Added localized Xiaomi/HyperOS/Android 14 screen-capture authorization guidance on `CarLifeActivity` session disconnect/timeout across all 7 locales.
+- Added missing "Settings" capsule button to the Android Interconnect home header, validated on both Android 11 (API 30, 1080P & 800×480) and Android 14 (API 34) emulators with zero crashes.
+
+See [v0.3.19-pre9 release notes](docs/RELEASE-NOTES-0.3.19-pre9.md) for details.
+
+# DiPlay 0.3.19-pre8 (Pre-release) — 2026-11-19
+
+- Added first-run platform onboarding guidance dialog: intuitive cockpit selection between Apple iOS (CarPlay) and Android Interconnect (CarLife+ / Android Auto) on initial launch.
+- Implemented primary phone platform preference persistence: stores choice in SharedPreferences to route directly to dedicated home screens on boot, with a switcher dialog in Settings > Connection.
+- Landed official system vector logos: replaced concept pseudo-3D fruit apple and toy robot with standard white Apple bitten silhouette () and Android Bugdroid head VectorDrawables on brand gradient tiles.
+- Multi-tier automotive display adaptation for legacy head-units: tuned padding, gaps, and button typography to fit 800×480 and 1024×600 aftermarket screens without clipping, text wrap, or vertical scrolling.
+- Modernized Android Interconnect home screen with dual-card layout and instant "Switch to iOS / CarPlay" capsule action.
+
+See [v0.3.19-pre8 release notes](docs/RELEASE-NOTES-0.3.19-pre8.md) for details.
+
+# DiPlay 0.3.19-pre7 (Pre-release) — 2026-11-19
+
+- Resolved AAP (Android Auto) 5277 port conflicts: automatically falls back to client dialing to 127.0.0.1:5277 upon `EADDRINUSE` to seamlessly pair with local AARE or head-unit projection daemons.
+- Redesigned waiting and reconnect UI with adaptive 2-row capsule button layout: Row 1 (Retry + Set Phone IP) and Row 2 (Back to DiPlay + Log) to prevent horizontal button clipping on 1080P portrait rotating screens.
+- Strengthened steering-wheel physical key dispatch and debug logging: outputs detailed keycode and hex protocol mapping in logcat.
+- Fully validated on real Android 4.2.2 (API 17) vehicle emulator: verified zero crashes, safe fullscreen degradation, and robust network socket link establishment.
+- Updated Windows launcher script (`启动双模拟器并连接.bat`) to automatically join emulator Wi-Fi gateway on boot.
+
+See [v0.3.19-pre7 release notes](docs/RELEASE-NOTES-0.3.19-pre7.md) for details.
+
+# DiPlay 0.3.19-pre6 (Pre-release) — 2026-11-19
+
+- Refined CarLife & Android Auto connection waiting UI: added 18dp horizontal safety padding to `capsuleButton`, expanded button margin to 12dp, and enforced single-line centering to eliminate capsule-edge text clipping.
+- Added smart screen-casting permission guidance: automatically updates waiting status detail to prompt drivers to confirm screen recording/casting permissions on phones (e.g. Xiaomi HyperOS / Android 14) when waiting for first video frame.
+- Strengthened domestic phone compatibility: verified and documented Xiaomi Civi 4 Pro / HyperOS background popup and media projection authorization workflows.
+- Completed full audio dual-channel (MEDIA music + TTS guidance) and steering-wheel controls (方控) integration loop.
+
+See [v0.3.19-pre6 release notes](docs/RELEASE-NOTES-0.3.19-pre6.md) for details.
+
+# DiPlay 0.3.19-pre5 (Pre-release) — 2026-11-19
+
+- Landed dual-track Android phone projection strategy: unified AAP projection desktop (AARE / head-unit server) and Baidu CarLife protocols across wireless LAN and wired links.
+- Connected audio pipelines: added asynchronous `MEDIA` (port 9240) and `TTS` (port 9241) audio channels in `CarLifeSession` with `AapAudioPlayer` PCM streaming output.
+- Integrated vehicle steering wheel controls and physical dash buttons (方控): mapped media play/pause, prev/next, volume, call, and voice assistant keys to standard CarLife hard key codes.
+- Enhanced Android Auto desktop UX: added "Set Phone IP" dialog with preference persistence for dialing phone-side head unit servers directly over Wi-Fi / Hotspot.
+- Deepened legacy head unit support (Android 4.2+ API 17): relaxed settings guard to `realSdkInt() >= 17` and implemented safe fullscreen UI fallback (`SYSTEM_UI_FLAG_LOW_PROFILE`).
+- Upgraded dual-emulator launcher batch script to forward all dual-track ports (7240/8240/9340/9240/9241/5277) automatically.
+
+See [v0.3.19-pre5 release notes](docs/RELEASE-NOTES-0.3.19-pre5.md) for details.
+
+# DiPlay 0.3.19-pre4 (Pre-release) — 2026-11-18
+
+- Added pure TCP Socket wireless transport for Baidu CarLife over Wi-Fi / Hotspot: direct connections across CMD (7240), VIDEO (8240), and CTRL (9340) channels, decoupled from ADB requirements.
+- Implemented multi-scenario local network IP auto-discovery: hotspot gateway probing (e.g. `192.168.43.1`), dynamic ARP table lookup (`/proc/net/arp`), UDP port 7999 `"CarlifeHost"` beacon listener, and manual IP configuration dialog with preference persistence.
+- Added bidirectional video heartbeat processing (`VIDEO_HEARTBEAT` `0x00020002`) and periodic keepalive transmission to eliminate video feed stalling on official Baidu CarLife client.
+- Deepened legacy Android 4.2+ (API 17) vehicle headunit compatibility: unified version guards using `realSdkInt()`, safe fallback for `MediaCodec.getInputBuffers()`, and graceful fullscreen degradation with `SYSTEM_UI_FLAG_LOW_PROFILE`.
+- Fixed Windows dual emulator batch launcher script (`启动双模拟器并连接.bat`): normalized CRLF line endings, added UTF-8 code page, and enabled automatic wireless port forwarding.
+- Validated end-to-end functionality via dual-emulator testing running official Baidu CarLife client and DiPlay headunit receiver over pure wireless sockets.
+
+See [v0.3.19-pre4 release notes](docs/RELEASE-NOTES-0.3.19-pre4.md) for details.
+
+# DiPlay 0.3.19-pre3 (Pre-release) — 2026-11-17
+
+- Added legacy Android 4.2+ (API 17) vehicle headunit compatibility: fallback to `MediaCodec.getInputBuffers()` when `getInputBuffer(int)` is unavailable (API < 21), guarded `MediaFormat.KEY_PRIORITY` (API < 23), and graceful fullscreen degradation with `SYSTEM_UI_FLAG_LOW_PROFILE` (API < 19).
+- Corrected Baidu CarLife protocol framing to official specifications: Big-Endian network byte order, 8-byte control channel headers vs 12-byte streaming channel headers with timestamps.
+- Implemented `MD_FEATURE_CONFIG_REQUEST` handling, foreground keepalive pinging (`VEHICLE_FOREGROUND`), and non-data video heartbeat filtering.
+- Fixed headunit touch event processing: asynchronous control writer to eliminate `NetworkOnMainThreadException`, Protobuf `CarlifeTouchSinglePoint` serialization, dynamic SurfaceView coordinate scaling, and touch strip layout pass optimization.
+- Validated end-to-end functionality via local dual-emulator testing running official Baidu CarLife client and DiPlay headunit receiver.
+
+See [v0.3.19-pre3 release notes](docs/RELEASE-NOTES-0.3.19-pre3.md) for details.
+
+# DiPlay 0.3.19-pre2 (Pre-release) — 2026-11-16
+
+- Completed Baidu CarLife end-to-end integration: added `CarLifeActivity` with letterbox SurfaceView rendering, Annex-B H.264 decoding, touch coordinates projection and hard key forwarding over ADB.
+- Restored `UsbAdbTransport` and `TcpAdbTransport` in `common/adb` to support both cable USB bulk endpoints and wireless ADB debugging.
+- Enabled CarLife in `PhoneLinkProtocol` (`exposed = true`), updated test assertions, and exposed "Open Baidu CarLife" entry in Settings → Connection across 7 locales.
+- Added comprehensive plan in `docs/ANDROID_AUTO_PLAN.md` detailing multi-track projection for domestic phones (AARE / CarLife) and international models (Google AA developer server / AARE).
+
+See [v0.3.19-pre2 release notes](docs/RELEASE-NOTES-0.3.19-pre2.md) for details.
+
+# DiPlay 0.3.19 (Pre-release) — 2026-11-09
+
+- CarLife and the in-house AAP stack are back: 78 files, +12,037 lines and 88 unit tests (CarLife 25, AAP 63) restored from `ca16bb5^`. CarLife stays `wired = true, exposed = false` — six channels and the frame layer are in the tree, but there is still no screen, so the settings page does not offer it. The ADB mirroring UI and the old `aa` TCP fallback stay deleted; only the shared ADB transport came back, because `CarLifeAdbSession` needs it.
+- New manual entry for the restored stack: Settings → Connection → "Open the Android Auto desktop", listening on `adb forward tcp:5277 localabstract:aare_hu`. The receiver that starts by itself on USB is still DiAuto; the two use different transports but both touch 5277, so they must not run at the same time.
+- Carries the v0.3.18 mainline fixes (IKTCRS): retry budget settled at disconnect, one-shot audio starved event after 15 s, and claim-failure/permission-window instrumentation.
+
+See [v0.3.19-pre1 release notes](docs/RELEASE-NOTES-0.3.19-pre1.md) for details.
+
 # DiPlay 0.3.18 — 2026-11-06
 
 - Settle stable session retry budget at disconnect time to avoid latched recovery lockouts (IKTCRS).
@@ -173,7 +345,6 @@ See [v0.3.18 release notes](docs/RELEASE-NOTES-0.3.18.md) for details.
 - Measure stage and reverse-gate ages on the monotonic clock to eliminate invalid timestamps from uninitialised RTCs and clock jumps (#373).
 
 See [v0.3.17 release notes](docs/RELEASE-NOTES-0.3.17.md) for details.
-
 # DiPlay 0.3.16 — 2026-11-04
 
 - Re-front via launcher activity and pin squeeze guard to baseline (#363): start DiPlayActivity with NEW_TASK to genuinely drop stubborn launcher dock bars, and check squeeze aspect against the established baseline to eliminate latched borders.

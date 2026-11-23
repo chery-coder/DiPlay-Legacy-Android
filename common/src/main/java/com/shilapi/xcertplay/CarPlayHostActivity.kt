@@ -54,6 +54,7 @@ import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.core.widget.CompoundButtonCompat
 import android.widget.TextView
@@ -109,7 +110,8 @@ import com.shilapi.xcertplay.settings.SettingsWidgets
 import com.shilapi.xcertplay.transport.Iap2IdentificationConfig
 import com.shilapi.xcertplay.transport.Iap2LocationProvider
 import com.shilapi.xcertplay.util.safeStackTrace
-import com.shilapi.xcertplay.transport.IphoneUsbMatcher
+import com.shilapi.xcertplay.mirroring.MirrorDecision
+import com.shilapi.xcertplay.mirroring.PhoneTypePreference
 import com.shilapi.xcertplay.transport.UsbDeviceId
 import com.shilapi.xcertplay.transport.VehicleSpeedLocationProvider
 import java.io.File
@@ -641,6 +643,17 @@ class CarPlayHostActivity : ComponentActivity() {
     private var externalActivityInProgress = false
     private var sink: AndroidMediaSink? = null
     private var controller: CarPlayController? = null
+    /** Enforces the one-owner rule: CarPlay and the Android receiver never run the screen together. */
+    // Lazy so it is also available in tests that build the Activity without running onCreate.
+    private val mirrorRuntime: MirrorRuntime by lazy {
+        MirrorRuntime(object : MirrorRuntime.Actions {
+            override fun stopCarPlay() = stopCarPlaySession()
+            override fun startAndroid(device: UsbDevice): Boolean =
+                com.shilapi.xcertplay.autoreceiver.DiAutoReceiver.start(this@CarPlayHostActivity, device)
+            override fun stopAndroid() =
+                com.shilapi.xcertplay.autoreceiver.DiAutoReceiver.stop(this@CarPlayHostActivity)
+        })
+    }
     private val videoSurfaceOwner = CarPlayVideoSurfaceOwner<Surface>(
         detach = { surface ->
             sink?.clearSurface(SCREEN_TYPE_MAIN, surface)
@@ -1252,30 +1265,75 @@ class CarPlayHostActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (isIphoneUsbAttachment(intent)) {
-            // A fresh attach is the physical replug the stop messages ask
-            // for (issue #359): the stopped episode is over.
-            clearStartupRetryStop()
-            if (wirelessEnabled) {
-                if (menuOpen) cancelSettingsEdits()
-                AirPlayPersistence.saveWirelessEnabled(this, false)
-                wirelessEnabled = false
-                wirelessPermissionsReady = true
-                if (controller != null) {
-                    restartCarPlay("switching to USB")
+        when (mirrorAttachment(intent)) {
+            MirrorDecision.START_CARPLAY -> {
+                // A fresh attach is the physical replug the stop messages ask
+                // for (issue #359): the stopped episode is over.
+                clearStartupRetryStop()
+                // An Android session must release the screen before CarPlay can take it; the arbiter
+                // would otherwise refuse the CarPlay claim while Android still owns the device.
+                if (mirrorRuntime.androidActive) {
+                    appendLog("Android session released to make room for CarPlay")
+                    mirrorRuntime.stopAndroidOnly()
                 }
-                requestStartupPrerequisites()
-            } else if (controller == null) {
-                requestStartupPrerequisites()
+                if (wirelessEnabled) {
+                    if (menuOpen) cancelSettingsEdits()
+                    AirPlayPersistence.saveWirelessEnabled(this, false)
+                    wirelessEnabled = false
+                    wirelessPermissionsReady = true
+                    if (controller != null) {
+                        restartCarPlay("switching to USB")
+                    }
+                    requestStartupPrerequisites()
+                } else if (controller == null) {
+                    requestStartupPrerequisites()
+                }
             }
+            // An Android phone is served over Android Auto: the merged receiver switches it into
+            // AOA accessory mode and speaks AAP to it, so nothing is installed on the phone.
+            MirrorDecision.START_ANDROID_AUTO -> onAndroidPhoneAttached(attachedPhone(intent), startReceiver = true)
+            MirrorDecision.ANDROID_RECEIVER_MISSING -> onAndroidPhoneAttached(attachedPhone(intent), startReceiver = false)
+            MirrorDecision.IGNORE_BY_SETTING -> appendLog("USB device ignored by the phone type setting")
+            MirrorDecision.IGNORE_NOT_A_PHONE, null -> Unit
         }
     }
 
-    private fun isIphoneUsbAttachment(intent: Intent): Boolean {
-        if (intent.action != UsbManager.ACTION_USB_DEVICE_ATTACHED) return false
+    /** What DiPlay should do with a USB attach broadcast; null when the intent is not an attach. */
+    private fun mirrorAttachment(intent: Intent): MirrorDecision? {
+        if (intent.action != UsbManager.ACTION_USB_DEVICE_ATTACHED) return null
         val device = androidx.core.content.IntentCompat.getParcelableExtra(intent, UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
-        return device?.vendorId == IphoneUsbMatcher.APPLE_VENDOR_ID
+            ?: return null
+        return MirrorUsbAttach.decision(this, device)
     }
+
+    private fun onAndroidPhoneAttached(device: UsbDevice?, startReceiver: Boolean) {
+        if (!startReceiver) {
+            // Android mode is off, which is the default: the receiver stays dormant and the phone
+            // is ignored exactly as before it was merged in. Only a driver who picked "Android
+            // phone" is told why nothing happened.
+            appendLog("Android phone attached; Android mode is off, so the receiver stays dormant")
+            if (DiPlayPreferences.phoneType(this) != PhoneTypePreference.ANDROID_ONLY) return
+            Toast.makeText(this, getString(R.string.settings_phone_type_android_mode_off), Toast.LENGTH_LONG).show()
+            return
+        }
+        if (device == null) return
+        // An Android phone is served over Android Auto, not over its adbd. That means USB debugging
+        // has to be *off* the critical path: the transport is AOA, which any phone speaks once it is
+        // plugged into a host, so there is nothing here for the driver to enable first.
+        appendLog("Android phone attached; starting the merged Android Auto receiver over USB")
+        // The receiver from :autoreceiver owns the AOA switch and the session from here on. The
+        // arbiter first yields the screen if CarPlay held it, so the two never run together.
+        if (!mirrorRuntime.onAndroidPhoneAttached(device)) {
+            appendLog("Android Auto receiver refused the start (a session is already running)")
+        }
+    }
+
+    /** The attached USB device, when this intent is an attach broadcast for one. */
+    private fun attachedPhone(intent: Intent): UsbDevice? =
+        androidx.core.content.IntentCompat.getParcelableExtra(intent, UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
+
+    private fun isIphoneUsbAttachment(intent: Intent): Boolean =
+        mirrorAttachment(intent) == MirrorDecision.START_CARPLAY
 
     override fun onStart() {
         super.onStart()
@@ -5274,6 +5332,9 @@ class CarPlayHostActivity : ComponentActivity() {
                 DiPlayPreferences.recordPhoneConnected(applicationContext, address, name)
             }
         }
+        // The CarPlay stack is live: record it with the arbiter so a later Android handoff knows to
+        // yield. No-op while an Android session holds the screen (the arbiter refuses the claim).
+        mirrorRuntime.onCarPlayStarted()
         // Issues #327/#350: on a video-only recovery attempt, re-ask the phone
         // for the screen (changeModes Take Screen); wireless sessions no-op
         // inside takeMainAudioAndScreen by design.
@@ -6172,6 +6233,23 @@ class CarPlayHostActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /**
+     * Hands the screen to Android: tears the CarPlay stack down without scheduling a restart, and
+     * tells the arbiter CarPlay has left so the single-owner rule is freed for the Android session.
+     * Used only as [MirrorRuntime.Actions.stopCarPlay]; normal CarPlay restarts go through
+     * [restartCarPlay], which keeps ownership.
+     */
+    private fun stopCarPlaySession() {
+        val current = controller ?: return
+        CarPlayMediaKeys.detach(current)
+        CarPlayBackgroundSession.clear(current, keepOwner = true)
+        controller = null
+        sink = null
+        sessionDisplay = null
+        teardownExecutor.execute { current.close() }
+        mirrorRuntime.onCarPlayStopped()
     }
 
     private fun showDiPlayHome(page: String = "home") {

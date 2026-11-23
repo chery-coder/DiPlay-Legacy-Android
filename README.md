@@ -1,4 +1,4 @@
-﻿# DiPlay Legacy Android
+# DiPlay Legacy Android
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
@@ -10,17 +10,17 @@
 >
 > Upstream project: https://github.com/shihabal3amri/DiPlay
 
-**CarPlay for compatible BYD and legacy Android head units.** Wired and wireless, with the familiar DiAuto interface. Independent app: `com.shihab.diplay`.
+**CarPlay and Android phone integration for compatible BYD and legacy Android head units.** Independent app: `com.shihab.diplay`.
 
 > **BYD support scope:** These projects focus on BYD cars. They may work on other brands, but other brands are unsupported and there are no plans to add support or fix brand-specific incompatibilities.
 
-[Download & website](https://CheryMark.github.io/DiPlay-Legacy-Android/) · [Releases](https://github.com/CheryMark/DiPlay-Legacy-Android/releases) · [Report a problem](https://github.com/CheryMark/DiPlay-Legacy-Android/issues/new/choose)
+[Download & website](https://CheryMark.github.io/DiPlay-Legacy-Android/) · [Releases](https://gitee.com/JingRuirui/DiPlay-Legacy-Android/releases) · [Report a problem](https://github.com/CheryMark/DiPlay-Legacy-Android/issues/new/choose)
 
 ![DiPlay home](site/assets/home.png)
 
-## Current release — 0.2.88
+## Current release — 0.4.0
 
-Install on the **car**, not the iPhone. No jailbreak, dongle, Mac, account or authentication server is required for use. Core CarPlay does not require ADB; optional dashboard, battery, wheel-speed and parked-video features do. Your head unit must permit APK installation. The APK installs on Android 4.2+ (API 17); the tested legacy baseline is Android 4.4 through 6.0, and it also runs on current Android versions. Wireless supports Wi-Fi Direct, the car's own hotspot, Existing Wi-Fi / Same LAN, and — on rooted units whose framework cannot open a hotspot at all — an experimental root hostapd mode (Settings → Advanced). Android 9 Wi-Fi Direct uses a firmware-dependent legacy path with generated group credentials and unverified requested frequency; see [Android 9 Wi-Fi Direct](docs/ANDROID9_WIFI_DIRECT.md). Android 10+ verifies its negotiated group frequency. See [Releases](https://github.com/CheryMark/DiPlay-Legacy-Android/releases) for the current version and its notes.
+Install on the **car**, not the iPhone. No jailbreak, dongle, Mac, account or authentication server is required for use. Core CarPlay does not require ADB; optional dashboard, battery, wheel-speed and parked-video features do. Your head unit must permit APK installation. The APK installs on Android 4.2+ (API 17); the tested legacy baseline is Android 4.4 through 6.0, and it also runs on current Android versions. Wireless supports Wi-Fi Direct, the car's own hotspot, Existing Wi-Fi / Same LAN, and — on rooted units whose framework cannot open a hotspot at all — an experimental root hostapd mode (Settings → Advanced). Android 9 Wi-Fi Direct uses a firmware-dependent legacy path with generated group credentials and unverified requested frequency; see [Android 9 Wi-Fi Direct](docs/ANDROID9_WIFI_DIRECT.md). Android 10+ verifies its negotiated group frequency. See [Releases](https://gitee.com/JingRuirui/DiPlay-Legacy-Android/releases) for the current version and its notes.
 
 - Wired USB and wireless CarPlay with local authentication.
 - BYD HUD navigation with arrows, distance and street names on verified firmware.
@@ -28,10 +28,12 @@ Install on the **car**, not the iPhone. No jailbreak, dongle, Mac, account or au
 - Automatic address discovery, fixed-channel Wi-Fi fallbacks and successful-configuration memory.
 - Icon/text size, resolution and frame rate; applying a display change reconnects CarPlay.
 - Local diagnostic export. Reports are sent only if you choose to share them.
-- Separate installation alongside DiAuto. Run one projection app at a time.
+- Android phone integration offers wireless Baidu CarLife+ over the same Wi-Fi network or hotspot and a dedicated Android Auto entry point. Choose your main phone platform during setup or in Settings → Connection. See the [v0.4.0 release notes](docs/RELEASE-NOTES-0.4.0.md).
 - Legacy Android fallbacks for media keys, notification/services, USB configuration and requests, audio/video codecs, multidex and Java library APIs.
 
 This is **not an Apple-certified product**. The APK bundles an experimental accessory identity recovered from public Carlinkit firmware, not a newly provisioned MFi identity for DiPlay. A bundled private key is extractable. Acceptance after future iOS updates, reliability across head units and suitability of that identity for general distribution are unresolved. This release invites community testing; it is not a guarantee of universal compatibility.
+
+Android Auto support is built from the open-source DiAuto / Open Headunit receiver merged into this app. It is **not an official Google-certified Android Auto implementation**; whether a given phone connects depends on the phone, its Android Auto app and the vehicle, and compatibility is not guaranteed.
 
 Earlier releases were tested on the development DiLink5.1 car: live windshield guidance and street names work, Car hotspot now starts CarPlay, and Wi-Fi Direct performance is substantially improved. Occasional audio cutouts remain and are deferred to a later update. The floating-map test build was installed on the development DiLink 5.1 car; feedback led to the pinch corrections in 0.2.9. Earlier wheel-speed and video contributions were tested on a BYD Tang with DiLink 5.0 and an iPhone 15 Pro on iOS 27; wheel-speed dead reckoning in tunnels remains unverified. Broader head-unit and iOS compatibility is not guaranteed. The HUD firmware scope and cleanup limits are documented in [BYD navigation](docs/BYD_NAVIGATION.md).
 
@@ -61,6 +63,9 @@ BYD DiLink 4.0 / Android 10 clean-install validation result.
 - [Smooth wireless CarPlay](docs/SMOOTH_WIRELESS.md)
 - [Privacy and diagnostic reports](docs/PRIVACY.md)
 - [Build from source](docs/BUILD.md) — select `mobile` for the main DiPlay app; `maphost` is a map sample.
+- [Android mode design record](docs/ANDROID_MODE.md) and [DiAuto merge notes](docs/AA_MERGE_M0.md)
+- [What the protocol table means](docs/PHONE_LINK_PROTOCOLS.md) — protocol design history
+- [Emulator validation log](docs/AA_M5_EMULATOR_VALIDATION.md)
 - [Validation](docs/VALIDATION.md)
 - [Release notes](CHANGELOG.md)
 - [Credits and licenses](docs/THIRD_PARTY_NOTICES.md)
@@ -69,7 +74,7 @@ The app and release website are available in English, Arabic, Russian, Ukrainian
 
 ## Source and credits
 
-Based on [xcertplay](https://github.com/shilapi/xcertplay), GPL-3.0. The home/settings UI and website adapt [DiAuto](https://github.com/shihabal3amri/DiAuto), AGPL-3.0; that license is included in `docs/licenses`. Preserve those notices when distributing modifications. CarPlay and its icon belong to Apple Inc.; no Apple or BYD affiliation or endorsement is implied.
+Based on [xcertplay](https://github.com/shilapi/xcertplay), GPL-3.0. The home/settings UI and website adapt [DiAuto](https://github.com/shihabal3amri/DiAuto), AGPL-3.0; that license is included in `docs/licenses`. Preserve those notices when distributing modifications. CarPlay and its icon belong to Apple Inc., and Android Auto to Google LLC; no Apple, Google or BYD affiliation or endorsement is implied.
 
 This repository starts with a clean public source snapshot. Local research, tester reports and release-signing secrets are excluded. The source corresponding to the APK is provided with every release, with one explicit exception: the two experimental runtime identity files bundled in the APK are provisioned locally at release time and are not part of the source archive, so a source-only build does not reproduce the release APK's authentication function. Those assets are described in the build instructions and notices.
 

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Status lines the Android Auto session reports on the waiting screen. -->
+    <string name="aa_status_listening">الاستماع على المنفذ %1$d، بانتظار الهاتف</string>
+    <string name="aa_status_phone_connected">تم اتصال الهاتف: %1$s</string>
+    <string name="aa_status_disconnected_waiting">تم قطع الرابط، ولا يزال بانتظار الهاتف</string>
+    <string name="aa_status_usb_attached">تم توصيل هاتف أندرويد، جارٍ تجهيز جلسة USB</string>
+    <string name="aa_status_usb_transport">جارٍ فتح نقل USB</string>
+    <string name="aa_status_aoa">إصدار AOA هو %1$d، بانتظار إعادة تعداد الهاتف</string>
+    <string name="aa_status_dialing">جارٍ الاتصال بـ %1$s:%2$d</string>
+    <string name="aa_status_negotiating">جارٍ التفاوض مع الهاتف…</string>
+    <string name="aa_status_negotiation_failed">فشل التفاوض، تم إغلاق الرابط</string>
+    <string name="aa_status_waiting_projection">متصل، بانتظار أن يبدأ الهاتف العرض</string>
+    <string name="aa_status_session_ended">انتهت الجلسة: %1$s</string>
+    <string name="aa_status_running_waiting_video">قيد التشغيل، بانتظار قناة الفيديو</string>
+    <string name="aa_status_video_size">الفيديو %1$d×%2$d</string>
+    <string name="aa_status_not_connected">غير متصل</string>
+    <string name="aa_error_connect_failed">فشل الاتصال</string>
+    <string name="aa_error_no_bulk_endpoints">لا يوفّر الهاتف نقاط نهاية بالجملة صالحة؛ ربما لم ينتقل إلى وضع الملحق</string>
+    <string name="aa_error_open_usb_failed">تعذّر فتح الهاتف؛ تحقق من إذن USB</string>
+    <string name="aa_error_no_aoa">هذا الهاتف لا يدعم AOA (Android Open Accessory)</string>
+    <string name="aa_error_accessory_missing">لم يظهر الهاتف مجددًا في وضع الملحق</string>
+</resources>

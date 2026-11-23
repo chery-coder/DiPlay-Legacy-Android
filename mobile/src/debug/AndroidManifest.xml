@@ -4,4 +4,16 @@
     <application android:label="DiPlay HUD Test" tools:replace="android:label">
     <receiver android:name="com.shilapi.xcertplay.hud.StarterBridgeReceiver" android:exported="true" android:permission="android.permission.DUMP" />
     <activity android:name="com.shilapi.xcertplay.hud.StandaloneHudDemoActivity" android:exported="true" android:permission="android.permission.DUMP" />
+    <!-- Android mode is the merged DiAuto receiver. Its two screens stay internal in release builds;
+         debug builds re-export them so a workstation can drive the emulator pair with "am start"
+         instead of plugging a phone in on every run.
+         Instantiatable is ignored on purpose: both classes live in :autoreceiver, and the check cannot
+         follow the superclass chain across modules, so it reports a class that does extend Activity. -->
+    <activity android:name="com.andrerinas.openheadunit.aap.AapProjectionActivity" android:exported="true" tools:ignore="Instantiatable" tools:replace="android:exported" />
+    <activity android:name="com.andrerinas.openheadunit.app.UsbAttachedActivity" android:exported="true" tools:ignore="Instantiatable" tools:replace="android:exported" />
+    <!-- Android Auto over AAP, same reasoning: the emulator pair is driven with "am start" plus a
+         host extra, which a release build must not allow (the activity dials whatever host it is
+         given). -->
+    <activity android:name="com.shilapi.xcertplay.AndroidAutoActivity" android:exported="true" tools:replace="android:exported" />
+    <activity android:name="com.shilapi.xcertplay.carlife.CarLifeActivity" android:exported="true" tools:replace="android:exported" />
     </application></manifest>

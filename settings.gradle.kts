@@ -25,9 +25,14 @@ dependencyResolutionManagement {
 rootProject.name = "xcertplay"
 include(":common")
 include(":mobile")
+// The DiAuto Android Auto receiver, merged as a library (AGPL-3.0). See docs/AA_MERGE_M0.md.
+include(":autoreceiver")
 // include(":automotive")
 include(":shared")
 include(":maphost")
 project(":maphost").projectDir = file("samples/maphost")
 include(":home")
 project(":home").projectDir = file("samples/home")
+// The phone side of Android Auto, as an app: a test peer for the head unit, not a product.
+include(":aapphone")
+project(":aapphone").projectDir = file("samples/aapphone")
