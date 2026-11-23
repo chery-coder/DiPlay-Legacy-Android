@@ -62,9 +62,8 @@ android {
             versionNameSuffix = "-hud-test"
         }
         release {
-            optimization {
-                enable = true
-            }
+            isMinifyEnabled = true
+            isShrinkResources = false
             proguardFiles("release-dex.pro")
             signingConfig = signingConfigs.getByName("release")
         }
