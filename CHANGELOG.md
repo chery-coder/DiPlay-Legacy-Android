@@ -1,3 +1,10 @@
+# DiPlay 0.4.1 — 2026-11-23
+
+- Add experimental setting under Settings → Advanced to skip the failure-path Wi-Fi radio reload on Root hostapd hotspot failures, keeping the radio intact for head units whose driver stalls on reload (IKVWMF).
+- Fix low-contrast light-mode text in the Android Phone Interconnect hub by replacing hardcoded dark-theme colors on CarLife+ feature bullets and badge/tag labels with theme-aware `MUTED`, `READY`, and `ACCENT` palette tokens.
+
+See [v0.4.1 release notes](docs/RELEASE-NOTES-0.4.1.md) for details.
+
 # DiPlay 0.4.0 — 2026-11-23
 
 - Major update: Android phone integration with Baidu CarLife+ and Android Auto alongside iPhone CarPlay.
