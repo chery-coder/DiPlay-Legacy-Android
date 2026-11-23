@@ -912,7 +912,7 @@ class DiPlayActivity : ComponentActivity() {
         val badge = TextView(this).apply {
             text = getString(R.string.android_home_badge)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 10f else 11.5f)
-            setTextColor(Color.rgb(52, 211, 153))
+            setTextColor(READY)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             val bg = GradientDrawable().apply {
                 setColor(Color.argb(35, 16, 185, 129))
@@ -992,7 +992,7 @@ class DiPlayActivity : ComponentActivity() {
             val tag = TextView(this@DiPlayActivity).apply {
                 text = getString(R.string.android_home_carlife_tag)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 9.5f else 11f)
-                setTextColor(Color.rgb(52, 211, 153))
+                setTextColor(READY)
                 background = GradientDrawable().apply {
                     setColor(Color.argb(30, 16, 185, 129))
                     cornerRadius = dp(4).toFloat()
@@ -1013,13 +1013,13 @@ class DiPlayActivity : ComponentActivity() {
             addView(space(if (isUltraCompact) 4 else if (isCompact) 6 else 14))
             val featSize = if (isUltraCompact) 10 else if (isCompact) 11 else 13
             val featPad = dp(if (isUltraCompact) 1 else 1)
-            addView(label("✓ " + getString(R.string.onboarding_android_feat1), featSize, Color.rgb(203, 213, 225)).apply {
+            addView(label("✓ " + getString(R.string.onboarding_android_feat1), featSize, MUTED).apply {
                 setPadding(0, featPad, 0, featPad)
             })
-            addView(label("✓ " + getString(R.string.onboarding_android_feat2), featSize, Color.rgb(203, 213, 225)).apply {
+            addView(label("✓ " + getString(R.string.onboarding_android_feat2), featSize, MUTED).apply {
                 setPadding(0, featPad, 0, featPad)
             })
-            addView(label("✓ " + getString(R.string.onboarding_android_feat3), featSize, Color.rgb(203, 213, 225)).apply {
+            addView(label("✓ " + getString(R.string.onboarding_android_feat3), featSize, MUTED).apply {
                 setPadding(0, featPad, 0, featPad)
             })
 
@@ -1076,7 +1076,7 @@ class DiPlayActivity : ComponentActivity() {
             val tag = TextView(this@DiPlayActivity).apply {
                 text = getString(R.string.android_home_aa_tag)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 9.5f else 11f)
-                setTextColor(Color.rgb(96, 165, 250))
+                setTextColor(ACCENT)
                 background = GradientDrawable().apply {
                     setColor(Color.argb(30, 59, 130, 246))
                     cornerRadius = dp(4).toFloat()
