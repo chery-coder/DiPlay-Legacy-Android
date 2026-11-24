@@ -1124,22 +1124,169 @@ class DiPlayActivity : ComponentActivity() {
             addView(actRow)
         }
 
+        // CARD C: ICCOA CarLink (Xiaomi CarWith / OPPO Car+ / vivo Jovi InCar)
+        val cardCarLink = card().apply {
+            setPadding(cardPad, cardPad, cardPad, cardPad)
+            val h = row().apply { gravity = Gravity.CENTER_VERTICAL }
+            val iconTile = FrameLayout(this@DiPlayActivity).apply {
+                background = GradientDrawable().apply {
+                    colors = intArrayOf(Color.rgb(249, 115, 22), Color.rgb(234, 88, 12))
+                    cornerRadius = dp(if (isCompact) 10 else 14).toFloat()
+                }
+                val iv = ImageView(this@DiPlayActivity).apply {
+                    setImageDrawable(AppCompatResources.getDrawable(this@DiPlayActivity, R.drawable.ic_dp_connection))
+                    setPadding(tilePad, tilePad, tilePad, tilePad)
+                }
+                addView(iv, FrameLayout.LayoutParams(tileDim, tileDim, Gravity.CENTER))
+            }
+            h.addView(iconTile, LinearLayout.LayoutParams(tileDim, tileDim).apply {
+                rightMargin = dp(if (isCompact) 10 else 12)
+            })
+            val meta = column()
+            val nameRow = row().apply { gravity = Gravity.CENTER_VERTICAL }
+            nameRow.addView(label("ICCOA CarLink", if (isUltraCompact) 14 else if (isCompact) 15 else 18, TEXT, true))
+            val tag = TextView(this@DiPlayActivity).apply {
+                text = "小米 · OPPO · vivo"
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 9.5f else 11f)
+                setTextColor(Color.rgb(234, 88, 12))
+                background = GradientDrawable().apply {
+                    setColor(Color.argb(30, 249, 115, 22))
+                    cornerRadius = dp(4).toFloat()
+                }
+                setPadding(dp(5), dp(1), dp(5), dp(1))
+            }
+            nameRow.addView(tag, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                leftMargin = dp(if (isCompact) 6 else 8)
+            })
+            meta.addView(nameRow)
+            meta.addView(label("CarWith / Car+ / Jovi InCar 原生无线互联（6 位配对码 · UIBC 多点触控）", if (isUltraCompact) 10 else if (isCompact) 10.5f.toInt() else 12, MUTED).apply {
+                setPadding(0, dp(if (isCompact) 1 else 2), 0, 0)
+            })
+            h.addView(meta, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(h)
+
+            addView(space(if (isUltraCompact) 6 else if (isCompact) 8 else 14))
+            if (wide) {
+                addView(View(this@DiPlayActivity), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            }
+            val actRow = row()
+            val launchBtn = button("启动 CarLink 投屏", true) {
+                startActivity(com.shilapi.xcertplay.carlink.CarLinkActivity.intent(this@DiPlayActivity))
+            }.apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 12f else 13.5f)
+                setPadding(dp(4), 0, dp(4), 0)
+                minHeight = 0
+                isSingleLine = true
+            }
+            actRow.addView(launchBtn, LinearLayout.LayoutParams(0, btnH, 1f))
+            addView(actRow)
+        }
+
+        // CARD D: Huawei HiCar (OpenHC)
+        val cardHiCar = card().apply {
+            setPadding(cardPad, cardPad, cardPad, cardPad)
+            val h = row().apply { gravity = Gravity.CENTER_VERTICAL }
+            val iconTile = FrameLayout(this@DiPlayActivity).apply {
+                background = GradientDrawable().apply {
+                    colors = intArrayOf(Color.rgb(225, 29, 72), Color.rgb(190, 18, 60))
+                    cornerRadius = dp(if (isCompact) 10 else 14).toFloat()
+                }
+                val iv = ImageView(this@DiPlayActivity).apply {
+                    setImageDrawable(AppCompatResources.getDrawable(this@DiPlayActivity, R.drawable.ic_dp_connection))
+                    setPadding(tilePad, tilePad, tilePad, tilePad)
+                }
+                addView(iv, FrameLayout.LayoutParams(tileDim, tileDim, Gravity.CENTER))
+            }
+            h.addView(iconTile, LinearLayout.LayoutParams(tileDim, tileDim).apply {
+                rightMargin = dp(if (isCompact) 10 else 12)
+            })
+            val meta = column()
+            val nameRow = row().apply { gravity = Gravity.CENTER_VERTICAL }
+            nameRow.addView(label("华为 HiCar", if (isUltraCompact) 14 else if (isCompact) 15 else 18, TEXT, true))
+            val tag = TextView(this@DiPlayActivity).apply {
+                text = "OpenHC · 鸿蒙/荣耀"
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 9.5f else 11f)
+                setTextColor(Color.rgb(225, 29, 72))
+                background = GradientDrawable().apply {
+                    setColor(Color.argb(30, 225, 29, 72))
+                    cornerRadius = dp(4).toFloat()
+                }
+                setPadding(dp(5), dp(1), dp(5), dp(1))
+            }
+            nameRow.addView(tag, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                leftMargin = dp(if (isCompact) 6 else 8)
+            })
+            meta.addView(nameRow)
+            meta.addView(label("有线 USB / 无线热点扫码 · 多点触控 · 音乐/导航双声道分离", if (isUltraCompact) 10 else if (isCompact) 10.5f.toInt() else 12, MUTED).apply {
+                setPadding(0, dp(if (isCompact) 1 else 2), 0, 0)
+            })
+            h.addView(meta, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(h)
+
+            addView(space(if (isUltraCompact) 6 else if (isCompact) 8 else 14))
+            if (wide) {
+                addView(View(this@DiPlayActivity), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            }
+            val actRow = row()
+            val launchBtn = button("启动 HiCar 投屏", true) {
+                startActivity(com.shilapi.xcertplay.hicar.HiCarActivity.intentForAuto(this@DiPlayActivity))
+            }.apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 12f else 13.5f)
+                setPadding(dp(4), 0, dp(4), 0)
+                minHeight = 0
+                isSingleLine = true
+            }
+            val usbBtn = button("USB", false) {
+                startActivity(com.shilapi.xcertplay.hicar.HiCarActivity.intentForUsb(this@DiPlayActivity))
+            }.apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 11.5f else 13f)
+                setPadding(dp(4), 0, dp(4), 0)
+                minHeight = 0
+                isSingleLine = true
+            }
+            actRow.addView(launchBtn, LinearLayout.LayoutParams(0, btnH, 1.8f).apply { rightMargin = dp(if (isCompact) 6 else 10) })
+            actRow.addView(usbBtn, LinearLayout.LayoutParams(0, btnH, 0.9f))
+            addView(actRow)
+        }
+
+        val cardsRow2 = LinearLayout(this).apply {
+            orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            isBaselineAligned = false
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                topMargin = dp(if (isCompact) 10 else 16)
+            }
+        }
+
         if (wide) {
             val cardGap = dp(if (isCompact) 10 else 16)
-            cardsRow.addView(cardCarLife, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+            cardsRow.addView(cardCarLink, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
                 rightMargin = cardGap
             })
-            cardsRow.addView(cardAa, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+            cardsRow.addView(cardHiCar, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                leftMargin = cardGap
+            })
+            cardsRow2.addView(cardCarLife, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                rightMargin = cardGap
+            })
+            cardsRow2.addView(cardAa, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
                 leftMargin = cardGap
             })
         } else {
-            cardsRow.addView(cardCarLife, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            cardsRow.addView(cardCarLink, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = dp(if (isCompact) 10 else 16)
             })
-            cardsRow.addView(cardAa, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            cardsRow.addView(cardHiCar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            cardsRow2.addView(cardCarLife, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(if (isCompact) 10 else 16)
+            })
+            cardsRow2.addView(cardAa, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
 
         content.addView(cardsRow)
+        content.addView(cardsRow2)
     }
 
     private fun promptCarLifeManualIp() {

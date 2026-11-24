@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (C) 2026 DiPlay Contributors
+  Licensed under the GNU General Public License v3.0 (GPL-3.0).
+  References GGBondLab/OpenHC (https://github.com/GGBondLab/OpenHC).
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Library module: no <application> attributes, permissions are owned by :mobile/:common. -->
+</manifest>

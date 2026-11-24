@@ -140,6 +140,30 @@
             android:theme="@style/Theme.Xcertplay"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- ICCOA CarLink receiver activity (Xiaomi CarWith / OPPO Car+ / vivo Jovi InCar). -->
+        <activity
+            android:name="com.shilapi.xcertplay.carlink.CarLinkActivity"
+            android:taskAffinity="${applicationId}.carlink"
+            android:configChanges="density|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:resizeableActivity="true"
+            android:screenOrientation="fullSensor"
+            android:theme="@style/Theme.Xcertplay"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- OpenHC Huawei HiCar receiver activity (Huawei / HarmonyOS / Honor). -->
+        <activity
+            android:name="com.shilapi.xcertplay.hicar.HiCarActivity"
+            android:taskAffinity="${applicationId}.hicar"
+            android:configChanges="density|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:resizeableActivity="true"
+            android:screenOrientation="fullSensor"
+            android:theme="@style/Theme.Xcertplay"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- Issue #321: Dedicated trampoline activity for external USB Bluetooth dongles (e.g. UGREEN CM591).
              Provides the static intent-filter with usb_bt_device_filter.xml required for Android to persist
              the "Use by default for this USB device" permission checkbox across reboots, isolated from Apple iPhones. -->
