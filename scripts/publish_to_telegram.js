@@ -79,10 +79,19 @@ function buildReleaseMessage(version) {
     sha256 = shaContent.split(/\s+/)[0] || shaContent;
   }
 
-  // 提取更新亮点（从 ## 更新内容 到 ## 验证）
+  // 提取首行大标题与更新亮点（从 ## 更新内容 到 ## 验证）
+  let headline = '';
   let highlights = '';
+  let isMajorUpdate = process.env.TELEGRAM_MAJOR_UPDATE === '1';
   if (notesContent) {
     const lines = notesContent.split(/\r?\n/);
+    const firstHeading = lines.find(l => l.startsWith('# '));
+    if (firstHeading) {
+      headline = firstHeading.replace(/^#\s+/, '').trim();
+      if (/重大更新|Major/i.test(headline)) {
+        isMajorUpdate = true;
+      }
+    }
     const bodyLines = [];
     let inSection = false;
     for (const line of lines) {
@@ -97,10 +106,22 @@ function buildReleaseMessage(version) {
         bodyLines.push(line);
       }
     }
-    highlights = bodyLines.slice(0, 25).map(l => escapeHtml(l)).join('\n');
+    highlights = bodyLines.slice(0, 35).map(l => {
+      const trimmed = l.trim();
+      if (trimmed.startsWith('### ')) {
+        return `\n▸ <b>${escapeHtml(trimmed.slice(4))}</b>`;
+      }
+      const escaped = escapeHtml(l).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+      return escaped;
+    }).join('\n').trim();
   }
 
-  const text = `🚗 <b>DiPlay v${version} 正式版发布</b>\n\n` +
+  const subtitle = headline.includes('—') ? headline.split('—').slice(1).join('—').trim() : '';
+  const headerBlock = isMajorUpdate
+    ? `🚨🔥 <b>【重大更新】DiPlay v${version} 正式版发布</b>` + (subtitle ? `\n🎯 <b>${escapeHtml(subtitle)}</b>` : '')
+    : `🚗 <b>DiPlay v${version} 正式版发布</b>` + (subtitle ? `\n🎯 ${escapeHtml(subtitle)}` : '');
+
+  const text = `${headerBlock}\n\n` +
     `📌 <b>更新亮点</b>：\n${highlights || '• 请查看 Release 发布日志'}\n\n` +
     `📦 <b>文件信息</b>：\n` +
     `• 文件：<code>DiPlay-v${version}-legacy-release.apk</code>\n` +

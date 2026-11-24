@@ -1,3 +1,12 @@
+# DiPlay 0.4.2 — 2026-11-24
+
+- Major update: Add ICCOA CarLink (`:carlinkcontract`, `:carlinkreceiver`, `CarLinkActivity`) wireless/wired projection for Xiaomi CarWith, OPPO Car+, and vivo Jovi InCar, with `UCarAdapter` lifecycle, BLE/Wi-Fi P2P/AOA background services, `libusbio.so` JNI stub, UIBC multi-touch, steering wheel keys, lazy audio focus, and automatic release-signed `icar-sdk.dex` injection.
+- Major update: Add Huawei HiCar (OpenHC) receiver framework (`:hicarreceiver`, `HiCarActivity`) supporting wired USB (API 23+), wireless SoftAP QR pairing & Wi-Fi restoration (API 26+), Bluetooth auto-reconnect, HarmonyOS 4.x/NEXT compatibility profiles, dual-channel media/navigation audio routing, video stall watchdog, and runtime `openhc-identity.json` import.
+- Add `MirroringSessionCoordinator` for exclusive radio/USB/audio ownership across CarPlay, ICCOA CarLink, Huawei HiCar, Baidu CarLife+, and Android Auto, plus full 7-locale translations.
+- Keep external USB Bluetooth adapters on standby after wireless CarPlay handover and improve `0xd` recovery.
+
+See [v0.4.2 release notes](docs/RELEASE-NOTES-0.4.2.md) for details.
+
 # DiPlay 0.4.1 — 2026-11-23
 
 - Add experimental setting under Settings → Advanced to skip the failure-path Wi-Fi radio reload on Root hostapd hotspot failures, keeping the radio intact for head units whose driver stalls on reload (IKVWMF).

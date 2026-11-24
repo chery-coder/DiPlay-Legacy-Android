@@ -60,8 +60,8 @@ android {
         multiDexEnabled = true
         multiDexKeepProguard = file("multidex-config.pro")
         testInstrumentationRunner = "com.shilapi.xcertplay.T3LegacyInstrumentation"
-        versionCode = 159
-        versionName = "0.4.1"
+        versionCode = 160
+        versionName = "0.4.2"
 
     }
 
@@ -246,91 +246,122 @@ tasks.register("assembleStandaloneRelease") {
     dependsOn(verifyStandaloneAuthentication, verifyReleaseSigningIdentity, "assembleRelease")
 }
 
-// Automatic post-build ICCOA CarLink DEX/SO injector and re-signer.
-val injectIccoaDex by tasks.registering {
-    group = "build"
-    description = "Injects local icar-sdk.dex and arm64-v8a/*.so into APKs and re-signs them with debug.keystore"
-    notCompatibleWithConfigurationCache("Modifies APK zip and executes external zipalign/apksigner tools post build")
-    onlyIf { localIccoaSdkDir != null && localIccoaSdkDir.resolve("icar-sdk.dex").isFile }
-    doLast {
-        val sdkDir = localIccoaSdkDir ?: return@doLast
-        val dexFile = sdkDir.resolve("icar-sdk.dex")
-        if (!dexFile.isFile) return@doLast
-        val dexBytes = dexFile.readBytes()
+// Automatic post-build ICCOA CarLink DEX/SO injector and re-signer (supports both debug and release signing).
+fun registerInjectIccoaDexTask(taskName: String, variantDir: String, isReleaseVariant: Boolean) =
+    tasks.register(taskName) {
+        group = "build"
+        description = "Injects local icar-sdk.dex and arm64-v8a/*.so into $variantDir APKs and re-signs them"
+        notCompatibleWithConfigurationCache("Modifies APK zip and executes external zipalign/apksigner tools post build")
+        onlyIf { localIccoaSdkDir != null && localIccoaSdkDir.resolve("icar-sdk.dex").isFile }
+        doLast {
+            val sdkDir = localIccoaSdkDir ?: return@doLast
+            val dexFile = sdkDir.resolve("icar-sdk.dex")
+            if (!dexFile.isFile) return@doLast
+            val dexBytes = dexFile.readBytes()
 
-        val apkRoot = layout.buildDirectory.dir("outputs/apk").get().asFile
-        val apks = (apkRoot.listFiles() ?: emptyArray())
-            .filter { it.isDirectory }
-            .flatMap { (it.listFiles() ?: emptyArray()).toList() }
-            .filter { it.isFile && it.name.endsWith(".apk") && !it.name.endsWith("-injected.apk") && !it.name.endsWith("-aligned.apk") }
+            val targetDir = layout.buildDirectory.dir("outputs/apk/$variantDir").get().asFile
+            val apks = (targetDir.listFiles() ?: emptyArray())
+                .filter { it.isFile && it.name.endsWith(".apk") && !it.name.endsWith("-injected.apk") && !it.name.endsWith("-aligned.apk") }
 
-        if (apks.isEmpty()) {
-            logger.warn("injectIccoaDex: No APKs found in $apkRoot")
-            return@doLast
-        }
+            if (apks.isEmpty()) {
+                logger.warn("$taskName: No APKs found in $targetDir")
+                return@doLast
+            }
 
-        val androidSdkDir = localProperties.getProperty("sdk.dir")?.let { file(it) }
-            ?: (System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT"))?.let { file(it) }
-            ?: file(System.getProperty("user.home")).resolve("AppData/Local/Android/Sdk")
-        val buildToolsDir = androidSdkDir.resolve("build-tools").listFiles()
-            ?.filter { it.isDirectory && it.resolve("lib/apksigner.jar").isFile }
-            ?.maxByOrNull { it.name }
-        val zipalignBin = buildToolsDir?.let { bt ->
-            listOf(bt.resolve("zipalign.exe"), bt.resolve("zipalign")).firstOrNull { it.isFile }
-        } ?: throw GradleException("Cannot find zipalign in $buildToolsDir")
-        val apksignerJar = buildToolsDir.resolve("lib/apksigner.jar")
-        val debugKeystore = file(System.getProperty("user.home")).resolve(".android/debug.keystore")
+            val androidSdkDir = localProperties.getProperty("sdk.dir")?.let { file(it) }
+                ?: (System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT"))?.let { file(it) }
+                ?: file(System.getProperty("user.home")).resolve("AppData/Local/Android/Sdk")
+            val buildToolsDir = androidSdkDir.resolve("build-tools").listFiles()
+                ?.filter { it.isDirectory && it.resolve("lib/apksigner.jar").isFile }
+                ?.maxByOrNull { it.name }
+            val zipalignBin = buildToolsDir?.let { bt ->
+                listOf(bt.resolve("zipalign.exe"), bt.resolve("zipalign")).firstOrNull { it.isFile }
+            } ?: throw GradleException("Cannot find zipalign in $buildToolsDir")
+            val apksignerJar = buildToolsDir.resolve("lib/apksigner.jar")
 
-        apks.forEach { apk ->
-            val isRelease = apk.parentFile?.name == "release" || apk.name.contains("release", ignoreCase = true)
-            val base = apk.name.removeSuffix(".apk")
-            val tmpInjected = File(apk.parentFile, "$base-injected.apk")
-            val tmpAligned = File(apk.parentFile, "$base-aligned.apk")
-
-            ZipFile(apk).use { zin ->
-                val entries = zin.entries().toList()
-                // Idempotency: strip stale identical injected copies
-                val staleCopies = entries.filter { e ->
-                    e.name.matches(Regex("classes\\d+\\.dex")) &&
-                        e.size == dexBytes.size.toLong() &&
-                        zin.getInputStream(e).readBytes().contentEquals(dexBytes)
-                }.map { it.name }.toSet()
-                if (staleCopies.isNotEmpty()) {
-                    logger.lifecycle(">>> [${apk.name}] Removing stale injected copy: ${staleCopies.joinToString()}")
+            val signArgs = if (isReleaseVariant) {
+                val rel = android.signingConfigs.getByName("release")
+                val ksFile = rel.storeFile
+                val ksPass = rel.storePassword
+                val ksAlias = rel.keyAlias
+                val kPass = rel.keyPassword
+                check(ksFile != null && ksFile.isFile && !ksPass.isNullOrBlank() && !ksAlias.isNullOrBlank() && !kPass.isNullOrBlank()) {
+                    "$taskName requires valid release signing credentials (ANDROID_KEYSTORE_PATH / ANDROID_KEY*)."
                 }
-                val kept = entries.filter { it.name !in staleCopies }
-                val existing = kept.map { it.name }.toSet()
-                var n = 2
-                while (existing.contains("classes$n.dex")) n++
-                val nextDexName = "classes$n.dex"
+                listOf(
+                    "--ks", ksFile.absolutePath,
+                    "--ks-key-alias", ksAlias,
+                    "--ks-pass", "pass:$ksPass",
+                    "--key-pass", "pass:$kPass",
+                    "--v1-signing-enabled", "true",
+                    "--v2-signing-enabled", "true",
+                    "--v3-signing-enabled", "true",
+                )
+            } else {
+                val debugKeystore = file(System.getProperty("user.home")).resolve(".android/debug.keystore")
+                if (debugKeystore.isFile) {
+                    listOf(
+                        "--ks", debugKeystore.absolutePath,
+                        "--ks-key-alias", "androiddebugkey",
+                        "--ks-pass", "pass:android",
+                        "--key-pass", "pass:android",
+                    )
+                } else null
+            }
 
-                tmpInjected.outputStream().buffered().let { bos ->
-                    ZipOutputStream(bos).use { zout ->
-                        for (e in kept) {
-                            val fn = e.name
-                            if (fn.startsWith("META-INF/") && (
-                                fn.endsWith(".RSA") || fn.endsWith(".SF") || fn.endsWith(".MF") ||
-                                fn.endsWith(".DSA") || fn.endsWith(".EC")
-                            )) continue
-                            val data = zin.getInputStream(e).readBytes()
-                            val ne = ZipEntry(fn)
-                            ne.method = e.method
-                            ne.size = e.size
-                            ne.crc = e.crc
-                            ne.time = e.time
-                            if (e.method == ZipEntry.STORED) ne.compressedSize = e.size
-                            zout.putNextEntry(ne)
-                            zout.write(data)
-                        }
-                        val de = ZipEntry(nextDexName)
-                        de.method = ZipEntry.DEFLATED
-                        zout.putNextEntry(de)
-                        zout.write(dexBytes)
-                        zout.closeEntry()
+            val soDir = sdkDir.resolve("arm64-v8a")
+            val extraSoFiles = if (soDir.isDirectory) {
+                soDir.listFiles()?.filter { it.isFile && it.extension == "so" }.orEmpty()
+            } else emptyList()
+            val extraSoEntryNames = extraSoFiles.map { "lib/arm64-v8a/${it.name}" }.toSet()
 
-                        val soDir = sdkDir.resolve("arm64-v8a")
-                        if (soDir.isDirectory) {
-                            soDir.listFiles()?.filter { it.isFile && it.extension == "so" }?.forEach { soFile ->
+            apks.forEach { apk ->
+                val base = apk.name.removeSuffix(".apk")
+                val tmpInjected = File(apk.parentFile, "$base-injected.apk")
+                val tmpAligned = File(apk.parentFile, "$base-aligned.apk")
+
+                ZipFile(apk).use { zin ->
+                    val entries = zin.entries().toList()
+                    // Idempotency: strip stale identical injected copies
+                    val staleCopies = entries.filter { e ->
+                        e.name.matches(Regex("classes\\d+\\.dex")) &&
+                            e.size == dexBytes.size.toLong() &&
+                            zin.getInputStream(e).readBytes().contentEquals(dexBytes)
+                    }.map { it.name }.toSet()
+                    if (staleCopies.isNotEmpty()) {
+                        logger.lifecycle(">>> [${apk.name}] Removing stale injected copy: ${staleCopies.joinToString()}")
+                    }
+                    val kept = entries.filter { it.name !in staleCopies && it.name !in extraSoEntryNames }
+                    val existing = kept.map { it.name }.toSet()
+                    var n = 2
+                    while (existing.contains("classes$n.dex")) n++
+                    val nextDexName = "classes$n.dex"
+
+                    tmpInjected.outputStream().buffered().let { bos ->
+                        ZipOutputStream(bos).use { zout ->
+                            for (e in kept) {
+                                val fn = e.name
+                                if (fn.startsWith("META-INF/") && (
+                                    fn.endsWith(".RSA") || fn.endsWith(".SF") || fn.endsWith(".MF") ||
+                                    fn.endsWith(".DSA") || fn.endsWith(".EC")
+                                )) continue
+                                val data = zin.getInputStream(e).readBytes()
+                                val ne = ZipEntry(fn)
+                                ne.method = e.method
+                                ne.size = e.size
+                                ne.crc = e.crc
+                                ne.time = e.time
+                                if (e.method == ZipEntry.STORED) ne.compressedSize = e.size
+                                zout.putNextEntry(ne)
+                                zout.write(data)
+                            }
+                            val de = ZipEntry(nextDexName)
+                            de.method = ZipEntry.DEFLATED
+                            zout.putNextEntry(de)
+                            zout.write(dexBytes)
+                            zout.closeEntry()
+
+                            extraSoFiles.forEach { soFile ->
                                 val soEntry = ZipEntry("lib/arm64-v8a/${soFile.name}")
                                 soEntry.method = ZipEntry.DEFLATED
                                 zout.putNextEntry(soEntry)
@@ -339,44 +370,41 @@ val injectIccoaDex by tasks.registering {
                             }
                         }
                     }
+                    logger.lifecycle(">>> [${apk.name}] Injected $nextDexName (${dexFile.length()} bytes)")
                 }
-                logger.lifecycle(">>> [${apk.name}] Injected $nextDexName (${dexFile.length()} bytes)")
+
+                // zipalign
+                val alignProc = ProcessBuilder(zipalignBin.absolutePath, "-p", "-f", "4", tmpInjected.absolutePath, tmpAligned.absolutePath).inheritIO().start()
+                val alignExit = alignProc.waitFor()
+                check(alignExit == 0) { "zipalign failed with exit code $alignExit" }
+
+                // re-sign
+                if (signArgs != null) {
+                    val signCmd = listOf("java", "-jar", apksignerJar.absolutePath, "sign") +
+                        signArgs + listOf("--out", apk.absolutePath, tmpAligned.absolutePath)
+                    val signProc = ProcessBuilder(signCmd).inheritIO().start()
+                    val signExit = signProc.waitFor()
+                    check(signExit == 0) { "apksigner failed with exit code $signExit" }
+                    logger.lifecycle(">>> Injected and re-signed (${if (isReleaseVariant) "release" else "debug"}) ${apk.absolutePath}")
+                } else {
+                    logger.warn(">>> debug.keystore not found; leaving aligned APK")
+                    tmpAligned.copyTo(apk, overwrite = true)
+                }
+                tmpInjected.delete()
+                tmpAligned.delete()
             }
-
-            // zipalign
-            val alignProc = ProcessBuilder(zipalignBin.absolutePath, "-p", "-f", "4", tmpInjected.absolutePath, tmpAligned.absolutePath).inheritIO().start()
-            val alignExit = alignProc.waitFor()
-            check(alignExit == 0) { "zipalign failed with exit code $alignExit" }
-
-            // re-sign
-            val signArgs = if (debugKeystore.isFile) {
-                listOf(
-                    "--ks", debugKeystore.absolutePath,
-                    "--ks-key-alias", "androiddebugkey",
-                    "--ks-pass", "pass:android",
-                    "--key-pass", "pass:android"
-                )
-            } else null
-
-            if (signArgs != null) {
-                val signCmd = listOf("java", "-jar", apksignerJar.absolutePath, "sign") +
-                    signArgs + listOf("--out", apk.absolutePath, tmpAligned.absolutePath)
-                val signProc = ProcessBuilder(signCmd).inheritIO().start()
-                val signExit = signProc.waitFor()
-                check(signExit == 0) { "apksigner failed with exit code $signExit" }
-                logger.lifecycle(">>> Injected and re-signed ${apk.absolutePath}")
-            } else {
-                logger.warn(">>> debug.keystore not found; leaving aligned APK")
-                tmpAligned.copyTo(apk, overwrite = true)
-            }
-            tmpInjected.delete()
-            tmpAligned.delete()
         }
     }
-}
+
+val injectIccoaDexDebug = registerInjectIccoaDexTask("injectIccoaDexDebug", "debug", isReleaseVariant = false)
+val injectIccoaDexRelease = registerInjectIccoaDexTask("injectIccoaDexRelease", "release", isReleaseVariant = true)
 
 afterEvaluate {
     tasks.matching {
         it.name in setOf("assembleDebug", "assembleStandaloneDebug")
-    }.configureEach { finalizedBy(injectIccoaDex) }
+    }.configureEach { finalizedBy(injectIccoaDexDebug) }
+
+    tasks.matching {
+        it.name in setOf("assembleRelease", "assembleStandaloneRelease")
+    }.configureEach { finalizedBy(injectIccoaDexRelease) }
 }
