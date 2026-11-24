@@ -878,4 +878,12 @@
     <string name="android_home_carlife_manual_ip">Ingresar IP del teléfono</string>
     <string name="android_home_aa_launch">Iniciar Android Auto</string>
     <string name="android_home_aa_help">Ayuda de conexión</string>
+    <string name="android_home_carlink_tag">Xiaomi · OPPO · vivo</string>
+    <string name="android_home_carlink_desc">Enlace inalámbrico nativo CarWith / Car+ / Jovi InCar (PIN de 6 dígitos · multitáctil UIBC)</string>
+    <string name="android_home_carlink_launch">Iniciar CarLink</string>
+    <string name="android_home_hicar_title">Huawei HiCar</string>
+    <string name="android_home_hicar_tag">OpenHC · HarmonyOS</string>
+    <string name="android_home_hicar_desc">USB por cable / QR inalámbrico · multitáctil · audio dual de música y navegación</string>
+    <string name="android_home_hicar_launch">Iniciar HiCar</string>
+    <string name="android_home_hicar_usb">USB</string>
 </resources>

@@ -32,6 +32,11 @@ dependencies {
     // The merged Android Auto receiver. :common decides *whether* to start it (phone type +
     // Android-mode switch) and :mobile owns the process it runs in.
     implementation(project(":autoreceiver"))
+    // ICCOA CarLink (Xiaomi CarWith / OPPO Car+ / vivo Jovi InCar) contract & receiver.
+    api(project(":carlinkcontract"))
+    implementation(project(":carlinkreceiver"))
+    // OpenHC Huawei HiCar receiver.
+    implementation(project(":hicarreceiver"))
     implementation(libs.androidx.activity)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.core.ktx)

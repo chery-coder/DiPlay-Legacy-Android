@@ -13,7 +13,9 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import com.shilapi.xcertplay.carlife.CarLifeActivity
+import com.shilapi.xcertplay.carlink.CarLinkActivity
 import com.shilapi.xcertplay.compat.realSdkInt
+import com.shilapi.xcertplay.hicar.HiCarActivity
 import com.shilapi.xcertplay.host.R
 
 /**
@@ -51,6 +53,8 @@ class DiPlaySessionService : Service() {
         val targetActivity = when (mode) {
             MODE_ANDROID_AUTO -> AndroidAutoActivity::class.java
             MODE_CARLIFE -> CarLifeActivity::class.java
+            MODE_CARLINK -> CarLinkActivity::class.java
+            MODE_HICAR -> HiCarActivity::class.java
             else -> CarPlayHostActivity::class.java
         }
         val openIntent = Intent(this, targetActivity).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -115,6 +119,8 @@ class DiPlaySessionService : Service() {
         const val MODE_CARPLAY = "carplay"
         const val MODE_ANDROID_AUTO = "android_auto"
         const val MODE_CARLIFE = "carlife"
+        const val MODE_CARLINK = "carlink"
+        const val MODE_HICAR = "hicar"
         private const val CHANNEL = "diplay_connection"
 
         @Volatile
@@ -123,12 +129,16 @@ class DiPlaySessionService : Service() {
         fun notificationTitle(mode: String): String = when (mode) {
             MODE_ANDROID_AUTO -> "DiPlay · Android Auto"
             MODE_CARLIFE -> "DiPlay · CarLife"
+            MODE_CARLINK -> "DiPlay · ICCOA CarLink"
+            MODE_HICAR -> "DiPlay · Huawei HiCar"
             else -> "DiPlay"
         }
 
         fun notificationText(mode: String): String = when (mode) {
             MODE_ANDROID_AUTO -> "Android Auto connection running"
             MODE_CARLIFE -> "Baidu CarLife connection running"
+            MODE_CARLINK -> "ICCOA CarLink connection running"
+            MODE_HICAR -> "Huawei HiCar connection running"
             else -> "CarPlay connection running"
         }
 
