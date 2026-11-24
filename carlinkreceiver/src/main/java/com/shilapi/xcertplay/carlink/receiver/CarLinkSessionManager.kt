@@ -7,11 +7,15 @@
  */
 package com.shilapi.xcertplay.carlink.receiver
 
+import com.shilapi.xcertplay.carlink.contract.CarLinkAudioChannel
+import com.shilapi.xcertplay.carlink.contract.CarLinkAudioState
 import com.shilapi.xcertplay.carlink.contract.CarLinkAvailability
 import com.shilapi.xcertplay.carlink.contract.CarLinkCallback
 import com.shilapi.xcertplay.carlink.contract.CarLinkCanvasSize
 import com.shilapi.xcertplay.carlink.contract.CarLinkConfig
 import com.shilapi.xcertplay.carlink.contract.CarLinkEngine
+import com.shilapi.xcertplay.carlink.contract.CarLinkKeyAction
+import com.shilapi.xcertplay.carlink.contract.CarLinkKeyCode
 import com.shilapi.xcertplay.carlink.contract.CarLinkState
 import com.shilapi.xcertplay.carlink.contract.CarLinkTouchEvent
 import java.security.SecureRandom
@@ -39,9 +43,18 @@ class CarLinkSessionManager(
     private val scheduler: CarLinkScheduler = ExecutorCarLinkScheduler(),
     private val retryBackoff: CarLinkRetryBackoff = CarLinkRetryBackoff(),
     private val pinGenerator: () -> String = DEFAULT_PIN_GENERATOR,
+    private val requestSystemAudioFocus: () -> Boolean = { true },
+    private val abandonSystemAudioFocus: () -> Unit = {},
 ) : CarLinkEngine {
 
     private val lock = Any()
+
+    private val audioController = CarLinkAudioController(
+        requestSystemFocus = requestSystemAudioFocus,
+        abandonSystemFocus = abandonSystemAudioFocus,
+        onDuckApplied = { duck -> bridge?.setAudioDucking(duck) },
+        onMuteApplied = { mute -> bridge?.setAudioMuted(mute) },
+    )
 
     @Volatile
     private var currentState: CarLinkState = CarLinkState.IDLE
@@ -204,6 +217,24 @@ class CarLinkSessionManager(
         return activeBridge.sendKeyEvent(keyCode, action)
     }
 
+    override fun sendKeyCode(code: CarLinkKeyCode, action: CarLinkKeyAction): Boolean {
+        val sent = sendKeyEvent(code.iccoaCode, action.wireCode)
+        if (sent) {
+            log("Steering/vehicle key dispatched: $code ($action)")
+        }
+        return sent
+    }
+
+    override fun setAudioDucking(duck: Boolean) {
+        audioController.setDucking(duck)
+    }
+
+    override fun setAudioMuted(mute: Boolean) {
+        audioController.setMuted(mute)
+    }
+
+    fun audioState(): CarLinkAudioState = audioController.snapshot()
+
     private fun handleCanvasResizeLocked(
         width: Int,
         height: Int,
@@ -274,6 +305,7 @@ class CarLinkSessionManager(
         watchdog?.stop()
         watchdog = null
         retryBackoff.reset()
+        audioController.reset()
 
         bridge?.let { activeBridge ->
             if (attachedSurface != null) {
@@ -337,6 +369,7 @@ class CarLinkSessionManager(
                 log("Native state -> $mapped (code=$nativeStateCode, detail=$detail)")
                 transitionToLocked(mapped, detail)
                 if (nativeStateCode == CarLinkSdkBridge.NATIVE_STATE_DISCONNECTED) {
+                    audioController.reset()
                     bridge?.stopRendering()
                     startAdvertisingLocked(rotatePin = false)
                 }
@@ -357,6 +390,15 @@ class CarLinkSessionManager(
                     transitionToLocked(CarLinkState.PROJECTING, "First frame rendered")
                 }
                 callback?.onFirstFrameRendered()
+            }
+        }
+
+        override fun onAudioChannelChanged(channel: CarLinkAudioChannel, active: Boolean) {
+            synchronized(lock) {
+                if (!started) return
+                val snapshot = audioController.onChannelStateChanged(channel, active)
+                log("Audio channel $channel active=$active (focusHeld=${snapshot.focusHeld}, activeChannels=${snapshot.activeChannels})")
+                callback?.onAudioChannelStateChanged(channel, active)
             }
         }
 

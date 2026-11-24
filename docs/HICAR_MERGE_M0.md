@@ -1,6 +1,6 @@
-# OpenHC（华为 HiCar）并入 DiPlay —— M0/M1 架构与合规清单
+# OpenHC（华为 HiCar）并入 DiPlay —— M0–M4 架构、合规与运维指南
 
-本文记录将开源华为 HiCar 车机接收端架构引入 DiPlay（作为独立库模块 `:hicarreceiver` + 原生 View 壳 `HiCarActivity`）的许可证归属、凭据零入库规范、API 门控策略以及主工程接线清单。
+本文记录将开源华为 HiCar 车机接收端架构引入 DiPlay（独立库模块 `:hicarreceiver` + 原生 View 投屏壳 `HiCarActivity` + 宿主会话桥 `HiCarSessionBridge`）的许可证归属、凭据零入库与导入指南、M1–M4 核心能力及验收测试结果。
 
 ---
 
@@ -8,58 +8,69 @@
 
 - **架构与协议参考**：
   - [`GGBondLab/OpenHC`](https://github.com/GGBondLab/OpenHC)（纯 Kotlin/JVM 协议分层 `:core:{common,nearby,auth,dmsdp,hisight,session}` + Android `:platform`）
-  - [`LinkeZhang/OpenHC`](https://github.com/LinkeZhang/OpenHC)（社区分支：HarmonyOS 4.x 握手差异与低版本 Android 兼容参考）
-- **许可证**：**GNU General Public License v3.0 (GPL-3.0)**。
-  - 与 DiPlay 已合并的 `:autoreceiver`（AGPL-3.0）和 `:common` 兼容。
-  - `:hicarreceiver` 内所有源码均保留 GPL-3.0 版权头与来源注明。
+  - [`LinkeZhang/OpenHC`](https://github.com/LinkeZhang/OpenHC)（社区分支：HarmonyOS 4.x 握手 TLV 差异、IPv4 SoftAP 回退与低版本 Android 6–9 兼容参考）
+- **许可证**：**GNU General Public License v3.0 (GPL-3.0)**，与 DiPlay 已合并的 `:autoreceiver`（AGPL-3.0）及 `:common` 兼容。
 - **相对上游的有意差异**：
-  - 不引入 Jetpack Compose UI，避免包体膨胀并保持 DiPlay `minSdk = 17` 兼容；界面统一由 `common/.../hicar/HiCarActivity.kt` 采用原生 View 实现。
-  - 不打包任何私密凭据或闭源二进制。
+  - 跳过 Jetpack Compose UI，全部界面使用 DiPlay 原生 View 实现，保持 `minSdk = 17` 与包体精简；
+  - 仓库内**零私密凭据**、零闭源二进制，完全通过 `:mobile:rejectBundledCredentials` 门禁。
 
 ---
 
-## 2. 模块边界与对外入口
+## 2. 模块能力总览（M0–M4）
 
-| 模块 / 文件 | 职责 | 对外入口类 |
+| 里程碑 | 核心组件 | 说明 |
 | :--- | :--- | :--- |
-| `:hicarreceiver` | OpenHC 协议门面、凭据加载与校验、API 门控、状态机与桥接契约 | `com.shilapi.xcertplay.hicarreceiver.HiCarReceiverFacade`<br/>`com.shilapi.xcertplay.hicarreceiver.HiCarIdentityStore`<br/>`com.shilapi.xcertplay.hicarreceiver.HiCarCompatibility`<br/>`com.shilapi.xcertplay.hicarreceiver.HiCarSessionState`<br/>`com.shilapi.xcertplay.hicarreceiver.HiCarSessionListener`<br/>`com.shilapi.xcertplay.hicarreceiver.HiCarTransportBridge` |
-| `:common` (`hicar/`) | 原生 View 投屏 Activity（USB/无线切换、6 位连接码、凭据导入引导、多点触控透传、方向盘键、实时日志与胶囊控制栏） | `com.shilapi.xcertplay.hicar.HiCarActivity` |
+| **M0 骨架与合规** | `HiCarIdentityStore`、`HiCarCompatibility`、`HiCarReceiverFacade` | 凭据双优先级加载与校验、API 23/26 门控、状态机与日志脱敏 |
+| **M1 有线 USB** | `HiCarUsbTransport`、`AndroidHiCarUsbPortBackend` | 过滤华为/荣耀 USB VID（`0x12D1`/`0x12D2`/`0x35B3`）、6 位 PIN 码配对、API 23+ 门控与插拔释放 |
+| **M2 无线扫码与蓝牙回连** | `HiCarWirelessTransport`、`HiCarQrEncoder`、`HiCarBluetoothAutoConnector` | SoftAP 热点启动、`hicar://pair?...` 二维码矩阵生成与展示、退出自动恢复车机 Wi-Fi、可信蓝牙设备防抖自动回连（API 26+） |
+| **M3 双声道音频与方控** | `HiCarAudioRouter`、`HiCarWheelKeyMapper`、`HiCarSessionBridge` | 媒体 / 导航 TTS 双通道分离（支持 BYD 独立导航声道编号）、静音不抢占的延迟音频焦点策略、方向盘按键映射、`MirroringSessionCoordinator.Protocol.HICAR` 与 `DiPlaySessionService.MODE_HICAR` 互斥保活 |
+| **M4 鸿蒙 4.x 兼容与自愈** | `HiCarProtocolCompat`、`HiCarVideoWatchdog`、`OpenHcTransportBridge` | `AUTO` / `HARMONY_4X` / `HARMONY_NEXT` 握手适配、Android 6–9 30fps 降级、视频空转看门狗与限流 IDR 关键帧恢复、全链路 `AapDiagnostics.log("hicar", ...)` |
 
 ---
 
-## 3. `openhc-identity.json` 凭据合规与加载优先级
+## 3. `openhc-identity.json` 注入与运行时导入指南
 
-**红线：严禁将任何私密 `openhc-identity.json` 提交至 Git 仓库或内置进公开发行分支。**
+**合规红线：严禁将任何私密 `openhc-identity.json` 提交至 Git 仓库或公开发行分支。**
 
-`HiCarIdentityStore` 按以下严格优先级加载并校验（必填：`deviceId`、`modelId` 以及有效认证凭据字段）：
+### 3.1 必填字段校验规则
+- 必填标识：`deviceId`（或 `device_id`）、`modelId`（或 `model_id` / `productId`）
+- 必填凭据（至少一项非空）：`authKey` / `certificate` / `cert` / `certChain` / `privateKey` / `publicKey` / `p2pKey` / `pinCode`
+- 可选字段：`manufacturer`、`modelName`、`brMac`（用于无线蓝牙回连）
 
-1. **优先级 1（运行时用户导入）**：`<filesDir>/openhc/openhc-identity.json`
-   - 车机端在 `HiCarActivity` 检测到缺失凭据时展示「导入凭据」入口，支持 API 19+ 系统文件选择器（`ACTION_OPEN_DOCUMENT`）与全版本 JSON 粘贴校验后原子落盘。
-2. **优先级 2（构建期本地注入）**：`assets/openhc-identity.json`
-   - 在 `hicarreceiver/build.gradle.kts` 中支持通过以下任意一种**仅限本地**方式将目录挂载为 `assets`：
-     - 环境变量 `OPENHC_IDENTITY_DIR`
-     - `local.properties` 配置 `openhc.identity.dir=/path/to/local-openhc-dir`
-     - 本地忽略目录 `.private/openhc-identity`
-3. **均缺失时**：返回结构化 `IdentityLoadResult.MissingIdentity`，状态机进入 `HiCarSessionState.WAITING_IDENTITY`，不崩溃、不静默失败。
-4. **日志脱敏**：所有诊断日志仅调用 `HiCarIdentity.redactedSummary()`，严禁输出私钥/证书/完整设备 ID。
+### 3.2 加载优先级
+1. **运行时车机导入（最高优先级）**：`<filesDir>/openhc/openhc-identity.json`
+   - 在 `HiCarActivity` 检测到缺失凭据时点击 **「导入凭据」**：
+     - Android 4.4+ (API 19+)：可通过系统文件选择器（`ACTION_OPEN_DOCUMENT`）直接选择车机本地 `openhc-identity.json`；
+     - 全版本（含 API 17–18）：支持弹窗粘贴 JSON 内容，校验通过后原子落盘至应用私有目录，并自动恢复连接。
+2. **本地构建期注入（仅限本地，不入库）**：`assets/openhc-identity.json`
+   - 在项目根目录 `local.properties` 添加：
+     ```properties
+     openhc.identity.dir=D:/path/to/local-openhc-identity
+     ```
+   - 或设置环境变量 `OPENHC_IDENTITY_DIR`，或放入本地忽略目录 `.private/openhc-identity/`。
+3. **脱敏保证**：所有日志和 UI 提示仅输出 `HiCarIdentity.redactedSummary()`，绝不打印私钥或完整设备号。
 
 ---
 
 ## 4. API 级别门控策略（`minSdk = 17`）
 
-DiPlay 必须持续兼容老款车机（Android 4.2–5.x），`HiCarCompatibility` 对不同传输模式执行严格门控：
-
 | 传输模式 | 最低系统要求 | 低版本行为 |
 | :--- | :--- | :--- |
-| 有线 USB（`HiCarTransportMode.USB`） | **Android 6.0 (API 23+)** | API 17–22 返回 `HiCarError.CODE_UNSUPPORTED_SDK` 并展示清晰系统版本提示，安全降级不崩溃 |
+| 有线 USB（`HiCarTransportMode.USB`） | **Android 6.0 (API 23+)** | API 17–22 返回 `HiCarError.CODE_UNSUPPORTED_SDK`，安全降级展示系统版本提示，不崩溃 |
 | 无线扫码 / 蓝牙自动回连（`WIRELESS_QR` / `BLUETOOTH_AUTO`） | **Android 8.0 (API 26+)** | API 17–25 安全拦截无线模式；API 23–25 自动推荐使用有线 USB |
 
 ---
 
-## 5. 主工程接线清单（供 Coordinator 统一合入）
+## 5. 单元测试覆盖与验证结果
 
-1. **`settings.gradle.kts`**：添加 `include(":hicarreceiver")`。
-2. **`common/build.gradle.kts`**：添加 `implementation(project(":hicarreceiver"))`。
-3. **`common/src/main/AndroidManifest.xml`**（或 `mobile` 清单）：注册 `com.shilapi.xcertplay.hicar.HiCarActivity`（`exported="false"`，与 `CarLifeActivity` 一致的横屏/configChanges 配置）。
-4. **`DiPlaySessionService.kt`**：新增 `MODE_HICAR` 前台保活模式并路由通知点击回 `HiCarActivity`。
-5. **`DiPlayActivity.kt`**：在安卓互联中心卡片点击入口调用 `HiCarActivity.intentForAuto(this)` / `intentForUsb(this)` / `intentForWireless(this)`。
+验证命令：
+```sh
+./gradlew :hicarreceiver:testDebugUnitTest :hicarreceiver:assembleDebug :common:compileDebugKotlin
+```
+
+覆盖测试套件（全部纯 JVM 快速运行）：
+- `HiCarIdentityStoreTest`（5 项）：缺失返回 `MissingIdentity`、构建 Asset 回退、运行时导入优先级与清除回退、非法 JSON 拒收且不覆盖旧文件、日志脱敏校验
+- `HiCarCompatibilityTest`（3 项）：API 17–22 / 23–25 / 26+ 分级门控与推荐模式
+- `HiCarReceiverFacadeTest`（3 项）：SDK 门控拦截、凭据导入自动恢复、完整状态机 + 多点触控 + 双声道 + 方控
+- `HiCarTransportTest`（3 项）：USB 华为/荣耀 VID 发现与 PIN 码配对、无线二维码生成 + 退出自动恢复车机 Wi-Fi、蓝牙可信设备与冷却防抖自动回连
+- `HiCarAudioAndWatchdogTest`（3 项）：双声道与延迟音频焦点释放、视频空转看门狗与冷却限流、方向盘按键映射与 HarmonyOS 4.x / NEXT 协议配置

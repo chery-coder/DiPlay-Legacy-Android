@@ -1146,7 +1146,7 @@ class DiPlayActivity : ComponentActivity() {
             val nameRow = row().apply { gravity = Gravity.CENTER_VERTICAL }
             nameRow.addView(label("ICCOA CarLink", if (isUltraCompact) 14 else if (isCompact) 15 else 18, TEXT, true))
             val tag = TextView(this@DiPlayActivity).apply {
-                text = "小米 · OPPO · vivo"
+                text = getString(R.string.android_home_carlink_tag)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 9.5f else 11f)
                 setTextColor(Color.rgb(234, 88, 12))
                 background = GradientDrawable().apply {
@@ -1159,7 +1159,7 @@ class DiPlayActivity : ComponentActivity() {
                 leftMargin = dp(if (isCompact) 6 else 8)
             })
             meta.addView(nameRow)
-            meta.addView(label("CarWith / Car+ / Jovi InCar 原生无线互联（6 位配对码 · UIBC 多点触控）", if (isUltraCompact) 10 else if (isCompact) 10.5f.toInt() else 12, MUTED).apply {
+            meta.addView(label(getString(R.string.android_home_carlink_desc), if (isUltraCompact) 10 else if (isCompact) 10.5f.toInt() else 12, MUTED).apply {
                 setPadding(0, dp(if (isCompact) 1 else 2), 0, 0)
             })
             h.addView(meta, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -1170,7 +1170,7 @@ class DiPlayActivity : ComponentActivity() {
                 addView(View(this@DiPlayActivity), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
             }
             val actRow = row()
-            val launchBtn = button("启动 CarLink 投屏", true) {
+            val launchBtn = button(getString(R.string.android_home_carlink_launch), true) {
                 startActivity(com.shilapi.xcertplay.carlink.CarLinkActivity.intent(this@DiPlayActivity))
             }.apply {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 12f else 13.5f)
@@ -1202,9 +1202,9 @@ class DiPlayActivity : ComponentActivity() {
             })
             val meta = column()
             val nameRow = row().apply { gravity = Gravity.CENTER_VERTICAL }
-            nameRow.addView(label("华为 HiCar", if (isUltraCompact) 14 else if (isCompact) 15 else 18, TEXT, true))
+            nameRow.addView(label(getString(R.string.android_home_hicar_title), if (isUltraCompact) 14 else if (isCompact) 15 else 18, TEXT, true))
             val tag = TextView(this@DiPlayActivity).apply {
-                text = "OpenHC · 鸿蒙/荣耀"
+                text = getString(R.string.android_home_hicar_tag)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 9.5f else 11f)
                 setTextColor(Color.rgb(225, 29, 72))
                 background = GradientDrawable().apply {
@@ -1217,7 +1217,7 @@ class DiPlayActivity : ComponentActivity() {
                 leftMargin = dp(if (isCompact) 6 else 8)
             })
             meta.addView(nameRow)
-            meta.addView(label("有线 USB / 无线热点扫码 · 多点触控 · 音乐/导航双声道分离", if (isUltraCompact) 10 else if (isCompact) 10.5f.toInt() else 12, MUTED).apply {
+            meta.addView(label(getString(R.string.android_home_hicar_desc), if (isUltraCompact) 10 else if (isCompact) 10.5f.toInt() else 12, MUTED).apply {
                 setPadding(0, dp(if (isCompact) 1 else 2), 0, 0)
             })
             h.addView(meta, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -1228,7 +1228,7 @@ class DiPlayActivity : ComponentActivity() {
                 addView(View(this@DiPlayActivity), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
             }
             val actRow = row()
-            val launchBtn = button("启动 HiCar 投屏", true) {
+            val launchBtn = button(getString(R.string.android_home_hicar_launch), true) {
                 startActivity(com.shilapi.xcertplay.hicar.HiCarActivity.intentForAuto(this@DiPlayActivity))
             }.apply {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 12f else 13.5f)
@@ -1236,7 +1236,7 @@ class DiPlayActivity : ComponentActivity() {
                 minHeight = 0
                 isSingleLine = true
             }
-            val usbBtn = button("USB", false) {
+            val usbBtn = button(getString(R.string.android_home_hicar_usb), false) {
                 startActivity(com.shilapi.xcertplay.hicar.HiCarActivity.intentForUsb(this@DiPlayActivity))
             }.apply {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 11.5f else 13f)

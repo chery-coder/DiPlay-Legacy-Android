@@ -1,8 +1,11 @@
 package com.shilapi.xcertplay.carlink.receiver
 
+import com.shilapi.xcertplay.carlink.contract.CarLinkAudioChannel
 import com.shilapi.xcertplay.carlink.contract.CarLinkCallback
 import com.shilapi.xcertplay.carlink.contract.CarLinkCanvasSize
 import com.shilapi.xcertplay.carlink.contract.CarLinkConfig
+import com.shilapi.xcertplay.carlink.contract.CarLinkKeyAction
+import com.shilapi.xcertplay.carlink.contract.CarLinkKeyCode
 import com.shilapi.xcertplay.carlink.contract.CarLinkState
 import com.shilapi.xcertplay.carlink.contract.CarLinkTouchAction
 import com.shilapi.xcertplay.carlink.contract.CarLinkTouchEvent
@@ -57,6 +60,14 @@ class CarLinkSessionManagerTest {
         override fun sendKeyEvent(keyCode: Int, action: Int): Boolean {
             calls.add("key:$keyCode:$action")
             return true
+        }
+
+        override fun setAudioDucking(duck: Boolean) {
+            calls.add("duck:$duck")
+        }
+
+        override fun setAudioMuted(mute: Boolean) {
+            calls.add("mute:$mute")
         }
 
         override fun release() {
@@ -237,5 +248,53 @@ class CarLinkSessionManagerTest {
         assertTrue(bridge.calls.contains("init:720x1280:hotspot=false"))
         assertTrue(bridge.calls.contains("attachSurface:surfaceB:720x1280"))
         assertEquals(listOf(720 to 1280), callback.videoSizes)
+    }
+
+    @Test
+    fun dispatchesSteeringKeysAndCoordinatesLazyAudioFocusAndDisconnectReset() {
+        val scheduler = FakeCarLinkScheduler()
+        val bridge = FakeBridge()
+        val callback = RecordingCallback()
+        var focusRequested = 0
+        var focusAbandoned = 0
+        val manager = CarLinkSessionManager(
+            availabilityChecker = availableChecker(),
+            bridgeFactory = { bridge },
+            scheduler = scheduler,
+            pinGenerator = { "778899" },
+            requestSystemAudioFocus = {
+                focusRequested += 1
+                true
+            },
+            abandonSystemAudioFocus = { focusAbandoned += 1 },
+        )
+
+        assertTrue(manager.start(CarLinkConfig(), callback))
+
+        // Keys are ignored while merely advertising.
+        assertFalse(manager.sendKeyCode(CarLinkKeyCode.MEDIA_NEXT, CarLinkKeyAction.DOWN))
+
+        // Enter projecting state -> keys and lazy audio focus work.
+        bridge.listener?.onFirstFrameRendered()
+        assertEquals(CarLinkState.PROJECTING, manager.state)
+        assertEquals(0, focusRequested)
+
+        assertTrue(manager.sendKeyCode(CarLinkKeyCode.VOICE_ASSIST, CarLinkKeyAction.DOWN))
+        assertTrue(bridge.calls.contains("key:${CarLinkKeyCode.VOICE_ASSIST.iccoaCode}:0"))
+
+        bridge.listener?.onAudioChannelChanged(CarLinkAudioChannel.MEDIA, true)
+        assertEquals(1, focusRequested)
+        assertTrue(manager.audioState().focusHeld)
+
+        manager.setAudioDucking(true)
+        manager.setAudioMuted(true)
+        assertTrue(bridge.calls.contains("duck:true"))
+        assertTrue(bridge.calls.contains("mute:true"))
+
+        // Disconnect resets audio focus and returns to advertising.
+        bridge.listener?.onNativeStateChanged(CarLinkSdkBridge.NATIVE_STATE_DISCONNECTED, "peer left")
+        assertEquals(1, focusAbandoned)
+        assertFalse(manager.audioState().focusHeld)
+        assertEquals(CarLinkState.ADVERTISING, manager.state)
     }
 }

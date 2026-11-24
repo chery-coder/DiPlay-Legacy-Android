@@ -25,10 +25,14 @@ import java.util.concurrent.CopyOnWriteArrayList
 class HiCarReceiverFacade(
     private val identityStore: HiCarIdentityStore,
     private val compatibility: HiCarCompatibility = HiCarCompatibility(),
-    private val bridge: HiCarTransportBridge = StubHiCarTransportBridge(),
+    private val bridge: HiCarTransportBridge = OpenHcTransportBridge(compatibility),
+    val bluetoothAutoConnector: HiCarBluetoothAutoConnector = HiCarBluetoothAutoConnector(compatibility),
 ) {
-    constructor(context: Context) : this(
+    constructor(context: Context, compatibility: HiCarCompatibility = HiCarCompatibility()) : this(
         identityStore = HiCarIdentityStore(context),
+        compatibility = compatibility,
+        bridge = OpenHcTransportBridge(context, compatibility),
+        bluetoothAutoConnector = HiCarBluetoothAutoConnector(compatibility),
     )
 
     private val lock = Any()
@@ -111,6 +115,18 @@ class HiCarReceiverFacade(
     fun compatibilityReport(): HiCarCompatibility.CompatibilityReport = compatibility.inspect()
 
     fun inspectIdentity(): IdentityLoadResult = identityStore.load()
+
+    fun setHarmonyOsProfile(profile: HarmonyOsProfile) {
+        (bridge as? OpenHcTransportBridge)?.harmonyOsProfile = profile
+        emitLog("HarmonyOS handshake profile -> $profile")
+    }
+
+    fun harmonyOsProfile(): HarmonyOsProfile =
+        (bridge as? OpenHcTransportBridge)?.harmonyOsProfile ?: HarmonyOsProfile.AUTO
+
+    fun audioRouter(): HiCarAudioRouter? = (bridge as? OpenHcTransportBridge)?.audioRouter
+
+    fun videoWatchdog(): HiCarVideoWatchdog? = (bridge as? OpenHcTransportBridge)?.videoWatchdog
 
     /**
      * Starts a HiCar receiver session in [mode].
@@ -280,17 +296,30 @@ class HiCarReceiverFacade(
      */
     fun onBluetoothDeviceConnected(bluetoothMac: String, deviceName: String? = null): Boolean {
         if (state == HiCarSessionState.PROJECTING) return false
-        emitLog("bluetooth connected: name=${deviceName ?: "unknown"}, attempting wireless auto-reconnect")
-        return start(HiCarTransportMode.BLUETOOTH_AUTO, lastDisplayConfig, bluetoothMac = bluetoothMac)
+        val decision = bluetoothAutoConnector.onBluetoothConnected(bluetoothMac, deviceName) { mac, name ->
+            emitLog("bluetooth connected: name=$name, triggering wireless auto-reconnect")
+            start(HiCarTransportMode.BLUETOOTH_AUTO, lastDisplayConfig, bluetoothMac = mac)
+        }
+        if (decision is HiCarBluetoothAutoConnector.TriggerDecision.Ignored) {
+            emitLog("bluetooth auto-reconnect ignored: ${decision.reason}")
+            return false
+        }
+        return true
     }
 
     /**
      * Hook for USB device attach routing from DiPlay's USB dispatcher.
      */
-    fun onUsbDeviceAttached(vendorId: Int, productId: Int): Boolean {
+    fun onUsbDeviceAttached(vendorId: Int, productId: Int, deviceId: Int = 1): Boolean {
         emitLog("usb attached: vid=0x${vendorId.toString(16)} pid=0x${productId.toString(16)}")
         if (state == HiCarSessionState.PROJECTING) return true
-        return start(HiCarTransportMode.USB, lastDisplayConfig)
+        val started = start(HiCarTransportMode.USB, lastDisplayConfig)
+        if (started) {
+            (bridge as? OpenHcTransportBridge)?.usbTransport?.onDeviceAttached(
+                HiCarUsbDeviceInfo(deviceId = deviceId, vendorId = vendorId, productId = productId, hasPermission = true),
+            )
+        }
+        return started
     }
 
     private fun transitionTo(newState: HiCarSessionState, detail: String?) {

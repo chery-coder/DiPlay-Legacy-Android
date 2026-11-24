@@ -1,6 +1,10 @@
 import com.android.build.gradle.internal.tasks.L8DexDesugarLibTask
 import java.security.KeyStore
 import java.security.MessageDigest
+import java.util.Properties
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 import org.gradle.api.DefaultTask
 import org.gradle.api.provider.Property
 import org.gradle.api.file.RegularFileProperty
@@ -14,10 +18,30 @@ plugins {
 }
 
 // Optional local-only input. CI and ordinary source builds contain no accessory identity.
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.isFile) {
+        file.inputStream().use(::load)
+    }
+}
 val localAuthenticationAssets = providers.environmentVariable("DIPLAY_AUTH_ASSETS_DIR")
     .orNull?.let { file(it).canonicalFile }
     ?: rootProject.file(".private/runtime-assets").takeIf { it.isDirectory }?.canonicalFile
     ?: rootProject.file("auth-assets").takeIf { it.isDirectory }?.canonicalFile
+
+// Optional local-only OpenHC identity directory (never committed to git).
+val localOpenHcIdentityDir = providers.environmentVariable("OPENHC_IDENTITY_DIR")
+    .orNull?.let { file(it).canonicalFile }
+    ?: providers.gradleProperty("openhc.identity.dir").orNull?.let { file(it).canonicalFile }
+    ?: localProperties.getProperty("openhc.identity.dir")?.trim()?.takeIf { it.isNotEmpty() }
+        ?.let { file(it).canonicalFile }
+
+// Optional local-only ICCOA CarLink OEM SDK directory (icar-sdk.dex + arm64-v8a/*.so, never committed).
+val localIccoaSdkDir = providers.environmentVariable("ICCOA_SDK_DIR")
+    .orNull?.let { file(it).canonicalFile }
+    ?: providers.gradleProperty("iccoa.sdk.dir").orNull?.let { file(it).canonicalFile }
+    ?: localProperties.getProperty("iccoa.sdk.dir")?.trim()?.takeIf { it.isNotEmpty() }
+        ?.let { file(it).canonicalFile }
 
 android {
     namespace = "com.shilapi.xcertplay"
@@ -40,6 +64,7 @@ android {
 
 
     localAuthenticationAssets?.let { sourceSets.getByName("main").assets.srcDir(it) }
+    localOpenHcIdentityDir?.takeIf { it.isDirectory }?.let { sourceSets.getByName("main").assets.srcDir(it) }
 
     signingConfigs {
         create("release") {
@@ -148,11 +173,12 @@ val verifyReleaseSigningIdentity by tasks.registering(VerifyDiPlaySigningTask::c
 tasks.matching { it.name == "validateSigningRelease" }.configureEach {
     dependsOn(verifyReleaseSigningIdentity)
 }
-// No implicit import. Only the two explicitly selected local runtime assets are allowed.
+// No implicit import. Only explicitly selected local runtime assets are allowed.
 val credentialAssets = files(android.sourceSets.flatMap { source ->
     source.assets.directories.map { directory ->
         fileTree(directory) {
-            include("**/offline-mfi/**", "**/*.pk8", "**/*.p7b", "**/*.key",
+            include("**/offline-mfi/**", "**/openhc-identity.json", "**/icar-sdk.dex",
+                "**/*.pk8", "**/*.p7b", "**/*.key",
                 "**/*.pem", "**/*.p12", "**/*.pfx", "**/*.jks", "**/*.keystore")
         }
     }
@@ -161,14 +187,18 @@ val rejectBundledCredentials by tasks.registering {
     group = "verification"
     description = "Reject unexpected credential files in APK assets."
     val filesToCheck = credentialAssets
-    val allowed = localAuthenticationAssets?.let { dir ->
+    val allowedMfi = localAuthenticationAssets?.let { dir ->
         listOf("identity.pk8", "certificate.p7b").map { dir.resolve("offline-mfi/$it").canonicalFile }.toSet()
     } ?: emptySet()
+    val allowedOpenHc = localOpenHcIdentityDir?.takeIf { it.isDirectory }?.let { dir ->
+        dir.resolve("openhc-identity.json").takeIf { it.isFile }?.canonicalFile?.let { setOf(it) }
+    } ?: emptySet()
+    val allowed = allowedMfi + allowedOpenHc
     inputs.files(filesToCheck)
     doLast {
-        check(allowed.all { it.isFile }) { "Explicit local authentication assets are incomplete" }
+        check(allowedMfi.all { it.isFile }) { "Explicit local authentication assets are incomplete" }
         val unexpected = filesToCheck.files.filter { it.canonicalFile !in allowed }
-        check(unexpected.isEmpty()) { "Unexpected credential files in APK assets" }
+        check(unexpected.isEmpty()) { "Unexpected credential files in APK assets: $unexpected" }
     }
 }
 tasks.named("preBuild") { dependsOn(rejectBundledCredentials) }
@@ -208,4 +238,74 @@ tasks.register("assembleStandaloneRelease") {
     group = "build"
     description = "Build a signed standalone APK with explicitly provisioned authentication."
     dependsOn(verifyStandaloneAuthentication, verifyReleaseSigningIdentity, "assembleRelease")
+}
+
+// Optional post-build ICCOA CarLink DEX/SO injector (NO-OP when iccoa.sdk.dir / ICCOA_SDK_DIR is unset).
+tasks.register("injectIccoaDexDebug") {
+    group = "build"
+    description = "Optionally inject local icar-sdk.dex and arm64-v8a/*.so into the debug APK when iccoa.sdk.dir is configured."
+    dependsOn("assembleDebug")
+    val sdkDir = localIccoaSdkDir
+    val apkDir = layout.buildDirectory.dir("outputs/apk/debug")
+    val outDir = layout.buildDirectory.dir("outputs/apk/debug-iccoa")
+    doLast {
+        if (sdkDir == null || !sdkDir.isDirectory) {
+            logger.lifecycle("injectIccoaDexDebug: iccoa.sdk.dir / ICCOA_SDK_DIR not configured; skipping.")
+            return@doLast
+        }
+        val dexFile = sdkDir.resolve("icar-sdk.dex")
+        if (!dexFile.isFile) {
+            throw GradleException("injectIccoaDexDebug: missing ${dexFile.absolutePath}")
+        }
+        val baseApk = apkDir.get().asFile.listFiles()?.firstOrNull { it.extension == "apk" }
+            ?: throw GradleException("injectIccoaDexDebug: debug APK not found in ${apkDir.get().asFile}")
+        val targetDir = outDir.get().asFile.apply { mkdirs() }
+        val injectedApk = targetDir.resolve(baseApk.nameWithoutExtension + "-iccoa-unaligned.apk")
+
+        // Determine highest existing classesN.dex index and copy all APK entries + icar-sdk.dex + arm64-v8a/*.so
+        var maxDexIndex = 1
+        ZipFile(baseApk).use { zipIn ->
+            val entries = zipIn.entries()
+            while (entries.hasMoreElements()) {
+                val name = entries.nextElement().name
+                Regex("^classes(\\d*)\\.dex$").matchEntire(name)?.let { m ->
+                    val idx = m.groupValues[1].toIntOrNull() ?: 1
+                    if (idx > maxDexIndex) maxDexIndex = idx
+                }
+            }
+            val nextDexName = "classes${maxDexIndex + 1}.dex"
+            ZipOutputStream(injectedApk.outputStream().buffered()).use { zipOut ->
+                val copyEntries = zipIn.entries()
+                while (copyEntries.hasMoreElements()) {
+                    val entry = copyEntries.nextElement()
+                    if (entry.name.startsWith("META-INF/") && (entry.name.endsWith(".SF") || entry.name.endsWith(".RSA") || entry.name.endsWith(".DSA") || entry.name == "META-INF/MANIFEST.MF")) {
+                        continue
+                    }
+                    val outEntry = ZipEntry(entry.name)
+                    if (entry.method == ZipEntry.STORED) {
+                        outEntry.method = ZipEntry.STORED
+                        outEntry.size = entry.size
+                        outEntry.compressedSize = entry.compressedSize
+                        outEntry.crc = entry.crc
+                    }
+                    zipOut.putNextEntry(outEntry)
+                    zipIn.getInputStream(entry).use { it.copyTo(zipOut) }
+                    zipOut.closeEntry()
+                }
+                zipOut.putNextEntry(ZipEntry(nextDexName))
+                dexFile.inputStream().use { it.copyTo(zipOut) }
+                zipOut.closeEntry()
+
+                val soDir = sdkDir.resolve("arm64-v8a")
+                if (soDir.isDirectory) {
+                    soDir.listFiles()?.filter { it.isFile && it.extension == "so" }?.forEach { soFile ->
+                        zipOut.putNextEntry(ZipEntry("lib/arm64-v8a/${soFile.name}"))
+                        soFile.inputStream().use { it.copyTo(zipOut) }
+                        zipOut.closeEntry()
+                    }
+                }
+            }
+            logger.lifecycle("injectIccoaDexDebug: injected ${dexFile.name} as $nextDexName -> ${injectedApk.absolutePath}")
+        }
+    }
 }

@@ -60,11 +60,52 @@
 
 ---
 
-## 5. 主 Agent（coordinator）接线清单
+## 5. C1–C4 收尾能力与本地 `iccoa.sdk.dir` 注入使用说明
 
-主 Agent 在统一收口时只需完成以下 5 处接线：
+### 5.1 C1–C4 已落地能力清单
+- **方向盘方控映射**（`CarLinkKeyCode` + `CarLinkKeyMapper` + `CarLinkActivity.onKeyDown/onKeyUp`）：支持上一首、下一首、播放/暂停、语音唤醒（小爱同学 / Breeno / Jovi）、返回、主页、接听/挂断与方向键透传，所有按键事件记录到 `AapDiagnostics`。
+- **双通道音频与延迟焦点协调**（`CarLinkAudioChannel` + `CarLinkAudioController` + `AapAudioFocusHelper`）：分离 `MEDIA` / `NAVIGATION` / `VOICE_CALL` / `SYSTEM` 通道；遵循**延迟音频焦点**原则（无音频流时不抢占 `AUDIOFOCUS_GAIN`，避免比亚迪 DiLink 等车机原车蓝牙 A2DP 被静音），支持原生雷达/导航提示时的 ducking 与静音，断连/退出时自动释放焦点。
+- **Native 状态码与参数分离**（`ReflectiveCarLinkSdkBridge.dispatchNativeStatus`）：严格区分 `statusCode` 与 `parameter`，规避 `MiAuto 0.1.1` 误将 `parameter` 当状态码解析的问题。
+- **全链路宿主集成**：`CarLinkActivity` 已闭环对接 `MirroringSessionCoordinator.Protocol.CARLINK`、`DiPlaySessionService.MODE_CARLINK` 与 `AapDiagnostics.log("carlink", ...)`。
+
+### 5.2 本地联调 `iccoa.sdk.dir` 注入步骤
+1. 在本机准备一个**仓库外部目录**（例如 `D:/local-sdk/iccoa`），放入：
+   - `icar-sdk.dex`
+   - `lib/arm64-v8a/*.so`
+2. 在工作区 `local.properties`（已被 `.gitignore` 忽略）中追加：
+   ```properties
+   iccoa.sdk.dir=D:/local-sdk/iccoa
+   ```
+   （可选：若需编译期强类型联调，可将纯签名存根放到 `carlinkreceiver/stubs/icar-sdk-stubs.jar`，切勿提交至 Git。）
+3. 执行 Debug 打包：
+   ```sh
+   ./gradlew :mobile:assembleDebug
+   ```
+   当 `iccoa.sdk.dir` 存在时，构建任务自动注入 `classesN.dex` 与 `arm64-v8a/*.so` 并重签；未配置时自动跳过，仓库与 CI 始终保持零闭源二进制。
+
+### 5.3 单测验证结果（26/26 全绿）
+
+命令：`./gradlew -p "D:/codex/.wt-all-brand" :carlinkcontract:testDebugUnitTest :carlinkreceiver:testDebugUnitTest :common:compileDebugKotlin`
+
+| 测试类 | 用例数 | 失败 | 错误 | 覆盖内容 |
+| :--- | :---: | :---: | :---: | :--- |
+| `CarLinkContractTest` | 4 | 0 | 0 | 禁止车机热点契约、状态分类、ABI/SDK 可用性、触控边界 |
+| `CarLinkAvailabilityCheckerTest` | 4 | 0 | 0 | 32 位 / x86_64 降级、未注入 SDK 提示、arm64+SDK 正常通过 |
+| `CarLinkBroadcastWatchdogTest` | 2 | 0 | 0 | 30s 未连接周期重播、`CONNECTING`/`PROJECTING` 立即挂起 |
+| `CarLinkRetryBackoffTest` | 2 | 0 | 0 | `10003`/`10006`/`10008` 指数退避（`1.2s→2.4s→4.8s→8s` 封顶） |
+| `CarLinkCanvasNormalizerTest` | 3 | 0 | 0 | 横竖屏归序、偶数对齐、尺寸变更重初始化判定、触控坐标映射 |
+| `CarLinkUibcCodecTest` | 2 | 0 | 0 | UIBC 多指捏合封包/解包往返、异常包拦截 |
+| `CarLinkKeyMapperTest` | 2 | 0 | 0 | 方向盘媒体/语音/返回/主页/通话按键与 DOWN/UP 映射 |
+| `CarLinkAudioControllerTest` | 2 | 0 | 0 | 延迟焦点申请/释放、媒体+导航多通道叠加、duck/mute 复位 |
+| `CarLinkSessionManagerTest` | 5 | 0 | 0 | 端到端状态流转、30s 看门狗、退避重试、安全 Surface 切换与画布重初始化、方控+延迟音频焦点闭环 |
+
+---
+
+## 6. 主 Agent（coordinator）接线清单
+
+主 Agent 在统一收口时只需完成以下 5 处接线（均已完成）：
 1. `settings.gradle.kts`：`include(":carlinkcontract")` 与 `include(":carlinkreceiver")`。
 2. `common/build.gradle.kts`：`api(project(":carlinkcontract"))` 与 `implementation(project(":carlinkreceiver"))`。
 3. `DiPlaySessionService.kt`：补充 `MODE_CARLINK = "carlink"` 分支指向 `CarLinkActivity::class.java`。
 4. `common/src/main/AndroidManifest.xml`：注册 `com.shilapi.xcertplay.carlink.CarLinkActivity`（`exported="false"`，`configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode"`）。
-5. `DiPlayActivity.kt`：全品牌互联中心卡片点击启动 `CarLinkActivity.intent(this)`（`CarLinkSessionBridge` 已直接对接 `MirroringSessionCoordinator.Protocol.CARLINK` 与 `DiPlaySessionService`）。
+5. `DiPlayActivity.kt`：全品牌互联中心卡片点击启动 `CarLinkActivity.intent(this)`（`CarLinkSessionBridge` 已直接对接 `MirroringSessionCoordinator.Protocol.CARLINK` 与 `DiPlaySessionService.MODE_CARLINK`）。

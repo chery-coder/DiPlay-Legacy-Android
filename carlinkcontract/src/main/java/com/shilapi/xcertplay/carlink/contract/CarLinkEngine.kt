@@ -28,4 +28,11 @@ interface CarLinkEngine {
     fun sendTouchEvent(event: CarLinkTouchEvent): Boolean
 
     fun sendKeyEvent(keyCode: Int, action: Int): Boolean
+
+    fun sendKeyCode(code: CarLinkKeyCode, action: CarLinkKeyAction): Boolean =
+        sendKeyEvent(code.iccoaCode, action.wireCode)
+
+    fun setAudioDucking(duck: Boolean) {}
+
+    fun setAudioMuted(mute: Boolean) {}
 }

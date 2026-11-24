@@ -14,6 +14,8 @@ interface CarLinkCallback {
 
     fun onRetryScheduled(errorCode: Int, attempt: Int, delayMs: Long) {}
 
+    fun onAudioChannelStateChanged(channel: CarLinkAudioChannel, active: Boolean) {}
+
     fun onError(errorCode: Int, message: String, recoverable: Boolean)
 
     fun onLog(message: String)

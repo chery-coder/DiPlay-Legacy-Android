@@ -63,6 +63,8 @@ android {
 dependencies {
     coreLibraryDesugaring(libs.desugar.jdk.libs)
     implementation(libs.androidx.core.ktx)
+    // Pure-Java QR matrix encoder (minSdk 17 safe, already used by :autoreceiver).
+    implementation("com.google.zxing:core:3.5.3")
 
     testImplementation(libs.junit)
     // Pure JVM org.json implementation so unit tests run fast without Robolectric overhead.

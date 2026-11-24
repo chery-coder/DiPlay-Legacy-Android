@@ -23,18 +23,23 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.shilapi.xcertplay.AapAudioFocusHelper
 import com.shilapi.xcertplay.AapDiagnostics
 import com.shilapi.xcertplay.carlife.CarLifeActivity
+import com.shilapi.xcertplay.carlink.contract.CarLinkAudioChannel
 import com.shilapi.xcertplay.carlink.contract.CarLinkAvailability
 import com.shilapi.xcertplay.carlink.contract.CarLinkCallback
 import com.shilapi.xcertplay.carlink.contract.CarLinkCanvasSize
 import com.shilapi.xcertplay.carlink.contract.CarLinkConfig
 import com.shilapi.xcertplay.carlink.contract.CarLinkEngine
+import com.shilapi.xcertplay.carlink.contract.CarLinkKeyAction
 import com.shilapi.xcertplay.carlink.contract.CarLinkState
 import com.shilapi.xcertplay.carlink.contract.CarLinkUnavailableReason
 import com.shilapi.xcertplay.carlink.receiver.CarLinkCanvasNormalizer
+import com.shilapi.xcertplay.carlink.receiver.CarLinkKeyMapper
 import com.shilapi.xcertplay.carlink.receiver.CarLinkSessionManager
 import com.shilapi.xcertplay.carlink.receiver.CarLinkUibcCodec
+import com.shilapi.xcertplay.carlink.receiver.ReflectiveCarLinkSdkBridge
 import com.shilapi.xcertplay.compat.realSdkInt
 
 /**
@@ -64,6 +69,7 @@ class CarLinkActivity : Activity() {
     private lateinit var controlStatus: TextView
 
     private val main = Handler(Looper.getMainLooper())
+    private lateinit var audioFocus: AapAudioFocusHelper
     private lateinit var engine: CarLinkEngine
     private var activeCanvas: CarLinkCanvasSize = CarLinkCanvasSize(
         CarLinkCanvasSize.DEFAULT_WIDTH,
@@ -77,7 +83,23 @@ class CarLinkActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         goImmersive()
 
-        engine = engineFactory?.invoke(this) ?: CarLinkSessionManager()
+        audioFocus = AapAudioFocusHelper(
+            context = this,
+            onDuckChanged = { duck -> engine.setAudioDucking(duck) },
+            onMuteChanged = { mute -> engine.setAudioMuted(mute) },
+            log = { log("audio: $it") },
+        )
+
+        engine = engineFactory?.invoke(this) ?: CarLinkSessionManager(
+            bridgeFactory = { availability ->
+                ReflectiveCarLinkSdkBridge(
+                    context = applicationContext,
+                    entryClassName = availability.sdkEntryClass,
+                )
+            },
+            requestSystemAudioFocus = { audioFocus.requestFocus() },
+            abandonSystemAudioFocus = { audioFocus.abandonFocus() },
+        )
 
         root = FrameLayout(this).apply { setBackgroundColor(BACKGROUND) }
         surfaceView = SurfaceView(this)
@@ -170,6 +192,7 @@ class CarLinkActivity : Activity() {
     override fun onDestroy() {
         main.removeCallbacks(hideControlRunnable)
         engine.stop()
+        audioFocus.abandonFocus()
         CarLinkSessionBridge.stopForegroundKeepAlive(this)
         CarLinkSessionBridge.releaseRadio()
         super.onDestroy()
@@ -181,10 +204,25 @@ class CarLinkActivity : Activity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (projected && engine.sendKeyEvent(keyCode, event.action)) {
-            return true
+        if (projected) {
+            val mapped = CarLinkKeyMapper.fromAndroidKeyCode(keyCode)
+            if (mapped != null) {
+                log("hardkey down: android=$keyCode -> $mapped")
+                if (engine.sendKeyCode(mapped, CarLinkKeyAction.DOWN)) return true
+            }
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (projected) {
+            val mapped = CarLinkKeyMapper.fromAndroidKeyCode(keyCode)
+            if (mapped != null) {
+                log("hardkey up: android=$keyCode -> $mapped")
+                if (engine.sendKeyCode(mapped, CarLinkKeyAction.UP)) return true
+            }
+        }
+        return super.onKeyUp(keyCode, event)
     }
 
     private fun startCarLinkSession() {
@@ -323,6 +361,10 @@ class CarLinkActivity : Activity() {
                 waitingDot.background = circle(5f, WARN)
                 waitingStatus.text = "无线握手退避重试中（错误码 $errorCode，第 $attempt 次，${delayMs}ms）"
             }
+        }
+
+        override fun onAudioChannelStateChanged(channel: CarLinkAudioChannel, active: Boolean) {
+            log("audio channel $channel active=$active")
         }
 
         override fun onError(errorCode: Int, message: String, recoverable: Boolean) {

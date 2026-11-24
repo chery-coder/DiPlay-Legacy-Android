@@ -13,9 +13,8 @@ object CarLinkSessionBridge {
 
     /**
      * Session mode constant passed to [DiPlaySessionService.startForMode].
-     * Aligned with `DiPlaySessionService.MODE_CARLINK`.
      */
-    const val MODE_CARLINK = "carlink"
+    const val MODE_CARLINK = DiPlaySessionService.MODE_CARLINK
 
     fun acquireRadio(onStopRequested: () -> Unit) {
         MirroringSessionCoordinator.acquire(

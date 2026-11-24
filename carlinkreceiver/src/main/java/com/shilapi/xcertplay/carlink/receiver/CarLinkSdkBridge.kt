@@ -9,6 +9,7 @@ package com.shilapi.xcertplay.carlink.receiver
 
 import android.content.Context
 import android.view.Surface
+import com.shilapi.xcertplay.carlink.contract.CarLinkAudioChannel
 import com.shilapi.xcertplay.carlink.contract.CarLinkConfig
 import com.shilapi.xcertplay.carlink.contract.CarLinkTouchEvent
 
@@ -27,6 +28,7 @@ interface CarLinkSdkBridge {
         fun onNativeStateChanged(nativeStateCode: Int, detail: String?)
         fun onVideoSizeChanged(width: Int, height: Int)
         fun onFirstFrameRendered()
+        fun onAudioChannelChanged(channel: CarLinkAudioChannel, active: Boolean) {}
         fun onNativeError(errorCode: Int, message: String)
         fun onLog(message: String)
     }
@@ -54,6 +56,12 @@ interface CarLinkSdkBridge {
 
     /** Sends a vehicle steering-wheel or navigation key event to the connected phone. */
     fun sendKeyEvent(keyCode: Int, action: Int): Boolean
+
+    /** Applies head-unit audio focus ducking (e.g., OEM radar/navigation prompt) to SDK audio. */
+    fun setAudioDucking(duck: Boolean) {}
+
+    /** Applies head-unit audio focus muting to SDK audio output. */
+    fun setAudioMuted(mute: Boolean) {}
 
     /** Releases all SDK resources. */
     fun release()
@@ -164,6 +172,29 @@ class ReflectiveCarLinkSdkBridge(
             arrayOf(Int::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!),
             arrayOf(keyCode, action),
         )
+    }
+
+    override fun setAudioDucking(duck: Boolean) {
+        if (sdkInstance == null) return
+        invokeOptional("setAudioDucking", arrayOf(Boolean::class.javaPrimitiveType!!), arrayOf(duck))
+    }
+
+    override fun setAudioMuted(mute: Boolean) {
+        if (sdkInstance == null) return
+        invokeOptional("setAudioMuted", arrayOf(Boolean::class.javaPrimitiveType!!), arrayOf(mute))
+    }
+
+    /**
+     * Dispatches a native SDK status callback while keeping [statusCode] strictly separated from
+     * [parameter] (avoiding the MiAuto 0.1.1 bug that misread parameter values as state codes).
+     */
+    fun dispatchNativeStatus(statusCode: Int, parameter: Int, detail: String? = null) {
+        val activeListener = listener ?: return
+        if (statusCode in CarLinkRetryBackoff.DEFAULT_RETRYABLE_ERROR_CODES) {
+            activeListener.onNativeError(statusCode, detail ?: "ICCOA wireless error $statusCode (param=$parameter)")
+            return
+        }
+        activeListener.onNativeStateChanged(statusCode, detail ?: "param=$parameter")
     }
 
     override fun release() {

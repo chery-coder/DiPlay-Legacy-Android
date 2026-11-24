@@ -30,19 +30,24 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.shilapi.xcertplay.AapAudioFocusHelper
 import com.shilapi.xcertplay.AapDiagnostics
 import com.shilapi.xcertplay.AapVideoDecoder
 import com.shilapi.xcertplay.compat.realSdkInt
+import com.shilapi.xcertplay.hicarreceiver.HarmonyOsProfile
 import com.shilapi.xcertplay.hicarreceiver.HiCarAudioChannel
 import com.shilapi.xcertplay.hicarreceiver.HiCarAudioConfig
+import com.shilapi.xcertplay.hicarreceiver.HiCarAudioRouter
+import com.shilapi.xcertplay.hicarreceiver.HiCarBluetoothAutoConnector
 import com.shilapi.xcertplay.hicarreceiver.HiCarCompatibility
 import com.shilapi.xcertplay.hicarreceiver.HiCarDisplayConfig
 import com.shilapi.xcertplay.hicarreceiver.HiCarError
 import com.shilapi.xcertplay.hicarreceiver.HiCarIdentityStore
 import com.shilapi.xcertplay.hicarreceiver.HiCarPairingInfo
+import com.shilapi.xcertplay.hicarreceiver.HiCarQrEncoder
 import com.shilapi.xcertplay.hicarreceiver.HiCarReceiverFacade
 import com.shilapi.xcertplay.hicarreceiver.HiCarSessionListener
 import com.shilapi.xcertplay.hicarreceiver.HiCarSessionState
@@ -50,8 +55,13 @@ import com.shilapi.xcertplay.hicarreceiver.HiCarTouchAction
 import com.shilapi.xcertplay.hicarreceiver.HiCarTouchEvent
 import com.shilapi.xcertplay.hicarreceiver.HiCarTouchPointer
 import com.shilapi.xcertplay.hicarreceiver.HiCarTransportMode
-import com.shilapi.xcertplay.hicarreceiver.HiCarWheelKey
+import com.shilapi.xcertplay.hicarreceiver.HiCarUsbTransport
+import com.shilapi.xcertplay.hicarreceiver.HiCarVideoWatchdog
+import com.shilapi.xcertplay.hicarreceiver.HiCarWheelKeyMapper
+import com.shilapi.xcertplay.hicarreceiver.HiCarWirelessTransport
 import com.shilapi.xcertplay.hicarreceiver.IdentityLoadResult
+import com.shilapi.xcertplay.hicarreceiver.OpenHcTransportBridge
+import com.shilapi.xcertplay.hicarreceiver.AndroidHiCarUsbPortBackend
 import com.shilapi.xcertplay.host.R
 
 /**
@@ -60,10 +70,13 @@ import com.shilapi.xcertplay.host.R
  * Mirrors [com.shilapi.xcertplay.carlife.CarLifeActivity]'s native View architecture (no Compose,
  * API 17 compatible):
  * - Mode switch between wired USB (API 23+) and wireless QR / Bluetooth auto-reconnect (API 26+)
- * - 6-digit PIN code & wireless pairing guidance card
- * - Missing `openhc-identity.json` import workflow (file picker on API 19+ and JSON paste fallback)
- * - Letterboxed [SurfaceView] with native multi-touch passthrough and steering-wheel key forwarding
- * - Persistent top pull handle and floating capsule control bar (Refresh / Diagnostics / Leave)
+ * - HarmonyOS NEXT / 4.x handshake compatibility toggle
+ * - Scannable QR code preview, 6-digit PIN badge, and Bluetooth auto-reconnect status indicator
+ * - Runtime `ACTION_OPEN_DOCUMENT` picker + JSON paste fallback for `openhc-identity.json`
+ * - Letterboxed [SurfaceView] with native multi-touch passthrough, steering-wheel key forwarding,
+ *   video stall watchdog, and lazy dual-channel audio focus
+ * - Exclusive host coordination via [HiCarSessionBridge] (`MirroringSessionCoordinator.Protocol.HICAR`
+ *   + `DiPlaySessionService.MODE_HICAR`)
  */
 class HiCarActivity : Activity() {
 
@@ -74,9 +87,12 @@ class HiCarActivity : Activity() {
     private lateinit var waitingTitle: TextView
     private lateinit var waitingStatus: TextView
     private lateinit var waitingDetail: TextView
+    private lateinit var btAutoStatusBadge: TextView
+    private lateinit var qrImageView: ImageView
     private lateinit var pairingBadge: TextView
     private lateinit var modeUsbButton: TextView
     private lateinit var modeWirelessButton: TextView
+    private lateinit var profileCompatButton: TextView
     private lateinit var importIdentityButton: TextView
     private lateinit var controlBar: View
     private lateinit var controlStatus: TextView
@@ -85,6 +101,8 @@ class HiCarActivity : Activity() {
 
     private val main = Handler(Looper.getMainLooper())
     private lateinit var audioFocus: AapAudioFocusHelper
+    private lateinit var audioRouter: HiCarAudioRouter
+    private lateinit var videoWatchdog: HiCarVideoWatchdog
     private lateinit var facade: HiCarReceiverFacade
     private var decoder: AapVideoDecoder? = null
     private var surface: Surface? = null
@@ -94,6 +112,27 @@ class HiCarActivity : Activity() {
     private var videoHeight = 0
     private var projected = false
     private var controlBarVisible = false
+
+    private val watchdogTickRunnable = object : Runnable {
+        override fun run() {
+            if (projected) {
+                videoWatchdog.checkStall {
+                    log("video watchdog detected stall; requesting IDR keyframe")
+                    facade.requestKeyFrame()
+                }
+                audioRouter.checkIdleFocusRelease()
+                val health = videoWatchdog.snapshot()
+                val audio = audioRouter.stats()
+                AapDiagnostics.updateSessionMetrics(
+                    renderedFrames = health.renderedFrames,
+                    droppedVideoFrames = health.droppedFrames,
+                    decoderResets = health.stallRecoveries,
+                    playedAudioChunks = audio.mediaChunks + audio.navigationChunks,
+                )
+            }
+            main.postDelayed(this, WATCHDOG_INTERVAL_MS)
+        }
+    }
 
     private val sessionListener = object : HiCarSessionListener {
         override fun onStateChanged(state: HiCarSessionState, detail: String?) {
@@ -110,6 +149,7 @@ class HiCarActivity : Activity() {
                 videoHeight = height
                 layoutSurface()
                 surface?.let { decoder?.setSurface(it, width, height) }
+                videoWatchdog.onProjectionStarted()
                 AapDiagnostics.recordSessionStart("hicar", "${width}x${height}", codec)
             }
         }
@@ -119,14 +159,17 @@ class HiCarActivity : Activity() {
         }
 
         override fun onVideoFrame(data: ByteArray, offset: Int, length: Int, presentationTimeUs: Long) {
+            videoWatchdog.onFrameReceived()
             decoder?.queue(data, offset, length, presentationTimeUs)
         }
 
         override fun onAudioConfigChanged(config: HiCarAudioConfig) {
-            log("audio stream active: ${config.channel} ${config.sampleRateHz}Hz/${config.channelCount}ch")
-            if (config.channel == HiCarAudioChannel.MEDIA) {
-                audioFocus.requestFocus()
-            }
+            audioRouter.configureChannel(config)
+            log("audio stream active: ${config.channel} ${config.sampleRateHz}Hz/${config.channelCount}ch stream=${config.streamType}")
+        }
+
+        override fun onAudioPcm(channel: HiCarAudioChannel, pcm: ByteArray, offset: Int, length: Int) {
+            audioRouter.onPcmPacket(channel, pcm, offset, length)
         }
 
         override fun onError(error: HiCarError) {
@@ -148,16 +191,49 @@ class HiCarActivity : Activity() {
 
         audioFocus = AapAudioFocusHelper(
             context = this,
-            onDuckChanged = { duck -> log("audio duck=$duck") },
-            onMuteChanged = { mute -> log("audio mute=$mute") },
+            onDuckChanged = { duck ->
+                audioRouter.setDucking(duck)
+                log("audio duck=$duck")
+            },
+            onMuteChanged = { mute ->
+                audioRouter.setMuted(mute)
+                log("audio mute=$mute")
+            },
             log = { log(it) },
         )
+        audioRouter = HiCarAudioRouter(
+            onRequestMediaFocus = { audioFocus.requestFocus() },
+            onAbandonMediaFocus = { audioFocus.abandonFocus() },
+        )
+        videoWatchdog = HiCarVideoWatchdog()
 
+        val compatibility = HiCarCompatibility { realSdkInt() }
+        val transportBridge = OpenHcTransportBridge(
+            compatibility = compatibility,
+            usbTransport = HiCarUsbTransport(
+                compatibility = compatibility,
+                backend = AndroidHiCarUsbPortBackend(this, sdkIntProvider = { realSdkInt() }),
+            ),
+            wirelessTransport = HiCarWirelessTransport(compatibility = compatibility),
+            audioRouter = audioRouter,
+            videoWatchdog = videoWatchdog,
+        )
         facade = HiCarReceiverFacade(
             identityStore = HiCarIdentityStore(this),
-            compatibility = HiCarCompatibility { realSdkInt() },
+            compatibility = compatibility,
+            bridge = transportBridge,
+            bluetoothAutoConnector = HiCarBluetoothAutoConnector(compatibility = compatibility),
         )
         facade.addListener(sessionListener)
+
+        HiCarSessionBridge.startSession(this) {
+            main.post {
+                if (!isFinishing) {
+                    facade.stop()
+                    finish()
+                }
+            }
+        }
 
         root = FrameLayout(this).apply { setBackgroundColor(BACKGROUND) }
         surfaceView = SurfaceView(this)
@@ -215,6 +291,7 @@ class HiCarActivity : Activity() {
                 }
             },
             onStallDetected = {
+                videoWatchdog.onFrameDropped()
                 log("decoder stall detected; requesting HiCar keyframe")
                 facade.requestKeyFrame()
             },
@@ -250,7 +327,9 @@ class HiCarActivity : Activity() {
 
         selectedMode = resolveInitialMode(intent)
         updateModeButtons()
+        updateBtAutoStatus()
         startHiCarSession(selectedMode)
+        main.postDelayed(watchdogTickRunnable, WATCHDOG_INTERVAL_MS)
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -272,7 +351,7 @@ class HiCarActivity : Activity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        val mapped = mapWheelKey(keyCode)
+        val mapped = HiCarWheelKeyMapper.fromAndroidKeyCode(keyCode)
         if (mapped != null && projected && facade.sendWheelKey(mapped)) {
             return true
         }
@@ -292,9 +371,12 @@ class HiCarActivity : Activity() {
         main.removeCallbacksAndMessages(null)
         facade.removeListener(sessionListener)
         facade.stop()
+        videoWatchdog.reset()
+        audioRouter.reset()
         decoder?.release()
         decoder = null
         audioFocus.abandonFocus()
+        HiCarSessionBridge.stopSession(this)
         AapDiagnostics.recordSessionEnd("activity_destroyed")
         super.onDestroy()
     }
@@ -313,6 +395,7 @@ class HiCarActivity : Activity() {
         waitingPanel.visibility = View.VISIBLE
         controlBar.visibility = View.GONE
         topHandle.visibility = View.GONE
+        qrImageView.visibility = View.GONE
 
         val displayW = resources.displayMetrics.widthPixels.coerceAtLeast(800)
         val displayH = resources.displayMetrics.heightPixels.coerceAtLeast(480)
@@ -322,8 +405,37 @@ class HiCarActivity : Activity() {
             fps = 60,
             dpi = resources.displayMetrics.densityDpi.coerceIn(120, 480),
         )
-        log("starting HiCar mode=$mode display=${displayW}x${displayH}")
+        log("starting HiCar mode=$mode profile=${facade.harmonyOsProfile()} display=${displayW}x${displayH}")
         facade.switchMode(mode, displayConfig)
+        updateBtAutoStatus()
+    }
+
+    private fun cycleHarmonyOsProfile() {
+        val next = when (facade.harmonyOsProfile()) {
+            HarmonyOsProfile.AUTO -> HarmonyOsProfile.HARMONY_4X
+            HarmonyOsProfile.HARMONY_4X -> HarmonyOsProfile.HARMONY_NEXT
+            HarmonyOsProfile.HARMONY_NEXT -> HarmonyOsProfile.AUTO
+        }
+        facade.setHarmonyOsProfile(next)
+        profileCompatButton.text = profileLabel(next)
+        startHiCarSession(selectedMode)
+    }
+
+    private fun profileLabel(profile: HarmonyOsProfile): String = when (profile) {
+        HarmonyOsProfile.AUTO -> "协议：自动兼容"
+        HarmonyOsProfile.HARMONY_4X -> "协议：鸿蒙 4.x"
+        HarmonyOsProfile.HARMONY_NEXT -> "协议：鸿蒙 NEXT"
+    }
+
+    private fun updateBtAutoStatus() {
+        val report = facade.compatibilityReport()
+        val trustedCount = facade.bluetoothAutoConnector.trustedDevices().size
+        val text = when {
+            !report.bluetoothAutoSupported -> "蓝牙自动回连：需 Android 8.0+ (当前 API ${report.sdkInt})"
+            trustedCount > 0 -> "蓝牙自动回连：已就绪（已信任 $trustedCount 台设备）"
+            else -> "蓝牙自动回连：首次无线扫码配对后自动启用"
+        }
+        btAutoStatusBadge.text = text
     }
 
     private fun applyState(state: HiCarSessionState, detail: String?) {
@@ -334,6 +446,7 @@ class HiCarActivity : Activity() {
                 waitingDot.background = circle(16f, FAINT)
                 waitingTitle.text = "华为 HiCar（实验性）"
                 waitingStatus.text = detail ?: "未连接"
+                qrImageView.visibility = View.GONE
                 pairingBadge.visibility = View.GONE
                 importIdentityButton.visibility = View.GONE
             }
@@ -345,6 +458,7 @@ class HiCarActivity : Activity() {
                 waitingTitle.text = "需要导入 openhc-identity.json"
                 waitingStatus.text = detail ?: "未检测到 OpenHC 车机身份凭据"
                 waitingDetail.text = "为遵守开源合规要求，仓库不内置私密凭据。\n请点击下方「导入凭据」选择本地 openhc-identity.json，或在构建时配置 openhc.identity.dir。"
+                qrImageView.visibility = View.GONE
                 pairingBadge.visibility = View.GONE
                 importIdentityButton.visibility = View.VISIBLE
             }
@@ -356,6 +470,7 @@ class HiCarActivity : Activity() {
                 waitingTitle.text = "等待华为 / 鸿蒙手机 USB 连接"
                 waitingStatus.text = detail ?: "请使用数据线连接车机 USB 接口"
                 waitingDetail.text = "支持有线 USB 投屏与原生多点触控。如手机弹出 HiCar 授权提示，请点击允许。"
+                qrImageView.visibility = View.GONE
                 pairingBadge.visibility = View.GONE
                 importIdentityButton.visibility = View.GONE
             }
@@ -366,7 +481,7 @@ class HiCarActivity : Activity() {
                 waitingDot.background = circle(16f, ACCENT)
                 waitingTitle.text = "无线 HiCar 扫码 / 蓝牙配对"
                 waitingStatus.text = detail ?: "正在准备车机热点与无线发现"
-                waitingDetail.text = "请在华为手机「设置 → 更多连接 → HiCar 智行」中扫码或输入下方配对信息；首次配对后支持蓝牙自动回连。"
+                waitingDetail.text = "请在华为手机「设置 → 更多连接 → HiCar 智行」中扫描二维码或输入 6 位连接码；退出时自动恢复车机 Wi-Fi。"
                 importIdentityButton.visibility = View.GONE
             }
 
@@ -398,21 +513,32 @@ class HiCarActivity : Activity() {
                     report.usbReason?.let { append("\n• ").append(it) }
                     report.wirelessReason?.let { append("\n• ").append(it) }
                 }
+                qrImageView.visibility = View.GONE
                 pairingBadge.visibility = View.GONE
                 importIdentityButton.visibility = View.GONE
             }
         }
+        updateBtAutoStatus()
     }
 
     private fun applyPairingInfo(info: HiCarPairingInfo) {
+        val qrBitmap = info.qrPayload?.takeIf { it.isNotBlank() }?.let {
+            HiCarQrEncoder.encodeBitmap(it, sizePx = dp(148).coerceIn(160, 280))
+        }
+        if (qrBitmap != null) {
+            qrImageView.setImageBitmap(qrBitmap)
+            qrImageView.visibility = View.VISIBLE
+        } else {
+            qrImageView.visibility = View.GONE
+        }
+
         val lines = mutableListOf<String>()
         info.pinCode?.takeIf { it.isNotBlank() }?.let { lines.add("连接码：$it") }
         info.hotspotSsid?.takeIf { it.isNotBlank() }?.let { lines.add("无线热点：$it") }
-        info.qrPayload?.takeIf { it.isNotBlank() }?.let { lines.add("配对 URI：$it") }
         if (lines.isEmpty()) {
             pairingBadge.visibility = View.GONE
         } else {
-            pairingBadge.text = lines.joinToString("\n")
+            pairingBadge.text = lines.joinToString("  ·  ")
             pairingBadge.visibility = View.VISIBLE
         }
     }
@@ -450,19 +576,6 @@ class HiCarActivity : Activity() {
                 timestampMs = event.eventTime,
             ),
         )
-    }
-
-    private fun mapWheelKey(keyCode: Int): HiCarWheelKey? = when (keyCode) {
-        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
-        KeyEvent.KEYCODE_HEADSETHOOK -> HiCarWheelKey.PLAY_PAUSE
-        KeyEvent.KEYCODE_MEDIA_NEXT -> HiCarWheelKey.NEXT
-        KeyEvent.KEYCODE_MEDIA_PREVIOUS -> HiCarWheelKey.PREVIOUS
-        KeyEvent.KEYCODE_VOICE_ASSIST,
-        KeyEvent.KEYCODE_ASSIST -> HiCarWheelKey.VOICE_ASSISTANT
-        KeyEvent.KEYCODE_CALL -> HiCarWheelKey.ANSWER_CALL
-        KeyEvent.KEYCODE_ENDCALL -> HiCarWheelKey.HANG_UP
-        KeyEvent.KEYCODE_BACK -> HiCarWheelKey.BACK
-        else -> null
     }
 
     private fun promptImportIdentity() {
@@ -608,10 +721,10 @@ class HiCarActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setBackgroundColor(BACKGROUND)
-            setPadding(dp(24), dp(24), dp(24), dp(24))
+            setPadding(dp(24), dp(18), dp(24), dp(18))
         }
 
-        // Mode selector pills (Wired USB / Wireless QR)
+        // Mode selector pills (Wired USB / Wireless QR / HarmonyOS compat)
         val modeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -626,23 +739,30 @@ class HiCarActivity : Activity() {
             updateModeButtons()
             startHiCarSession(HiCarTransportMode.WIRELESS_QR)
         }
+        profileCompatButton = capsuleButton(profileLabel(facade.harmonyOsProfile()), quiet = true, compact = true) {
+            cycleHarmonyOsProfile()
+        }
         modeRow.addView(
             modeUsbButton,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)).apply { rightMargin = dp(10) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)).apply { rightMargin = dp(8) },
         )
         modeRow.addView(
             modeWirelessButton,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)).apply { rightMargin = dp(8) },
+        )
+        modeRow.addView(
+            profileCompatButton,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)),
         )
         panel.addView(
             modeRow,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(22)
+                bottomMargin = dp(16)
             },
         )
 
-        waitingDot = View(this).apply { background = circle(16f, ACCENT) }
-        panel.addView(waitingDot, LinearLayout.LayoutParams(dp(32), dp(32)).apply { bottomMargin = dp(16) })
+        waitingDot = View(this).apply { background = circle(14f, ACCENT) }
+        panel.addView(waitingDot, LinearLayout.LayoutParams(dp(28), dp(28)).apply { bottomMargin = dp(12) })
 
         waitingTitle = TextView(this).apply {
             text = "华为 HiCar（实验性）"
@@ -662,23 +782,49 @@ class HiCarActivity : Activity() {
         panel.addView(
             waitingStatus,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(8)
+                topMargin = dp(6)
+            },
+        )
+
+        qrImageView = ImageView(this).apply {
+            visibility = View.GONE
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            background = rounded(12f, Color.WHITE)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }
+        panel.addView(
+            qrImageView,
+            LinearLayout.LayoutParams(dp(156), dp(156)).apply {
+                topMargin = dp(12)
             },
         )
 
         pairingBadge = TextView(this).apply {
             visibility = View.GONE
             setTextColor(INK)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             typeface = Typeface.MONOSPACE
             gravity = Gravity.CENTER
             background = rounded(14f, CAPSULE, stroke = 1f, strokeColor = CAPSULE_STROKE)
-            setPadding(dp(20), dp(12), dp(20), dp(12))
+            setPadding(dp(18), dp(10), dp(18), dp(10))
         }
         panel.addView(
             pairingBadge,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(16)
+                topMargin = dp(12)
+            },
+        )
+
+        btAutoStatusBadge = TextView(this).apply {
+            text = "蓝牙自动回连：初始化中"
+            setTextColor(MUTED)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            gravity = Gravity.CENTER
+        }
+        panel.addView(
+            btAutoStatusBadge,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(8)
             },
         )
 
@@ -692,7 +838,7 @@ class HiCarActivity : Activity() {
         panel.addView(
             waitingDetail,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(14)
+                topMargin = dp(10)
             },
         )
 
@@ -733,7 +879,7 @@ class HiCarActivity : Activity() {
         panel.addView(
             buttonRow,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(22)
+                topMargin = dp(18)
             },
         )
 
@@ -929,6 +1075,7 @@ class HiCarActivity : Activity() {
         const val MODE_AUTO = "auto"
 
         private const val REQ_PICK_IDENTITY = 4101
+        private const val WATCHDOG_INTERVAL_MS = 2_000L
 
         private val BACKGROUND = Color.rgb(8, 12, 19)
         private val INK = Color.rgb(241, 245, 252)
