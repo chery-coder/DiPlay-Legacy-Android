@@ -83,6 +83,7 @@ object AirPlayPersistence {
     private const val KEY_HOSTAPD_APPLE_VENDOR_IE = "hostapd_apple_vendor_ie"
     private const val KEY_SKIP_HOSTAPD_RADIO_RELOAD = "skip_hostapd_radio_reload"
     private const val KEY_CARPLAY_AUTO_DISCONNECT_BT = "carplay_auto_disconnect_bt"
+    private const val KEY_KEEP_USB_BT_STANDBY_AFTER_HANDOFF = "keep_usb_bt_standby_after_handoff"
     private const val KEY_BLUETOOTH_SOURCE = "bluetooth_source"
     private const val KEY_WIFI_FOREGROUND_TRIGGER = "wifi_foreground_trigger"
     private const val KEY_TELEPHONY_DOWNLINK_VIA_MUSIC = "telephony_downlink_via_music"
@@ -843,6 +844,14 @@ object AirPlayPersistence {
 
     fun saveCarplayAutoDisconnectBt(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_CARPLAY_AUTO_DISCONNECT_BT, enabled).apply()
+    }
+
+    /** IKX0YA: keep external USB Bluetooth dongle in standby after wireless handoff (Advanced, experimental). */
+    fun loadKeepUsbBtStandbyAfterHandoff(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_KEEP_USB_BT_STANDBY_AFTER_HANDOFF, false)
+
+    fun saveKeepUsbBtStandbyAfterHandoff(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_KEEP_USB_BT_STANDBY_AFTER_HANDOFF, enabled).apply()
     }
 
     /** Issue #343-Q1: route the call downlink through the music stream (Advanced, experimental). */

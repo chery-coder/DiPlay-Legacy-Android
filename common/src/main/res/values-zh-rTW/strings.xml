@@ -792,6 +792,8 @@
     <string name="settings_skip_hostapd_radio_reload_description">Root 熱點啟動失敗後，跳過 Wi-Fi 收音機重載（先關再開）——正常流程用重載沖掉驅動殘留。只給重載本身會把驅動弄僵的車機用，下次連線時生效。</string>
     <string name="settings_carplay_auto_disconnect_bt">連上 CarPlay 後自動斷開手機藍牙（實驗性）</string>
     <string name="settings_carplay_auto_disconnect_bt_description">無線 CarPlay 連上後，自動斷開車機原生藍牙電話及音訊通道（解決本田 DA+ 等車機來電彈出原車通話介面的問題）；工作階段結束時再把藍牙打開。僅無線連線生效，下次連線時生效。</string>
+    <string name="settings_keep_usb_bt_standby_after_handoff">交接後保持外接 USB 藍牙待機（實驗性）</string>
+    <string name="settings_keep_usb_bt_standby_after_handoff_description">無線 CarPlay 切換至 Wi-Fi 後，僅釋放藍牙引導連線，不再重設並關閉外接 USB 藍牙棒，以便意外斷線後更快自動回連。僅對外接 USB 藍牙棒生效，下次連線時生效。</string>
     <string name="settings_telephony_downlink_via_music">通話下行改走音樂流（實驗性）</string>
     <string name="settings_telephony_downlink_via_music_description">通話下行改走音樂流而不是通話流，通話模式和麥克風上行不變。僅當通話流下行無聲、而媒體音訊有聲時使用。下次連線時生效。</string>
     <string name="settings_announcement_duck_media">播報時壓低媒體音量（實驗性）</string>

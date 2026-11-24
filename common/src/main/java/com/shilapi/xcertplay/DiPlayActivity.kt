@@ -2371,6 +2371,16 @@ class DiPlayActivity : ComponentActivity() {
                 AirPlayPersistence.saveCarplayAutoDisconnectBt(this, it)
                 markReconnectNeeded()
             }
+            // IKX0YA: after wireless CarPlay hands off to Wi-Fi, release only the
+            // bootstrap RFCOMM/ACL link and keep the external USB Bluetooth dongle
+            // running in standby instead of resetting/closing it. Helps faster
+            // reconnect after unexpected drops. Applies at the next connection.
+            toggle(card, getString(R.string.settings_keep_usb_bt_standby_after_handoff),
+                getString(R.string.settings_keep_usb_bt_standby_after_handoff_description),
+                AirPlayPersistence.loadKeepUsbBtStandbyAfterHandoff(this)) {
+                AirPlayPersistence.saveKeepUsbBtStandbyAfterHandoff(this, it)
+                markReconnectNeeded()
+            }
             // Issue #343-Q1: when the call downlink is silent on the telephony stream
             // while media audio works, route just the downlink through the music stream.
             // Call mode and the microphone uplink stay unchanged; applies at the next

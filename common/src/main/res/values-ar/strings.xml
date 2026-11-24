@@ -724,6 +724,8 @@
     <string name="settings_skip_hostapd_radio_reload_description">بعد فشل بدء نقطة اتصال الجذر، يتخطى إعادة تحميل راديو Wi-Fi (إيقاف ثم تشغيل) التي تزيل عادة بقايا برنامج التشغيل. مخصص فقط للوحدات التي تؤدي فيها إعادة التحميل نفسها إلى تعطيل برنامج التشغيل؛ ويطبق عند الاتصال التالي.</string>
     <string name="settings_carplay_auto_disconnect_bt">فصل بلوتوث الهاتف تلقائيًا بعد اتصال CarPlay (تجريبي)</string>
     <string name="settings_carplay_auto_disconnect_bt_description">بعد اتصال CarPlay اللاسلكي، يفصل روابط البلوتوث الأصلية (HFP و A2DP في Honda DA+ والوحدات المماثلة) لمنع ظهور شاشة المكالمات الأصلية؛ ويُعاد تشغيل البلوتوث عند انتهاء الجلسة. لاسلكي فقط.</string>
+    <string name="settings_keep_usb_bt_standby_after_handoff">إبقاء دونجل البلوتوث USB الخارجي في وضع الاستعداد بعد التسليم (تجريبي)</string>
+    <string name="settings_keep_usb_bt_standby_after_handoff_description">بعد انتقال CarPlay اللاسلكي إلى Wi-Fi، يحرر رابط تمهيد البلوتوث فقط بدلا من إعادة ضبط وإيقاف دونجل البلوتوث USB الخارجي، لتسريع إعادة الاتصال بعد الانقطاع المفاجئ. لدونجل البلوتوث USB الخارجي فقط؛ يسري عند الاتصال التالي.</string>
     <string name="settings_telephony_downlink_via_music">توجيه الصوت الهابط للمكالمة عبر دفق الموسيقى (تجريبي)</string>
     <string name="settings_telephony_downlink_via_music_description">توجيه الصوت الهابط للمكالمة عبر دفق الموسيقى بدلا من دفق الاتصال، مع بقاء وضع المكالمة ورفع الميكروفون دون تغيير. استخدم هذا فقط إذا كان الصوت الهابط للمكالمة صامتا على دفق الاتصال بينما يعمل صوت الوسائط. يسري عند الاتصال التالي.</string>
     <string name="settings_announcement_duck_media">خفض صوت الوسائط أثناء التنبيهات الصوتية (تجريبي)</string>

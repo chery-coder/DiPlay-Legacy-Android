@@ -236,6 +236,7 @@ class CarPlayHostActivity : ComponentActivity() {
         hostapdAppleVendorIe = hostapdAppleVendorIe,
         skipHostapdRadioReload = skipHostapdRadioReload,
         carplayAutoDisconnectBt = carplayAutoDisconnectBt,
+        keepUsbBtStandbyAfterHandoff = keepUsbBtStandbyAfterHandoff,
         locationReportingEnabled = locationReportingEnabled,
         directUsbfsMode = AirPlayPersistence.loadDirectUsbfsMode(this),
     )
@@ -764,6 +765,7 @@ class CarPlayHostActivity : ComponentActivity() {
     private var hostapdAppleVendorIe = false
     private var skipHostapdRadioReload = false
     private var carplayAutoDisconnectBt = false
+    private var keepUsbBtStandbyAfterHandoff = false
     private var telephonyDownlinkViaMusic = false
     private var announcementDuckMedia = false
     private var dockBarRefrontEnabled = false
@@ -1124,6 +1126,7 @@ class CarPlayHostActivity : ComponentActivity() {
         hostapdAppleVendorIe = AirPlayPersistence.loadHostapdAppleVendorIe(this)
         skipHostapdRadioReload = AirPlayPersistence.loadSkipHostapdRadioReload(this)
         carplayAutoDisconnectBt = AirPlayPersistence.loadCarplayAutoDisconnectBt(this)
+        keepUsbBtStandbyAfterHandoff = AirPlayPersistence.loadKeepUsbBtStandbyAfterHandoff(this)
         telephonyDownlinkViaMusic = AirPlayPersistence.loadTelephonyDownlinkViaMusic(this)
         announcementDuckMedia = AirPlayPersistence.loadAnnouncementDuckMedia(this)
         dockBarRefrontEnabled = AirPlayPersistence.loadDockBarRefront(this)

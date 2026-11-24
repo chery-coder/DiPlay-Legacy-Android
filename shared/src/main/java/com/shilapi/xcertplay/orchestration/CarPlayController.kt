@@ -2438,6 +2438,17 @@ class CarPlayController(
             wirelessDiagnostic("stalled handoff: USB Bluetooth dongle is already off")
             return
         }
+        if (config.keepUsbBtStandbyAfterHandoff) {
+            wirelessDiagnostic("stalled handoff: releasing USB Bluetooth RFCOMM/ACL while keeping dongle in standby (experimental)")
+            val result = runCatching { dongle.releaseForWirelessHandoffStandby() }
+            val stillEnabled = runCatching { dongle.isEnabled() }.getOrDefault(false)
+            wirelessDiagnostic(
+                "stalled handoff: USB Bluetooth standby release ${if (result.isSuccess && stillEnabled) "complete" else "incomplete"} " +
+                    "failure=${result.exceptionOrNull()?.javaClass?.simpleName ?: "none"} stillEnabled=$stillEnabled " +
+                    "steps=${result.getOrNull() ?: "unavailable"}",
+            )
+            return
+        }
         wirelessDiagnostic("stalled handoff: orderly shutdown of USB Bluetooth RFCOMM/ACL/scan/controller to release iPhone from BT bootstrap")
         val result = runCatching { dongle.shutdownForWirelessHandoff() }
         val stillEnabled = runCatching { dongle.isEnabled() }.getOrDefault(true)

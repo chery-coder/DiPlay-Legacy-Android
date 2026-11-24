@@ -79,6 +79,8 @@ class CarPlayRuntimeConfig(
     val skipHostapdRadioReload: Boolean = false,
     /** Issue #343: auto-disconnect phone Bluetooth after wireless CarPlay connects (experimental). */
     val carplayAutoDisconnectBt: Boolean = false,
+    /** IKX0YA: keep external USB Bluetooth dongle in standby after wireless handoff (experimental). */
+    val keepUsbBtStandbyAfterHandoff: Boolean = false,
     val userspaceNetworkEnabled: Boolean = true,
     /** Issue #266: direct usbfs discovery/open for ROMs whose UsbManager list stays empty. */
     val directUsbfsMode: Boolean = false,

@@ -803,6 +803,8 @@
     <string name="settings_skip_hostapd_radio_reload_description">Root 热点启动失败后，跳过 Wi-Fi 收音机重载（先关再开）——正常流程用重载冲掉驱动残留。只给重载本身会把驱动弄僵的车机用，下次连接时生效。</string>
     <string name="settings_carplay_auto_disconnect_bt">连上 CarPlay 后自动断开手机蓝牙（实验性）</string>
     <string name="settings_carplay_auto_disconnect_bt_description">无线 CarPlay 连上后，自动断开车机原生蓝牙电话及音频通道（解决本田 DA+ 等车机来电弹出原车通话界面的问题）；会话结束时再把蓝牙打开。仅无线连接生效，下次连接时生效。</string>
+    <string name="settings_keep_usb_bt_standby_after_handoff">交接后保持外置 USB 蓝牙待机（实验性）</string>
+    <string name="settings_keep_usb_bt_standby_after_handoff_description">无线 CarPlay 切到 Wi-Fi 后，仅释放蓝牙引导链路，不再重置并关闭外置 USB 蓝牙棒，以便意外断线后更快自动回连。仅对外置 USB 蓝牙棒生效，下次连接时生效。</string>
     <string name="settings_telephony_downlink_via_music">通话下行改走音乐流（实验性）</string>
     <string name="settings_telephony_downlink_via_music_description">通话下行改走音乐流而不是通话流，通话模式和麦克风上行不变。仅当通话流下行无声、而媒体音频有声时使用。下次连接时生效。</string>
     <string name="settings_announcement_duck_media">播报时压低媒体音量（实验性）</string>
