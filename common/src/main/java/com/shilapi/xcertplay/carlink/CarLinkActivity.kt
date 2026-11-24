@@ -1,9 +1,11 @@
 package com.shilapi.xcertplay.carlink
 
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -23,6 +25,8 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import com.shilapi.xcertplay.AapAudioFocusHelper
 import com.shilapi.xcertplay.AapDiagnostics
 import com.shilapi.xcertplay.carlife.CarLifeActivity
@@ -179,7 +183,7 @@ class CarLinkActivity : Activity() {
 
         surfaceView.setOnTouchListener { view, event -> onProjectionTouch(view, event) }
 
-        startCarLinkSession()
+        checkPermissionsAndStart()
     }
 
     override fun onStop() {
@@ -223,6 +227,43 @@ class CarLinkActivity : Activity() {
             }
         }
         return super.onKeyUp(keyCode, event)
+    }
+
+    private fun checkPermissionsAndStart() {
+        val permissions = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            permissions.add(Manifest.permission.BLUETOOTH_SCAN)
+            permissions.add(Manifest.permission.BLUETOOTH_ADVERTISE)
+            permissions.add(Manifest.permission.BLUETOOTH_CONNECT)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            permissions.add(Manifest.permission.NEARBY_WIFI_DEVICES)
+        }
+        permissions.add(Manifest.permission.ACCESS_FINE_LOCATION)
+
+        val missing = permissions.filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
+
+        if (missing.isNotEmpty()) {
+            log("CarLink: requesting missing runtime permissions: $missing")
+            ActivityCompat.requestPermissions(this, missing.toTypedArray(), RC_CARLINK_PERMISSIONS)
+            return
+        }
+
+        startCarLinkSession()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == RC_CARLINK_PERMISSIONS) {
+            log("CarLink: runtime permissions callback received; starting session")
+            startCarLinkSession()
+        }
     }
 
     private fun startCarLinkSession() {
@@ -738,6 +779,7 @@ class CarLinkActivity : Activity() {
     }
 
     companion object {
+        private const val RC_CARLINK_PERMISSIONS = 0x2c01
         @Volatile
         var engineFactory: ((Context) -> CarLinkEngine)? = null
 

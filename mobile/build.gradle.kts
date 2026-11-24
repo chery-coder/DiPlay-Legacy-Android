@@ -1,4 +1,5 @@
 import com.android.build.gradle.internal.tasks.L8DexDesugarLibTask
+import java.io.File
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.util.Properties
@@ -42,6 +43,8 @@ val localIccoaSdkDir = providers.environmentVariable("ICCOA_SDK_DIR")
     ?: providers.gradleProperty("iccoa.sdk.dir").orNull?.let { file(it).canonicalFile }
     ?: localProperties.getProperty("iccoa.sdk.dir")?.trim()?.takeIf { it.isNotEmpty() }
         ?.let { file(it).canonicalFile }
+    ?: rootProject.file("auth-assets/iccoa").takeIf { it.isDirectory }?.canonicalFile
+    ?: rootProject.file(".private/iccoa").takeIf { it.isDirectory }?.canonicalFile
 
 android {
     namespace = "com.shilapi.xcertplay"
@@ -193,7 +196,10 @@ val rejectBundledCredentials by tasks.registering {
     val allowedOpenHc = localOpenHcIdentityDir?.takeIf { it.isDirectory }?.let { dir ->
         dir.resolve("openhc-identity.json").takeIf { it.isFile }?.canonicalFile?.let { setOf(it) }
     } ?: emptySet()
-    val allowed = allowedMfi + allowedOpenHc
+    val allowedIccoa = localIccoaSdkDir?.takeIf { it.isDirectory }?.let { dir ->
+        dir.resolve("icar-sdk.dex").takeIf { it.isFile }?.canonicalFile?.let { setOf(it) }
+    } ?: emptySet()
+    val allowed = allowedMfi + allowedOpenHc + allowedIccoa
     inputs.files(filesToCheck)
     doLast {
         check(allowedMfi.all { it.isFile }) { "Explicit local authentication assets are incomplete" }
@@ -240,72 +246,137 @@ tasks.register("assembleStandaloneRelease") {
     dependsOn(verifyStandaloneAuthentication, verifyReleaseSigningIdentity, "assembleRelease")
 }
 
-// Optional post-build ICCOA CarLink DEX/SO injector (NO-OP when iccoa.sdk.dir / ICCOA_SDK_DIR is unset).
-tasks.register("injectIccoaDexDebug") {
+// Automatic post-build ICCOA CarLink DEX/SO injector and re-signer.
+val injectIccoaDex by tasks.registering {
     group = "build"
-    description = "Optionally inject local icar-sdk.dex and arm64-v8a/*.so into the debug APK when iccoa.sdk.dir is configured."
-    dependsOn("assembleDebug")
-    val sdkDir = localIccoaSdkDir
-    val apkDir = layout.buildDirectory.dir("outputs/apk/debug")
-    val outDir = layout.buildDirectory.dir("outputs/apk/debug-iccoa")
+    description = "Injects local icar-sdk.dex and arm64-v8a/*.so into APKs and re-signs them with debug.keystore"
+    notCompatibleWithConfigurationCache("Modifies APK zip and executes external zipalign/apksigner tools post build")
+    onlyIf { localIccoaSdkDir != null && localIccoaSdkDir.resolve("icar-sdk.dex").isFile }
     doLast {
-        if (sdkDir == null || !sdkDir.isDirectory) {
-            logger.lifecycle("injectIccoaDexDebug: iccoa.sdk.dir / ICCOA_SDK_DIR not configured; skipping.")
+        val sdkDir = localIccoaSdkDir ?: return@doLast
+        val dexFile = sdkDir.resolve("icar-sdk.dex")
+        if (!dexFile.isFile) return@doLast
+        val dexBytes = dexFile.readBytes()
+
+        val apkRoot = layout.buildDirectory.dir("outputs/apk").get().asFile
+        val apks = (apkRoot.listFiles() ?: emptyArray())
+            .filter { it.isDirectory }
+            .flatMap { (it.listFiles() ?: emptyArray()).toList() }
+            .filter { it.isFile && it.name.endsWith(".apk") && !it.name.endsWith("-injected.apk") && !it.name.endsWith("-aligned.apk") }
+
+        if (apks.isEmpty()) {
+            logger.warn("injectIccoaDex: No APKs found in $apkRoot")
             return@doLast
         }
-        val dexFile = sdkDir.resolve("icar-sdk.dex")
-        if (!dexFile.isFile) {
-            throw GradleException("injectIccoaDexDebug: missing ${dexFile.absolutePath}")
-        }
-        val baseApk = apkDir.get().asFile.listFiles()?.firstOrNull { it.extension == "apk" }
-            ?: throw GradleException("injectIccoaDexDebug: debug APK not found in ${apkDir.get().asFile}")
-        val targetDir = outDir.get().asFile.apply { mkdirs() }
-        val injectedApk = targetDir.resolve(baseApk.nameWithoutExtension + "-iccoa-unaligned.apk")
 
-        // Determine highest existing classesN.dex index and copy all APK entries + icar-sdk.dex + arm64-v8a/*.so
-        var maxDexIndex = 1
-        ZipFile(baseApk).use { zipIn ->
-            val entries = zipIn.entries()
-            while (entries.hasMoreElements()) {
-                val name = entries.nextElement().name
-                Regex("^classes(\\d*)\\.dex$").matchEntire(name)?.let { m ->
-                    val idx = m.groupValues[1].toIntOrNull() ?: 1
-                    if (idx > maxDexIndex) maxDexIndex = idx
-                }
-            }
-            val nextDexName = "classes${maxDexIndex + 1}.dex"
-            ZipOutputStream(injectedApk.outputStream().buffered()).use { zipOut ->
-                val copyEntries = zipIn.entries()
-                while (copyEntries.hasMoreElements()) {
-                    val entry = copyEntries.nextElement()
-                    if (entry.name.startsWith("META-INF/") && (entry.name.endsWith(".SF") || entry.name.endsWith(".RSA") || entry.name.endsWith(".DSA") || entry.name == "META-INF/MANIFEST.MF")) {
-                        continue
-                    }
-                    val outEntry = ZipEntry(entry.name)
-                    if (entry.method == ZipEntry.STORED) {
-                        outEntry.method = ZipEntry.STORED
-                        outEntry.size = entry.size
-                        outEntry.compressedSize = entry.compressedSize
-                        outEntry.crc = entry.crc
-                    }
-                    zipOut.putNextEntry(outEntry)
-                    zipIn.getInputStream(entry).use { it.copyTo(zipOut) }
-                    zipOut.closeEntry()
-                }
-                zipOut.putNextEntry(ZipEntry(nextDexName))
-                dexFile.inputStream().use { it.copyTo(zipOut) }
-                zipOut.closeEntry()
+        val androidSdkDir = localProperties.getProperty("sdk.dir")?.let { file(it) }
+            ?: (System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT"))?.let { file(it) }
+            ?: file(System.getProperty("user.home")).resolve("AppData/Local/Android/Sdk")
+        val buildToolsDir = androidSdkDir.resolve("build-tools").listFiles()
+            ?.filter { it.isDirectory && it.resolve("lib/apksigner.jar").isFile }
+            ?.maxByOrNull { it.name }
+        val zipalignBin = buildToolsDir?.let { bt ->
+            listOf(bt.resolve("zipalign.exe"), bt.resolve("zipalign")).firstOrNull { it.isFile }
+        } ?: throw GradleException("Cannot find zipalign in $buildToolsDir")
+        val apksignerJar = buildToolsDir.resolve("lib/apksigner.jar")
+        val debugKeystore = file(System.getProperty("user.home")).resolve(".android/debug.keystore")
 
-                val soDir = sdkDir.resolve("arm64-v8a")
-                if (soDir.isDirectory) {
-                    soDir.listFiles()?.filter { it.isFile && it.extension == "so" }?.forEach { soFile ->
-                        zipOut.putNextEntry(ZipEntry("lib/arm64-v8a/${soFile.name}"))
-                        soFile.inputStream().use { it.copyTo(zipOut) }
-                        zipOut.closeEntry()
+        apks.forEach { apk ->
+            val isRelease = apk.parentFile?.name == "release" || apk.name.contains("release", ignoreCase = true)
+            val base = apk.name.removeSuffix(".apk")
+            val tmpInjected = File(apk.parentFile, "$base-injected.apk")
+            val tmpAligned = File(apk.parentFile, "$base-aligned.apk")
+
+            ZipFile(apk).use { zin ->
+                val entries = zin.entries().toList()
+                // Idempotency: strip stale identical injected copies
+                val staleCopies = entries.filter { e ->
+                    e.name.matches(Regex("classes\\d+\\.dex")) &&
+                        e.size == dexBytes.size.toLong() &&
+                        zin.getInputStream(e).readBytes().contentEquals(dexBytes)
+                }.map { it.name }.toSet()
+                if (staleCopies.isNotEmpty()) {
+                    logger.lifecycle(">>> [${apk.name}] Removing stale injected copy: ${staleCopies.joinToString()}")
+                }
+                val kept = entries.filter { it.name !in staleCopies }
+                val existing = kept.map { it.name }.toSet()
+                var n = 2
+                while (existing.contains("classes$n.dex")) n++
+                val nextDexName = "classes$n.dex"
+
+                tmpInjected.outputStream().buffered().let { bos ->
+                    ZipOutputStream(bos).use { zout ->
+                        for (e in kept) {
+                            val fn = e.name
+                            if (fn.startsWith("META-INF/") && (
+                                fn.endsWith(".RSA") || fn.endsWith(".SF") || fn.endsWith(".MF") ||
+                                fn.endsWith(".DSA") || fn.endsWith(".EC")
+                            )) continue
+                            val data = zin.getInputStream(e).readBytes()
+                            val ne = ZipEntry(fn)
+                            ne.method = e.method
+                            ne.size = e.size
+                            ne.crc = e.crc
+                            ne.time = e.time
+                            if (e.method == ZipEntry.STORED) ne.compressedSize = e.size
+                            zout.putNextEntry(ne)
+                            zout.write(data)
+                        }
+                        val de = ZipEntry(nextDexName)
+                        de.method = ZipEntry.DEFLATED
+                        zout.putNextEntry(de)
+                        zout.write(dexBytes)
+                        zout.closeEntry()
+
+                        val soDir = sdkDir.resolve("arm64-v8a")
+                        if (soDir.isDirectory) {
+                            soDir.listFiles()?.filter { it.isFile && it.extension == "so" }?.forEach { soFile ->
+                                val soEntry = ZipEntry("lib/arm64-v8a/${soFile.name}")
+                                soEntry.method = ZipEntry.DEFLATED
+                                zout.putNextEntry(soEntry)
+                                soFile.inputStream().use { it.copyTo(zout) }
+                                zout.closeEntry()
+                            }
+                        }
                     }
                 }
+                logger.lifecycle(">>> [${apk.name}] Injected $nextDexName (${dexFile.length()} bytes)")
             }
-            logger.lifecycle("injectIccoaDexDebug: injected ${dexFile.name} as $nextDexName -> ${injectedApk.absolutePath}")
+
+            // zipalign
+            val alignProc = ProcessBuilder(zipalignBin.absolutePath, "-p", "-f", "4", tmpInjected.absolutePath, tmpAligned.absolutePath).inheritIO().start()
+            val alignExit = alignProc.waitFor()
+            check(alignExit == 0) { "zipalign failed with exit code $alignExit" }
+
+            // re-sign
+            val signArgs = if (debugKeystore.isFile) {
+                listOf(
+                    "--ks", debugKeystore.absolutePath,
+                    "--ks-key-alias", "androiddebugkey",
+                    "--ks-pass", "pass:android",
+                    "--key-pass", "pass:android"
+                )
+            } else null
+
+            if (signArgs != null) {
+                val signCmd = listOf("java", "-jar", apksignerJar.absolutePath, "sign") +
+                    signArgs + listOf("--out", apk.absolutePath, tmpAligned.absolutePath)
+                val signProc = ProcessBuilder(signCmd).inheritIO().start()
+                val signExit = signProc.waitFor()
+                check(signExit == 0) { "apksigner failed with exit code $signExit" }
+                logger.lifecycle(">>> Injected and re-signed ${apk.absolutePath}")
+            } else {
+                logger.warn(">>> debug.keystore not found; leaving aligned APK")
+                tmpAligned.copyTo(apk, overwrite = true)
+            }
+            tmpInjected.delete()
+            tmpAligned.delete()
         }
     }
+}
+
+afterEvaluate {
+    tasks.matching {
+        it.name in setOf("assembleDebug", "assembleStandaloneDebug")
+    }.configureEach { finalizedBy(injectIccoaDex) }
 }

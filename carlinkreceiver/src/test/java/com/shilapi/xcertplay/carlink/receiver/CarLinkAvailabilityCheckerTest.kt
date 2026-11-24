@@ -61,4 +61,18 @@ class CarLinkAvailabilityCheckerTest {
         assertEquals("com.iccoa.icar.ICarManager", result.sdkEntryClass)
         assertEquals(CarLinkUnavailableReason.NONE, result.unavailableReason)
     }
+
+    @Test
+    fun returnsAvailableWhenArm64AndUCarAdapterPresent() {
+        val checker = CarLinkAvailabilityChecker(
+            abiProvider = { arrayOf("arm64-v8a") },
+            sdkClassProbe = { it == "com.ucar.vehiclesdk.UCarAdapter" },
+        )
+        val result = checker.check()
+        assertTrue(result.isAvailable)
+        assertTrue(result.hasArm64Abi)
+        assertTrue(result.sdkPresent)
+        assertEquals("com.ucar.vehiclesdk.UCarAdapter", result.sdkEntryClass)
+        assertEquals(CarLinkUnavailableReason.NONE, result.unavailableReason)
+    }
 }

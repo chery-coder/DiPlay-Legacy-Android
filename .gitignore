@@ -29,6 +29,7 @@ Thumbs.db
 # Local beta credentials and release signing (never commit)
 .private/
 auth-assets/
+stubs/
 *.jks
 *.keystore
 release-signing.properties
@@ -42,6 +43,7 @@ release-signing.properties
 *.key
 *.apk
 *.aab
+*.dex
 
 # Pinned libopus dependency retrieved by scripts/prepare-libopus.py
 /shared/src/main/jni/libopus/

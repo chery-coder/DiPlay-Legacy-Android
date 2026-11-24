@@ -107,3 +107,8 @@ LOCAL_C_INCLUDES := $(LOCAL_PATH)/lwip_port \
 LOCAL_CFLAGS := -O2 -Wno-unused-parameter -Wno-sign-compare
 LOCAL_LDLIBS := -llog
 include $(BUILD_SHARED_LIBRARY)
+
+include $(CLEAR_VARS)
+LOCAL_MODULE := usbio
+LOCAL_SRC_FILES := iccoa_usbio_stub.c
+include $(BUILD_SHARED_LIBRARY)

@@ -65,6 +65,7 @@ class CarLinkAvailabilityChecker(
 
     companion object {
         val DEFAULT_SDK_ENTRY_CLASSES: List<String> = listOf(
+            "com.ucar.vehiclesdk.UCarAdapter",
             "com.iccoa.carlink.CarLinkManager",
             "com.iccoa.icar.ICarManager",
             "com.iccoa.sdk.ICarLinkSdk",

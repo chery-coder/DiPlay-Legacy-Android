@@ -12,6 +12,8 @@ import android.view.Surface
 import com.shilapi.xcertplay.carlink.contract.CarLinkAudioChannel
 import com.shilapi.xcertplay.carlink.contract.CarLinkConfig
 import com.shilapi.xcertplay.carlink.contract.CarLinkTouchEvent
+import java.lang.reflect.Proxy
+import java.util.Random
 
 /**
  * Low-level bridge between [CarLinkSessionManager] and the externally injected ICCOA SDK
@@ -91,6 +93,13 @@ class ReflectiveCarLinkSdkBridge(
     private var sdkInstance: Any? = null
     private var sdkClass: Class<*>? = null
     private var listener: CarLinkSdkBridge.Listener? = null
+    private var isUCarAdapter: Boolean = false
+    @Volatile
+    private var initializingUCar: Boolean = false
+    @Volatile
+    private var sdkReady: Boolean = false
+    @Volatile
+    private var pendingAdvertising: Boolean = false
 
     override fun initialize(config: CarLinkConfig, listener: CarLinkSdkBridge.Listener): Boolean {
         this.listener = listener
@@ -107,6 +116,9 @@ class ReflectiveCarLinkSdkBridge(
         return runCatching {
             val clazz = Class.forName(targetClassName)
             sdkClass = clazz
+            if (targetClassName == "com.ucar.vehiclesdk.UCarAdapter") {
+                return@runCatching initUCarAdapter(clazz, config, listener)
+            }
             sdkInstance = instantiateSdk(clazz, context)
             listener.onLog(
                 "ReflectiveCarLinkSdkBridge: initialized $targetClassName " +
@@ -124,14 +136,194 @@ class ReflectiveCarLinkSdkBridge(
         }
     }
 
+    private fun initUCarAdapter(
+        clazz: Class<*>,
+        config: CarLinkConfig,
+        listener: CarLinkSdkBridge.Listener,
+    ): Boolean {
+        if (initializingUCar) {
+            listener.onLog("ReflectiveCarLinkSdkBridge: initUCarAdapter already in progress; ignoring duplicate call")
+            return true
+        }
+        if (sdkReady) {
+            listener.onLog("ReflectiveCarLinkSdkBridge: UCarAdapter already initialized and ready")
+            return true
+        }
+        initializingUCar = true
+        isUCarAdapter = true
+        val instance = runCatching {
+            clazz.getMethod("getInstance").invoke(null)
+        }.getOrNull() ?: clazz.getDeclaredConstructor().newInstance()
+        sdkInstance = instance
+
+        // 1. Register ICarConnectListener proxy
+        val connectListenerClass = Class.forName("com.ucar.vehiclesdk.ICarConnectListener")
+        val connectProxy = Proxy.newProxyInstance(
+            connectListenerClass.classLoader,
+            arrayOf(connectListenerClass),
+        ) { _, method, args ->
+            when (method.name) {
+                "onPinCode" -> {
+                    val pin = args?.getOrNull(0)?.toString().orEmpty()
+                    val carName = args?.getOrNull(1)?.toString().orEmpty()
+                    listener.onLog("ReflectiveCarLinkSdkBridge: onPinCode($pin, carName=$carName)")
+                    listener.onPairingCodeGenerated(pin)
+                    null
+                }
+                "onConnectStateChanged" -> {
+                    val deviceId = args?.getOrNull(0)?.toString().orEmpty()
+                    val state = args?.getOrNull(1) as? Int ?: 0
+                    val param = args?.getOrNull(2) as? Int ?: 0
+                    listener.onLog("ReflectiveCarLinkSdkBridge: onConnectStateChanged(state=$state, param=$param, device=$deviceId)")
+                    when (state) {
+                        1 -> listener.onNativeStateChanged(CarLinkSdkBridge.NATIVE_STATE_DISCONNECTED, "disconnected")
+                        2 -> listener.onNativeStateChanged(CarLinkSdkBridge.NATIVE_STATE_CONNECTING, "connected")
+                        3 -> listener.onNativeError(param, "ICCOA connection failed: $param")
+                        4 -> {
+                            listener.onNativeStateChanged(CarLinkSdkBridge.NATIVE_STATE_PROJECTING, "wfd_ready")
+                            listener.onFirstFrameRendered()
+                        }
+                        5 -> listener.onNativeStateChanged(CarLinkSdkBridge.NATIVE_STATE_CONNECTING, "wfd_stopped")
+                        else -> listener.onNativeStateChanged(CarLinkSdkBridge.NATIVE_STATE_ADVERTISING, "state=$state param=$param")
+                    }
+                    null
+                }
+                "onConnectingProgress" -> {
+                    val progress = args?.getOrNull(1) as? Int ?: 0
+                    listener.onLog("ReflectiveCarLinkSdkBridge: connecting progress $progress%")
+                    null
+                }
+                "onSelectWorkMode" -> {
+                    runCatching {
+                        val wmClass = Class.forName("com.ucar.vehiclesdk.UCarCommon\$WorkMode")
+                        wmClass.getField("NORMAL_CAST").get(null)
+                    }.getOrNull()
+                }
+                "toString" -> "UCarConnectListenerProxy"
+                "hashCode" -> 1
+                "equals" -> args?.getOrNull(0) === this
+                else -> null
+            }
+        }
+        runCatching {
+            clazz.getMethod("registerCarConnectListener", connectListenerClass).invoke(instance, connectProxy)
+        }
+
+        // 2. Build UCarConfig
+        val builderClass = Class.forName("com.ucar.vehiclesdk.UCarConfig\$Builder")
+        var builder = builderClass.getDeclaredConstructor().newInstance()
+        fun setBuilderVal(name: String, type: Class<*>, value: Any?) {
+            runCatching {
+                val m = builderClass.getMethod(name, type)
+                builder = m.invoke(builder, value) ?: builder
+            }
+        }
+        val carBrMac = ByteArray(6).apply {
+            Random().nextBytes(this)
+            this[0] = (this[0].toInt() and 0xFE or 0x02).toByte()
+        }
+        setBuilderVal("setCarBrMac", ByteArray::class.java, carBrMac)
+        setBuilderVal("setDpi", Int::class.javaPrimitiveType!!, 320)
+        setBuilderVal("setRealDpi", Int::class.javaPrimitiveType!!, 320)
+        setBuilderVal("setFps", Int::class.javaPrimitiveType!!, config.fps.coerceIn(15, 60))
+        setBuilderVal("setScreenWidth", Int::class.javaPrimitiveType!!, config.canvas.width.coerceAtLeast(1))
+        setBuilderVal("setScreenHeight", Int::class.javaPrimitiveType!!, config.canvas.height.coerceAtLeast(1))
+        setBuilderVal("setVideoDisplayWidth", Int::class.javaPrimitiveType!!, config.canvas.width.coerceAtLeast(1))
+        setBuilderVal("setVideoDisplayHeight", Int::class.javaPrimitiveType!!, config.canvas.height.coerceAtLeast(1))
+        setBuilderVal("setSupportP2P", Boolean::class.javaPrimitiveType!!, true)
+        setBuilderVal("setSupportSoftAP", Boolean::class.javaPrimitiveType!!, false)
+        setBuilderVal("setSupportCamera", Boolean::class.javaPrimitiveType!!, false)
+        setBuilderVal("setSupportHevc", Boolean::class.javaPrimitiveType!!, false)
+        setBuilderVal("setSupportMic", Boolean::class.javaPrimitiveType!!, true)
+        runCatching {
+            val wmBuilderClass = Class.forName("com.ucar.vehiclesdk.UCarCommon\$WorkMode\$Builder")
+            var wmB = wmBuilderClass.getDeclaredConstructor().newInstance()
+            wmB = wmBuilderClass.getMethod("setSupportNormalCast", Boolean::class.javaPrimitiveType).invoke(wmB, true) ?: wmB
+            val wm = wmBuilderClass.getMethod("build").invoke(wmB)
+            val wmClass = Class.forName("com.ucar.vehiclesdk.UCarCommon\$WorkMode")
+            setBuilderVal("setSupportedWorkModes", wmClass, wm)
+        }
+        val uCarConfig = builderClass.getMethod("build").invoke(builder)
+
+        // 3. Register ICarInitCallback proxy
+        val initCbClass = Class.forName("com.ucar.vehiclesdk.ICarInitCallback")
+        val initProxy = Proxy.newProxyInstance(
+            initCbClass.classLoader,
+            arrayOf(initCbClass),
+        ) { _, method, args ->
+            when (method.name) {
+                "onInitSuccess" -> {
+                    listener.onLog("ReflectiveCarLinkSdkBridge: UCarAdapter onInitSuccess()")
+                    initializingUCar = false
+                    sdkReady = true
+                    if (pendingAdvertising) {
+                        pendingAdvertising = false
+                        runCatching {
+                            val ok = clazz.getMethod("startAdvertise").invoke(instance) as? Boolean ?: true
+                            listener.onLog("ReflectiveCarLinkSdkBridge: deferred startAdvertise() = $ok")
+                            listener.onNativeStateChanged(CarLinkSdkBridge.NATIVE_STATE_ADVERTISING, "advertising")
+                        }
+                    } else {
+                        listener.onNativeStateChanged(CarLinkSdkBridge.NATIVE_STATE_ADVERTISING, "advertising")
+                    }
+                    null
+                }
+                "onInitFailed" -> {
+                    val code = args?.getOrNull(0) as? Int ?: -1
+                    listener.onLog("ReflectiveCarLinkSdkBridge: UCarAdapter onInitFailed($code)")
+                    initializingUCar = false
+                    sdkReady = false
+                    listener.onNativeError(code, "UCarAdapter init failed: $code")
+                    null
+                }
+                "toString" -> "UCarInitCallbackProxy"
+                else -> null
+            }
+        }
+
+        // 4. Resolve Context & call adapter.init(...)
+        val appContext = context?.applicationContext ?: runCatching {
+            val activityThread = Class.forName("android.app.ActivityThread")
+            activityThread.getMethod("currentApplication").invoke(null) as? Context
+        }.getOrNull()
+
+        if (appContext == null) {
+            listener.onLog("ReflectiveCarLinkSdkBridge: failed to resolve Application context for UCarAdapter.init")
+            return false
+        }
+
+        val initMethod = clazz.getMethod("init", Context::class.java, uCarConfig.javaClass, initCbClass)
+        val posted = initMethod.invoke(instance, appContext, uCarConfig, initProxy) as? Boolean ?: true
+        listener.onLog("ReflectiveCarLinkSdkBridge: UCarAdapter.init() submitted = $posted")
+        return posted
+    }
+
     override fun startAdvertising(deviceName: String, pinCode: String): Boolean {
         listener?.onLog("ReflectiveCarLinkSdkBridge: startAdvertising(device=$deviceName, ble+p2p)")
+        if (isUCarAdapter) {
+            val clazz = sdkClass ?: return false
+            val target = sdkInstance ?: return false
+            if (!sdkReady) {
+                listener?.onLog("ReflectiveCarLinkSdkBridge: startAdvertising deferred until UCarAdapter onInitSuccess()")
+                pendingAdvertising = true
+                return true
+            }
+            return runCatching {
+                clazz.getMethod("startAdvertise").invoke(target) as? Boolean ?: true
+            }.getOrDefault(false)
+        }
         invokeOptional("startAdvertising", arrayOf(String::class.java, String::class.java), arrayOf(deviceName, pinCode))
         return sdkInstance != null
     }
 
     override fun stopAdvertising() {
         listener?.onLog("ReflectiveCarLinkSdkBridge: stopAdvertising()")
+        if (isUCarAdapter) {
+            val clazz = sdkClass ?: return
+            val target = sdkInstance ?: return
+            runCatching { clazz.getMethod("stopAdvertise").invoke(target) }
+            return
+        }
         invokeOptional("stopAdvertising", emptyArray(), emptyArray())
     }
 
@@ -139,6 +331,16 @@ class ReflectiveCarLinkSdkBridge(
         val androidSurface = surface as? Surface
         if (androidSurface == null) {
             listener?.onLog("ReflectiveCarLinkSdkBridge: ignoring non-Surface handle")
+            return
+        }
+        if (isUCarAdapter) {
+            val clazz = sdkClass ?: return
+            val target = sdkInstance ?: return
+            runCatching {
+                val m = clazz.getMethod("startCast", Surface::class.java, Int::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!)
+                val ok = m.invoke(target, androidSurface, width, height) as? Boolean ?: true
+                listener?.onLog("ReflectiveCarLinkSdkBridge: UCarAdapter.startCast(${width}x$height) = $ok")
+            }
             return
         }
         invokeOptional(
@@ -149,15 +351,47 @@ class ReflectiveCarLinkSdkBridge(
     }
 
     override fun stopRendering() {
+        if (isUCarAdapter) {
+            val clazz = sdkClass ?: return
+            val target = sdkInstance ?: return
+            runCatching { clazz.getMethod("pauseCast").invoke(target) }
+            return
+        }
         invokeOptional("stopRendering", emptyArray(), emptyArray())
     }
 
     override fun detachSurface() {
+        if (isUCarAdapter) {
+            val clazz = sdkClass ?: return
+            val target = sdkInstance ?: return
+            runCatching { clazz.getMethod("pauseCast").invoke(target) }
+            return
+        }
         invokeOptional("detachSurface", emptyArray(), emptyArray())
     }
 
     override fun sendUibcTouch(event: CarLinkTouchEvent, encodedPacket: ByteArray): Boolean {
         if (sdkInstance == null) return false
+        if (isUCarAdapter) {
+            val clazz = sdkClass ?: return false
+            val target = sdkInstance ?: return false
+            return runCatching {
+                val count = event.pointers.size.coerceAtLeast(1)
+                val trackIds = IntArray(count) { i -> event.pointers.getOrNull(i)?.id ?: 0 }
+                val xs = IntArray(count) { i -> event.pointers.getOrNull(i)?.x ?: 0 }
+                val ys = IntArray(count) { i -> event.pointers.getOrNull(i)?.y ?: 0 }
+                val action = event.action.wireCode
+                val m = clazz.getMethod(
+                    "sendTouchEvent",
+                    Int::class.javaPrimitiveType!!,
+                    Int::class.javaPrimitiveType!!,
+                    IntArray::class.java,
+                    IntArray::class.java,
+                    IntArray::class.java,
+                )
+                m.invoke(target, action, count, trackIds, xs, ys) as? Boolean ?: true
+            }.getOrDefault(false)
+        }
         return invokeOptional(
             "sendUibcTouch",
             arrayOf(ByteArray::class.java),
@@ -167,6 +401,14 @@ class ReflectiveCarLinkSdkBridge(
 
     override fun sendKeyEvent(keyCode: Int, action: Int): Boolean {
         if (sdkInstance == null) return false
+        if (isUCarAdapter) {
+            val clazz = sdkClass ?: return false
+            val target = sdkInstance ?: return false
+            return runCatching {
+                val m = clazz.getMethod("sendKeyEvent", Int::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!)
+                m.invoke(target, keyCode, action) as? Boolean ?: true
+            }.getOrDefault(false)
+        }
         return invokeOptional(
             "sendKeyEvent",
             arrayOf(Int::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!),
@@ -198,6 +440,22 @@ class ReflectiveCarLinkSdkBridge(
     }
 
     override fun release() {
+        if (isUCarAdapter) {
+            val clazz = sdkClass
+            val target = sdkInstance
+            if (clazz != null && target != null) {
+                runCatching { clazz.getMethod("pauseCast").invoke(target) }
+                runCatching { clazz.getMethod("stopAdvertise").invoke(target) }
+                runCatching { clazz.getMethod("disconnect").invoke(target) }
+                runCatching { clazz.getMethod("deInit").invoke(target) }
+            }
+            sdkInstance = null
+            sdkClass = null
+            isUCarAdapter = false
+            sdkReady = false
+            pendingAdvertising = false
+            return
+        }
         invokeOptional("release", emptyArray(), emptyArray())
         sdkInstance = null
         sdkClass = null
