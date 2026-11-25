@@ -28,13 +28,36 @@ data class HiCarIdentity(
     val bluetoothMac: String?,
     val credentialField: String,
     val rawJson: String,
+    val subModelId: String = DEFAULT_SUB_MODEL_ID,
+    val ability: Int = DEFAULT_ABILITY,
 ) {
     /** Safe, redacted summary suitable for diagnostic reports and UI status text. */
     fun redactedSummary(): String {
         val maskedDevice = if (deviceId.length <= 4) "****" else "${deviceId.take(2)}***${deviceId.takeLast(2)}"
-        return "modelId=$modelId, deviceId=$maskedDevice, manufacturer=$manufacturer, model=$modelName, cred=$credentialField"
+        return "modelId=$modelId, subModelId=$subModelId, deviceId=$maskedDevice, manufacturer=$manufacturer, model=$modelName, ability=$ability, cred=$credentialField"
+    }
+
+    companion object {
+        const val DEFAULT_SUB_MODEL_ID = "00"
+        const val DEFAULT_ABILITY = 6
     }
 }
+
+/**
+ * Public discovery parameters parsed from an upstream OpenHC / Huawei HiCar connection QR URI
+ * (`hicar://car/connect?devicename=...&mac=...&moduleid=...&submoduleid=...&pin=...&ability=...`).
+ *
+ * Note: QR URIs carry public discovery parameters only and never contain private auth keys or
+ * certificates required for full HiCar mutual authentication.
+ */
+data class ParsedHiCarConnectQr(
+    val deviceName: String,
+    val mac: String?,
+    val moduleId: String,
+    val subModelId: String,
+    val pin: String?,
+    val ability: Int,
+)
 
 enum class IdentitySource {
     USER_IMPORTED,
@@ -197,7 +220,7 @@ class HiCarIdentityStore(
             val deviceId = firstNonBlank(obj, "deviceId", "device_id", "carDeviceId", "id")
                 ?: return IdentityLoadResult.InvalidIdentity(source, "缺少必填字段: deviceId")
 
-            val modelId = firstNonBlank(obj, "modelId", "model_id", "productId", "product_id")
+            val modelId = firstNonBlank(obj, "modelId", "model_id", "moduleid", "moduleId", "productId", "product_id")
                 ?: return IdentityLoadResult.InvalidIdentity(source, "缺少必填字段: modelId")
 
             val matchedCred = CREDENTIAL_KEYS.firstOrNull { key ->
@@ -213,8 +236,12 @@ class HiCarIdentityStore(
             )
 
             val manufacturer = firstNonBlank(obj, "manufacturer", "brand", "vendor") ?: "DiPlay"
-            val modelName = firstNonBlank(obj, "modelName", "model_name", "deviceName", "name") ?: "DiPlay HeadUnit"
-            val brMac = firstNonBlank(obj, "brMac", "br_mac", "bluetoothMac", "btMac")
+            val modelName = firstNonBlank(obj, "modelName", "model_name", "deviceName", "devicename", "name") ?: "DiPlay HeadUnit"
+            val brMac = firstNonBlank(obj, "brMac", "br_mac", "bluetoothMac", "btMac", "mac")?.uppercase()
+            val subModelId = firstNonBlank(obj, "subModelId", "sub_model_id", "submoduleid", "subModuleId")
+                ?: HiCarIdentity.DEFAULT_SUB_MODEL_ID
+            val ability = obj.optInt("ability", HiCarIdentity.DEFAULT_ABILITY)
+                .takeIf { it > 0 } ?: HiCarIdentity.DEFAULT_ABILITY
 
             return IdentityLoadResult.Loaded(
                 identity = HiCarIdentity(
@@ -225,8 +252,50 @@ class HiCarIdentityStore(
                     bluetoothMac = brMac,
                     credentialField = matchedCred,
                     rawJson = trimmed,
+                    subModelId = subModelId,
+                    ability = ability,
                 ),
                 source = source,
+            )
+        }
+
+        /**
+         * Parses an upstream OpenHC / Huawei HiCar QR URI:
+         * `hicar://car/connect?devicename=OpenHC&mac=60:45:2E:6E:9D:FC&moduleid=000480&submoduleid=00&pin=591355&ability=6`
+         */
+        fun parseConnectQrUri(uri: String): ParsedHiCarConnectQr? {
+            val trimmed = uri.trim()
+            if (!trimmed.startsWith("hicar://car/connect?", ignoreCase = true)) {
+                return null
+            }
+            val query = trimmed.substringAfter('?', "")
+            if (query.isEmpty()) return null
+            val params = mutableMapOf<String, String>()
+            for (pair in query.split('&')) {
+                val idx = pair.indexOf('=')
+                if (idx <= 0) continue
+                val key = pair.substring(0, idx).lowercase()
+                val rawVal = pair.substring(idx + 1)
+                val decoded = runCatching {
+                    java.net.URLDecoder.decode(rawVal, "UTF-8")
+                }.getOrDefault(rawVal).trim()
+                if (decoded.isNotEmpty()) {
+                    params[key] = decoded
+                }
+            }
+            val moduleId = params["moduleid"] ?: return null
+            val deviceName = params["devicename"] ?: "OpenHC"
+            val mac = params["mac"]?.uppercase()
+            val subModelId = params["submoduleid"] ?: HiCarIdentity.DEFAULT_SUB_MODEL_ID
+            val pin = params["pin"]
+            val ability = params["ability"]?.toIntOrNull()?.takeIf { it > 0 } ?: HiCarIdentity.DEFAULT_ABILITY
+            return ParsedHiCarConnectQr(
+                deviceName = deviceName,
+                mac = mac,
+                moduleId = moduleId,
+                subModelId = subModelId,
+                pin = pin,
+                ability = ability,
             )
         }
 

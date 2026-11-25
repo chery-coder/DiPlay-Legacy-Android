@@ -7,6 +7,7 @@ package com.shilapi.xcertplay.hicarreceiver
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -114,5 +115,18 @@ class HiCarIdentityStoreTest {
         assertFalse("Secret must not appear in redacted summary", summary.contains(secret))
         assertFalse("Full deviceId should be masked", summary.contains("HC-DEV-9876543210"))
         assertTrue(summary.contains("modelId=00010002"))
+    }
+
+    @Test
+    fun parsesUpstreamOpenHcConnectQrUri() {
+        val uri = "hicar://car/connect?devicename=OpenHC&mac=60:45:2E:6E:9D:FC&moduleid=000480&submoduleid=00&pin=591355&ability=6"
+        val parsed = HiCarIdentityStore.parseConnectQrUri(uri)
+        assertNotNull(parsed)
+        assertEquals("OpenHC", parsed?.deviceName)
+        assertEquals("60:45:2E:6E:9D:FC", parsed?.mac)
+        assertEquals("000480", parsed?.moduleId)
+        assertEquals("00", parsed?.subModelId)
+        assertEquals("591355", parsed?.pin)
+        assertEquals(6, parsed?.ability)
     }
 }

@@ -155,13 +155,14 @@ class HiCarWirelessTransport(
         activeCallback = callback
 
         val pin = pinGenerator()
-        val btMac = bluetoothMacOverride?.takeIf { it.isNotBlank() } ?: identity.bluetoothMac
+        val btMac = (bluetoothMacOverride?.takeIf { it.isNotBlank() } ?: identity.bluetoothMac)?.uppercase()
         val qrPayload = buildQrPayload(
-            modelId = identity.modelId,
-            ssid = ssid,
-            pinCode = pin,
+            deviceName = identity.modelName,
             bluetoothMac = btMac,
-            protocolVersion = handshake.protocolVersion,
+            modelId = identity.modelId,
+            subModelId = identity.subModelId,
+            pinCode = pin,
+            ability = identity.ability,
         )
 
         val info = HiCarPairingInfo(
@@ -192,21 +193,37 @@ class HiCarWirelessTransport(
     }
 
     companion object {
+        /**
+         * Builds the standard Huawei HiCar / upstream OpenHC connection QR URI:
+         * `hicar://car/connect?devicename=<name>&mac=<BT_MAC>&moduleid=<6-digit>&submoduleid=<2-digit>&pin=<6-digit>&ability=<mask>`
+         */
         fun buildQrPayload(
-            modelId: String,
-            ssid: String,
-            pinCode: String,
+            deviceName: String = "OpenHC",
             bluetoothMac: String? = null,
-            protocolVersion: String = "3.0-auto-hm4x",
+            modelId: String,
+            subModelId: String = HiCarIdentity.DEFAULT_SUB_MODEL_ID,
+            pinCode: String,
+            ability: Int = HiCarIdentity.DEFAULT_ABILITY,
         ): String {
-            val sb = StringBuilder("hicar://pair?")
-            sb.append("model=").append(modelId)
-            sb.append("&ssid=").append(ssid)
-            sb.append("&pin=").append(pinCode)
-            sb.append("&ver=").append(protocolVersion)
-            if (!bluetoothMac.isNullOrBlank()) {
-                sb.append("&bt=").append(bluetoothMac)
+            val safeName = runCatching {
+                java.net.URLEncoder.encode(deviceName.trim().ifEmpty { "OpenHC" }, "UTF-8").replace("+", "%20")
+            }.getOrDefault("OpenHC")
+            val normalizedMac = bluetoothMac?.trim()?.uppercase().orEmpty()
+            val normalizedModuleId = modelId.trim().let { raw ->
+                if (raw.length >= 6) raw.take(6) else raw.padStart(6, '0')
             }
+            val normalizedSubModuleId = subModelId.trim().ifEmpty { HiCarIdentity.DEFAULT_SUB_MODEL_ID }
+                .let { raw -> if (raw.length >= 2) raw.take(2) else raw.padStart(2, '0') }
+
+            val sb = StringBuilder("hicar://car/connect?")
+            sb.append("devicename=").append(safeName)
+            if (normalizedMac.isNotEmpty()) {
+                sb.append("&mac=").append(normalizedMac)
+            }
+            sb.append("&moduleid=").append(normalizedModuleId)
+            sb.append("&submoduleid=").append(normalizedSubModuleId)
+            sb.append("&pin=").append(pinCode.trim())
+            sb.append("&ability=").append(ability.coerceAtLeast(1))
             return sb.toString()
         }
     }

@@ -127,7 +127,10 @@ class HiCarTransportTest {
         val pairing = cbHigh.lastPairingInfo
         assertNotNull(pairing)
         assertEquals("112233", pairing?.pinCode)
-        assertTrue(pairing?.qrPayload?.startsWith("hicar://pair?") == true)
+        assertEquals(
+            "hicar://car/connect?devicename=HeadUnit&mac=AA:BB:CC:DD:EE:FF&moduleid=000100&submoduleid=00&pin=112233&ability=6",
+            pairing?.qrPayload,
+        )
 
         // Verify ZXing QR matrix generation works on pure JVM.
         val matrix = HiCarQrEncoder.encodeMatrix(pairing!!.qrPayload!!, sizePx = 128)
