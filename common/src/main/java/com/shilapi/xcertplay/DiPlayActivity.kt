@@ -959,12 +959,17 @@ class DiPlayActivity : ComponentActivity() {
         })
         content.addView(headerRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        // 2. Dual Service Cards (CarLife+ & Android Auto)
-        val cardsRow = if (wide) row().apply { isBaselineAligned = false } else column()
-        val cardPad = dp(if (isUltraCompact) 10 else if (isCompact) 12 else 20)
-        val tileDim = dp(if (isUltraCompact) 34 else if (isCompact) 38 else 44)
+        // 2. 4-Mode Service Cards (2x2 Grid on landscape/wide, vertical stack on portrait)
+        val cardsRow = (if (wide) row().apply { isBaselineAligned = false } else column()).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+        }
+        val cardPad = dp(if (isUltraCompact) 10 else if (isCompact) 12 else 14)
+        val tileDim = dp(if (isUltraCompact) 32 else if (isCompact) 36 else 40)
         val tilePad = dp(if (isUltraCompact) 6 else 7)
-        val btnH = dp(if (isUltraCompact) 36 else if (isCompact) 38 else 46)
+        val btnH = dp(if (isUltraCompact) 34 else if (isCompact) 36 else 42)
 
         // CARD A: Baidu CarLife+
         val cardCarLife = card().apply {
@@ -1009,25 +1014,24 @@ class DiPlayActivity : ComponentActivity() {
             h.addView(meta, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(h)
 
-            // Features Checklist
-            addView(space(if (isUltraCompact) 4 else if (isCompact) 6 else 14))
-            val featSize = if (isUltraCompact) 10 else if (isCompact) 11 else 13
-            val featPad = dp(if (isUltraCompact) 1 else 1)
-            addView(label("✓ " + getString(R.string.onboarding_android_feat1), featSize, MUTED).apply {
-                setPadding(0, featPad, 0, featPad)
-            })
-            addView(label("✓ " + getString(R.string.onboarding_android_feat2), featSize, MUTED).apply {
-                setPadding(0, featPad, 0, featPad)
-            })
-            addView(label("✓ " + getString(R.string.onboarding_android_feat3), featSize, MUTED).apply {
-                setPadding(0, featPad, 0, featPad)
-            })
+            // Features Checklist (compact in landscape 2x2 so all 4 cards fit comfortably)
+            if (!wide || shDp >= 560) {
+                addView(space(if (isUltraCompact) 4 else if (isCompact) 6 else 8))
+                val featSize = if (isUltraCompact) 10 else if (isCompact) 11 else 12
+                val featPad = dp(1)
+                addView(label("✓ " + getString(R.string.onboarding_android_feat1), featSize, MUTED).apply {
+                    setPadding(0, featPad, 0, featPad)
+                })
+                addView(label("✓ " + getString(R.string.onboarding_android_feat2), featSize, MUTED).apply {
+                    setPadding(0, featPad, 0, featPad)
+                })
+                addView(label("✓ " + getString(R.string.onboarding_android_feat3), featSize, MUTED).apply {
+                    setPadding(0, featPad, 0, featPad)
+                })
+            }
 
             // Actions Row
-            addView(space(if (isUltraCompact) 6 else if (isCompact) 8 else 14))
-            if (wide) {
-                addView(View(this@DiPlayActivity), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-            }
+            addView(space(if (isUltraCompact) 6 else if (isCompact) 8 else 10))
             val actRow = row()
             val launchBtn = button(getString(R.string.android_home_carlife_launch), true) {
                 startActivity(com.shilapi.xcertplay.carlife.CarLifeActivity.intentForWireless(this@DiPlayActivity))
@@ -1094,10 +1098,7 @@ class DiPlayActivity : ComponentActivity() {
             addView(h)
 
             // Actions Row
-            addView(space(if (isUltraCompact) 6 else if (isCompact) 8 else 14))
-            if (wide) {
-                addView(View(this@DiPlayActivity), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-            }
+            addView(space(if (isUltraCompact) 6 else if (isCompact) 8 else 10))
             val actRow = row()
             val launchBtn = button(getString(R.string.android_home_aa_launch), true) {
                 startActivity(AndroidAutoActivity.intentForListening(this@DiPlayActivity))
@@ -1165,10 +1166,7 @@ class DiPlayActivity : ComponentActivity() {
             h.addView(meta, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(h)
 
-            addView(space(if (isUltraCompact) 6 else if (isCompact) 8 else 14))
-            if (wide) {
-                addView(View(this@DiPlayActivity), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-            }
+            addView(space(if (isUltraCompact) 6 else if (isCompact) 8 else 10))
             val actRow = row()
             val launchBtn = button(getString(R.string.android_home_carlink_launch), true) {
                 startActivity(com.shilapi.xcertplay.carlink.CarLinkActivity.intent(this@DiPlayActivity))
@@ -1223,10 +1221,7 @@ class DiPlayActivity : ComponentActivity() {
             h.addView(meta, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(h)
 
-            addView(space(if (isUltraCompact) 6 else if (isCompact) 8 else 14))
-            if (wide) {
-                addView(View(this@DiPlayActivity), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-            }
+            addView(space(if (isUltraCompact) 6 else if (isCompact) 8 else 10))
             val actRow = row()
             val launchBtn = button(getString(R.string.android_home_hicar_launch), true) {
                 startActivity(com.shilapi.xcertplay.hicar.HiCarActivity.intentForAuto(this@DiPlayActivity))
@@ -1256,31 +1251,32 @@ class DiPlayActivity : ComponentActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply {
-                topMargin = dp(if (isCompact) 10 else 16)
+                topMargin = dp(if (isCompact) 10 else 12)
+                bottomMargin = dp(12)
             }
         }
 
         if (wide) {
-            val cardGap = dp(if (isCompact) 10 else 16)
-            cardsRow.addView(cardCarLink, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+            val cardGap = dp(if (isCompact) 8 else 12)
+            cardsRow.addView(cardCarLink, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 rightMargin = cardGap
             })
-            cardsRow.addView(cardHiCar, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+            cardsRow.addView(cardHiCar, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 leftMargin = cardGap
             })
-            cardsRow2.addView(cardCarLife, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+            cardsRow2.addView(cardCarLife, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 rightMargin = cardGap
             })
-            cardsRow2.addView(cardAa, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+            cardsRow2.addView(cardAa, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 leftMargin = cardGap
             })
         } else {
             cardsRow.addView(cardCarLink, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(if (isCompact) 10 else 16)
+                bottomMargin = dp(if (isCompact) 10 else 14)
             })
             cardsRow.addView(cardHiCar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             cardsRow2.addView(cardCarLife, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(if (isCompact) 10 else 16)
+                bottomMargin = dp(if (isCompact) 10 else 14)
             })
             cardsRow2.addView(cardAa, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
