@@ -1,3 +1,12 @@
+# DiPlay 0.4.3 — 2026-11-27
+
+- Fix IPv6 link-local Wi-Fi AirPlay sessions being misclassified as `WIRED` in `AirPlayTransportTag.fromAddress()` and `CarPlayVpnService`, restoring accurate `wifi`/`wireless` route labels and preventing spurious `WIRED-CHAIN [16/16]` logs on pure wireless sessions (IKTCRS).
+- Record foreground package and window focus criteria (`fg=...,focus=...`) in `StartupDiagnosticSnapshot.bootWatchdog` so boot auto-start watchdog decisions are directly visible in diagnostic reports (IKTCRS).
+- Fix landscape head-unit Android Interconnect Hub card height stretching that hid CarLife+ and Android Auto cards below the fold.
+- Align Huawei HiCar (OpenHC) wireless pairing QR code format and parameter parsing with upstream OpenHC specification.
+
+See [v0.4.3 release notes](docs/RELEASE-NOTES-0.4.3.md) for details.
+
 # DiPlay 0.4.2 — 2026-11-24
 
 - Major update: Add ICCOA CarLink (`:carlinkcontract`, `:carlinkreceiver`, `CarLinkActivity`) wireless/wired projection for Xiaomi CarWith, OPPO Car+, and vivo Jovi InCar, with `UCarAdapter` lifecycle, BLE/Wi-Fi P2P/AOA background services, `libusbio.so` JNI stub, UIBC multi-touch, steering wheel keys, lazy audio focus, and automatic release-signed `icar-sdk.dex` injection.
