@@ -141,18 +141,20 @@ class BootReceiver : BroadcastReceiver() {
                 val foreground = HomeScreenMonitor.foregroundPackage(appContext)
                 val windowFocused = BootFrontingPolicy.ownWindowFocused
                 val decision = BootFrontingPolicy.decide(foreground, appContext.packageName, homePackages, windowFocused)
-                Log.i(TAG, "Boot fronting watchdog: foreground=${foreground ?: "unknown"} windowFocused=${windowFocused ?: "unknown"} decision=$decision")
+                val fgLabel = foreground ?: "unknown"
+                val focusLabel = windowFocused?.toString() ?: "unknown"
+                Log.i(TAG, "Boot fronting watchdog: foreground=$fgLabel windowFocused=$focusLabel decision=$decision")
                 when (decision) {
                     BootFrontingPolicy.Decision.STOP -> {
-                        outcome = "already-front"
+                        outcome = "already-front(fg=$fgLabel,focus=$focusLabel)"
                         break
                     }
                     BootFrontingPolicy.Decision.SKIP -> {
-                        outcome = "skipped:other-app"
+                        outcome = "skipped:other-app(fg=$fgLabel,focus=$focusLabel)"
                     }
                     BootFrontingPolicy.Decision.RETRY -> {
                         WifiForegroundTrigger.bringToForeground(appContext)
-                        outcome = "re-pulled"
+                        outcome = "re-pulled(fg=$fgLabel,focus=$focusLabel)"
                     }
                 }
             }

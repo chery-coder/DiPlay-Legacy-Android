@@ -29,8 +29,8 @@ internal object StartupDiagnosticSnapshot {
     fun bootWatchdog(context: Context, outcome: String) {
         runCatching {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                .putString("bootWatchdog", outcome.take(120)
-                    .replace(Regex("[^A-Za-z0-9_.:() -]"), "?")).apply()
+                .putString("bootWatchdog", outcome.take(160)
+                    .replace(Regex("[^A-Za-z0-9_.:(),= -]"), "?")).apply()
         }
     }
 
