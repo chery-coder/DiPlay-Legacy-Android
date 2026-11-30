@@ -36,6 +36,7 @@ val localOpenHcIdentityDir = providers.environmentVariable("OPENHC_IDENTITY_DIR"
     ?: providers.gradleProperty("openhc.identity.dir").orNull?.let { file(it).canonicalFile }
     ?: localProperties.getProperty("openhc.identity.dir")?.trim()?.takeIf { it.isNotEmpty() }
         ?.let { file(it).canonicalFile }
+    ?: rootProject.file(".private/openhc-identity").takeIf { it.isDirectory }?.canonicalFile
 
 // Optional local-only ICCOA CarLink OEM SDK directory (icar-sdk.dex + arm64-v8a/*.so, never committed).
 val localIccoaSdkDir = providers.environmentVariable("ICCOA_SDK_DIR")

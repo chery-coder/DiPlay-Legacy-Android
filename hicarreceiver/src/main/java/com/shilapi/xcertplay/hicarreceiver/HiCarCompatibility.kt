@@ -13,11 +13,10 @@ import android.os.Build
 /**
  * SDK version gate for Huawei HiCar (OpenHC) transports on DiPlay's `minSdk = 17` build.
  *
- * - Wired USB requires Android 6.0 (API 23+).
- * - Wireless hotspot QR & Bluetooth auto-reconnect require Android 8.0 (API 26+).
- *
- * Legacy head units (Android 4.2–5.x) degrade safely with structured explanations rather than
- * crashing on missing platform APIs.
+ * Backed by `LinkeZhang/OpenHC`'s `android4-support` (`minSdk = 16`) transport and platform stack:
+ * - Wired USB (NCM + VpnService TUN) is supported from Android 4.2 (API 17+).
+ * - Wireless hotspot QR & Bluetooth auto-reconnect (legacy personal hotspot + RFCOMM) are supported
+ *   from Android 4.2 (API 17+).
  */
 class HiCarCompatibility(
     private val sdkIntProvider: () -> Int = { defaultSdkInt() },
@@ -43,8 +42,8 @@ class HiCarCompatibility(
             usbSupported = usbOk,
             wirelessQrSupported = wirelessOk,
             bluetoothAutoSupported = wirelessOk,
-            usbReason = if (usbOk) null else "有线 USB HiCar 需要 Android 6.0 (API $MIN_USB_SDK) 及以上，当前为 API $sdk",
-            wirelessReason = if (wirelessOk) null else "无线扫码/蓝牙回连 HiCar 需要 Android 8.0 (API $MIN_WIRELESS_SDK) 及以上，当前为 API $sdk",
+            usbReason = if (usbOk) null else "有线 USB HiCar 需要 Android 4.2 (API $MIN_USB_SDK) 及以上，当前为 API $sdk",
+            wirelessReason = if (wirelessOk) null else "无线扫码/蓝牙回连 HiCar 需要 Android 4.2 (API $MIN_WIRELESS_SDK) 及以上，当前为 API $sdk",
         )
     }
 
@@ -76,8 +75,8 @@ class HiCarCompatibility(
     }
 
     companion object {
-        const val MIN_USB_SDK = 23
-        const val MIN_WIRELESS_SDK = 26
+        const val MIN_USB_SDK = 17
+        const val MIN_WIRELESS_SDK = 17
 
         private fun defaultSdkInt(): Int = runCatching { Build.VERSION.SDK_INT }.getOrDefault(17)
     }

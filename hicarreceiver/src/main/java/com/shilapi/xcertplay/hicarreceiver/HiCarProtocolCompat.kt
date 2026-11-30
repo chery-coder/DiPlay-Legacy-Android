@@ -37,7 +37,7 @@ data class HiCarHandshakeConfig(
 object HiCarProtocolCompat {
 
     fun resolve(profile: HarmonyOsProfile, sdkInt: Int): HiCarHandshakeConfig {
-        val legacyAndroid = sdkInt in 23..28
+        val legacyAndroid = sdkInt in 17..28
         return when (profile) {
             HarmonyOsProfile.HARMONY_NEXT -> HiCarHandshakeConfig(
                 profile = profile,

@@ -5,5 +5,18 @@
   References GGBondLab/OpenHC (https://github.com/GGBondLab/OpenHC).
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Library module: no <application> attributes, permissions are owned by :mobile/:common. -->
+    <!-- Library module: permissions are owned by :mobile/:common; register OpenHC wired TUN VpnService. -->
+    <application>
+        <service
+            android:name="io.github.gcbond.openhc.platform.net.WiredVpnService"
+            android:exported="false"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON"
+                android:value="false" />
+        </service>
+    </application>
 </manifest>

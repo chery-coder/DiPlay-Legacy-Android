@@ -90,7 +90,7 @@ class HiCarReceiverFacadeTest {
         val bridge = FakeTransportBridge()
         val facade = HiCarReceiverFacade(
             identityStore = store,
-            compatibility = HiCarCompatibility { 22 },
+            compatibility = HiCarCompatibility { 16 },
             bridge = bridge,
         )
 

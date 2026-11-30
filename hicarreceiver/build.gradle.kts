@@ -45,9 +45,8 @@ android {
         multiDexEnabled = true
     }
 
-    if (openhcIdentityDir != null && openhcIdentityDir.isDirectory) {
-        sourceSets.getByName("main").assets.srcDir(openhcIdentityDir)
-    }
+    // Local openhc-identity.json injection is handled by :mobile's localOpenHcIdentityDir
+    // (avoiding AGP 9.3 AndroidLibrarySourceSet cast errors while keeping rejectBundledCredentials active).
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
@@ -65,6 +64,9 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     // Pure-Java QR matrix encoder (minSdk 17 safe, already used by :autoreceiver).
     implementation("com.google.zxing:core:3.5.3")
+    // OpenHC core:auth (X25519 / Ed25519 lightweight API) and core:common JSON codec.
+    implementation(libs.bouncycastle)
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
 
     testImplementation(libs.junit)
     // Pure JVM org.json implementation so unit tests run fast without Robolectric overhead.

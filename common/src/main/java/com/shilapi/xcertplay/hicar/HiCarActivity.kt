@@ -217,6 +217,7 @@ class HiCarActivity : Activity() {
             wirelessTransport = HiCarWirelessTransport(compatibility = compatibility),
             audioRouter = audioRouter,
             videoWatchdog = videoWatchdog,
+            appContext = applicationContext,
         )
         facade = HiCarReceiverFacade(
             identityStore = HiCarIdentityStore(this),
@@ -364,6 +365,14 @@ class HiCarActivity : Activity() {
         if (requestCode == REQ_PICK_IDENTITY && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
             importIdentityFromUri(uri)
+        } else if (requestCode == REQ_VPN_CONSENT) {
+            if (resultCode == RESULT_OK) {
+                log("VPN TUN consent granted; starting wired HiCar")
+                startHiCarSession(HiCarTransportMode.USB)
+            } else {
+                waitingDot.background = circle(16f, WARN)
+                waitingStatus.text = "未授予本机 VPN 虚拟网卡权限，有线 HiCar 无法启动"
+            }
         }
     }
 
@@ -396,6 +405,26 @@ class HiCarActivity : Activity() {
         controlBar.visibility = View.GONE
         topHandle.visibility = View.GONE
         qrImageView.visibility = View.GONE
+
+        if (mode == HiCarTransportMode.USB &&
+            realSdkInt() >= HiCarCompatibility.MIN_USB_SDK &&
+            facade.inspectIdentity() is IdentityLoadResult.Loaded
+        ) {
+            when (val vpn = io.github.gcbond.openhc.platform.net.VpnConsent.request(this, REQ_VPN_CONSENT)) {
+                io.github.gcbond.openhc.platform.net.VpnConsent.Status.Granted -> Unit
+                is io.github.gcbond.openhc.platform.net.VpnConsent.Status.NeedsUserConsent -> {
+                    waitingDot.background = circle(16f, ACCENT)
+                    waitingTitle.text = "等待 VPN 虚拟网卡授权"
+                    waitingStatus.text = "有线 HiCar 需要本机 VPN 虚拟网卡承载 USB 网络，请在弹窗中点击同意"
+                    return
+                }
+                is io.github.gcbond.openhc.platform.net.VpnConsent.Status.Unavailable -> {
+                    waitingDot.background = circle(16f, WARN)
+                    waitingStatus.text = "系统不支持 VPN 虚拟网卡：${vpn.reason}"
+                    return
+                }
+            }
+        }
 
         val displayW = resources.displayMetrics.widthPixels.coerceAtLeast(800)
         val displayH = resources.displayMetrics.heightPixels.coerceAtLeast(480)
@@ -431,7 +460,7 @@ class HiCarActivity : Activity() {
         val report = facade.compatibilityReport()
         val trustedCount = facade.bluetoothAutoConnector.trustedDevices().size
         val text = when {
-            !report.bluetoothAutoSupported -> "蓝牙自动回连：需 Android 8.0+ (当前 API ${report.sdkInt})"
+            !report.bluetoothAutoSupported -> "蓝牙自动回连：需 Android 4.2+ (当前 API ${report.sdkInt})"
             trustedCount > 0 -> "蓝牙自动回连：已就绪（已信任 $trustedCount 台设备）"
             else -> "蓝牙自动回连：首次无线扫码配对后自动启用"
         }
@@ -622,9 +651,42 @@ class HiCarActivity : Activity() {
         applyImportedJson(raw)
     }
 
+    private fun showBluetoothMacDialog() {
+        val current = facade.manualBluetoothMac()
+        val input = EditText(this).apply {
+            hint = "AA:BB:CC:DD:EE:FF"
+            setText(current.orEmpty())
+            setTextColor(INK)
+            setHintTextColor(FAINT)
+            isSingleLine = true
+        }
+        com.shilapi.xcertplay.settings.SettingsTheme.resolveForApp(this).alertDialogBuilder(this)
+            .setTitle("设置车机本机蓝牙 MAC")
+            .setMessage("部分 Android 10+ 车机屏蔽系统读取蓝牙地址，可从车机「设置 → 关于本机/蓝牙」查看后填写；留空或点恢复自动则使用系统读取。")
+            .setView(input)
+            .setPositiveButton("保存并重连") { _, _ ->
+                runCatching {
+                    facade.setManualBluetoothMac(input.text.toString())
+                }.onSuccess { saved ->
+                    if (saved != null) {
+                        log("已保存本机蓝牙 MAC，正在重新初始化连接")
+                    }
+                    startHiCarSession(selectedMode)
+                }.onFailure { err ->
+                    showImportResultDialog(err.message ?: "蓝牙地址格式无效")
+                }
+            }
+            .setNeutralButton("恢复自动") { _, _ ->
+                facade.setManualBluetoothMac(null)
+                startHiCarSession(selectedMode)
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
     private fun showPasteIdentityDialog() {
         val input = EditText(this).apply {
-            hint = "{\"deviceId\":\"...\",\"modelId\":\"...\",\"authKey\":\"...\"}"
+            hint = "{\"format\":1,\"host\":{\"modelId\":\"000405\",\"subModelId\":\"04\",\"brand\":\"BYD\",\"deviceName\":\"DiPlay\"},\"nearbyKeys\":{...},\"authService\":{...}}"
             setTextColor(INK)
             setHintTextColor(FAINT)
             minLines = 5
@@ -856,6 +918,13 @@ class HiCarActivity : Activity() {
         )
 
         buttonRow.addView(
+            capsuleButton("蓝牙地址", quiet = true) {
+                showBluetoothMacDialog()
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)).apply { rightMargin = dp(10) },
+        )
+
+        buttonRow.addView(
             capsuleButton("重新检测", quiet = true) {
                 startHiCarSession(selectedMode)
             },
@@ -1075,6 +1144,7 @@ class HiCarActivity : Activity() {
         const val MODE_AUTO = "auto"
 
         private const val REQ_PICK_IDENTITY = 4101
+        private const val REQ_VPN_CONSENT = 4103
         private const val WATCHDOG_INTERVAL_MS = 2_000L
 
         private val BACKGROUND = Color.rgb(8, 12, 19)

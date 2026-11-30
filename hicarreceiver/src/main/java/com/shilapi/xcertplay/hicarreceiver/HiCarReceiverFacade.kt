@@ -124,6 +124,21 @@ class HiCarReceiverFacade(
     fun harmonyOsProfile(): HarmonyOsProfile =
         (bridge as? OpenHcTransportBridge)?.harmonyOsProfile ?: HarmonyOsProfile.AUTO
 
+    fun manualBluetoothMac(): String? =
+        (bridge as? OpenHcTransportBridge)?.manualBluetoothMac()
+
+    fun setManualBluetoothMac(rawMac: String?): String? {
+        val normalized = (bridge as? OpenHcTransportBridge)?.setManualBluetoothMac(rawMac)
+        emitLog(
+            if (normalized != null) {
+                "manual head-unit bluetooth MAC saved (${normalized.take(8)}:***)"
+            } else {
+                "manual head-unit bluetooth MAC cleared (auto-detect)"
+            },
+        )
+        return normalized
+    }
+
     fun audioRouter(): HiCarAudioRouter? = (bridge as? OpenHcTransportBridge)?.audioRouter
 
     fun videoWatchdog(): HiCarVideoWatchdog? = (bridge as? OpenHcTransportBridge)?.videoWatchdog

@@ -41,14 +41,14 @@ class HiCarTransportTest {
     }
 
     @Test
-    fun usbTransportGatesApi22AndPairsHuaweiDeviceOnApi23Plus() {
+    fun usbTransportGatesApi16AndPairsHuaweiDeviceOnApi17Plus() {
         val cbLow = RecordingBridgeCallback()
-        val lowUsb = HiCarUsbTransport(compatibility = HiCarCompatibility { 22 })
+        val lowUsb = HiCarUsbTransport(compatibility = HiCarCompatibility { 16 })
         assertFalse(
             lowUsb.start(
                 testIdentity,
                 HiCarDisplayConfig(1280, 720),
-                HiCarProtocolCompat.resolve(HarmonyOsProfile.AUTO, 22),
+                HiCarProtocolCompat.resolve(HarmonyOsProfile.AUTO, 16),
                 cbLow,
             ),
         )
@@ -95,12 +95,12 @@ class HiCarTransportTest {
     @Test
     fun wirelessTransportGeneratesQrAndRestoresWifiOnStop() {
         val cbLow = RecordingBridgeCallback()
-        val lowWireless = HiCarWirelessTransport(compatibility = HiCarCompatibility { 25 })
+        val lowWireless = HiCarWirelessTransport(compatibility = HiCarCompatibility { 16 })
         assertFalse(
             lowWireless.startQrDiscovery(
                 testIdentity,
                 HiCarDisplayConfig(1280, 720),
-                HiCarProtocolCompat.resolve(HarmonyOsProfile.AUTO, 25),
+                HiCarProtocolCompat.resolve(HarmonyOsProfile.AUTO, 16),
                 cbLow,
             ),
         )
@@ -188,5 +188,20 @@ class HiCarTransportTest {
 
         assertTrue(connector.forgetDevice("AA:BB:CC:DD:EE:01"))
         assertFalse(connector.isTrustedDevice("AA:BB:CC:DD:EE:01"))
+    }
+
+    @Test
+    fun manualBluetoothMacNormalizesValidatesAndRejectsPlaceholder() {
+        assertEquals("AA:BB:CC:DD:EE:FF", OpenHcTransportBridge.normalizeValidBluetoothMac("aa-bb-cc-dd-ee-ff"))
+        assertEquals("11:22:33:44:55:66", OpenHcTransportBridge.normalizeValidBluetoothMac(" 11:22:33:44:55:66 "))
+        assertEquals(null, OpenHcTransportBridge.normalizeValidBluetoothMac("02:00:00:00:00:00"))
+        assertEquals(null, OpenHcTransportBridge.normalizeValidBluetoothMac("not-a-mac"))
+        assertEquals(null, OpenHcTransportBridge.normalizeValidBluetoothMac(""))
+
+        val bridge = OpenHcTransportBridge(compatibility = HiCarCompatibility { 29 })
+        assertEquals("AA:BB:CC:DD:EE:FF", bridge.setManualBluetoothMac("aa:bb:cc:dd:ee:ff"))
+        assertEquals("AA:BB:CC:DD:EE:FF", bridge.manualBluetoothMac())
+        assertEquals(null, bridge.setManualBluetoothMac("   "))
+        assertEquals(null, bridge.manualBluetoothMac())
     }
 }

@@ -129,4 +129,45 @@ class HiCarIdentityStoreTest {
         assertEquals("591355", parsed?.pin)
         assertEquals(6, parsed?.ability)
     }
+
+    @Test
+    fun parsesUpstreamOpenHcFormat1IdentityAssetsAndRedactsKeys() {
+        val privateFile = File(tempFolder.root, "openhc/openhc-identity.json")
+        val format1Json = """
+            {
+              "format": 1,
+              "host": {
+                "modelId": "000405",
+                "subModelId": "04",
+                "brand": "BYD",
+                "deviceName": "DiPlay"
+              },
+              "nearbyKeys": {
+                "rootKey": "AAAAAAAAAAAAAAAAAAAAAA==",
+                "constA": "BBBBBBBBBBBBBBBBBBBBBB==",
+                "constB": "CCCCCCCCCCCCCCCCCCCCCC=="
+              },
+              "authService": {
+                "packageName": "example.package",
+                "serviceType": "EXAMPLE",
+                "envelopeVersion": "1.0"
+              }
+            }
+        """.trimIndent()
+        val store = HiCarIdentityStore(privateFile) { format1Json }
+
+        val result = store.load()
+        assertTrue("Expected Loaded, got $result", result is IdentityLoadResult.Loaded)
+        val loaded = (result as IdentityLoadResult.Loaded).identity
+        assertNotNull("Expected parsed IdentityAssets", loaded.identityAssets)
+        assertEquals("000405", loaded.modelId)
+        assertEquals("04", loaded.subModelId)
+        assertEquals("BYD", loaded.manufacturer)
+        assertEquals("DiPlay", loaded.modelName)
+        assertEquals("00040504", loaded.identityAssets?.host?.fullModel)
+        val summary = loaded.redactedSummary()
+        assertFalse(summary.contains("AAAAAAAAAAAAAAAAAAAAAA=="))
+        assertFalse(summary.contains("BBBBBBBBBBBBBBBBBBBBBB=="))
+        assertTrue(summary.contains("modelId=000405"))
+    }
 }

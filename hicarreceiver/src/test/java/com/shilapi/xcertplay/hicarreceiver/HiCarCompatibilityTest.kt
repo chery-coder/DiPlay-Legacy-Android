@@ -15,8 +15,8 @@ import org.junit.Test
 class HiCarCompatibilityTest {
 
     @Test
-    fun legacyApi17And22DegradeSafelyWithNoModesSupported() {
-        for (sdk in listOf(17, 19, 22)) {
+    fun belowApi17DegradesSafelyWithNoModesSupported() {
+        for (sdk in listOf(15, 16)) {
             val compat = HiCarCompatibility { sdk }
             val report = compat.inspect()
             assertEquals(sdk, report.sdkInt)
@@ -31,28 +31,11 @@ class HiCarCompatibilityTest {
     }
 
     @Test
-    fun api23To25AllowsUsbAndGatesWireless() {
-        for (sdk in listOf(23, 24, 25)) {
+    fun android42ThroughModernApiSupportsAllModes() {
+        for (sdk in listOf(17, 19, 21, 23, 26, 29, 34)) {
             val compat = HiCarCompatibility { sdk }
             val report = compat.inspect()
-            assertTrue(report.usbSupported)
-            assertFalse(report.wirelessQrSupported)
-            assertFalse(report.bluetoothAutoSupported)
-            assertTrue(report.anyModeSupported)
-            assertNull(report.usbReason)
-            assertNotNull(report.wirelessReason)
-            assertEquals(HiCarTransportMode.USB, compat.recommendedMode())
-            assertTrue(compat.isModeSupported(HiCarTransportMode.USB))
-            assertFalse(compat.isModeSupported(HiCarTransportMode.WIRELESS_QR))
-            assertFalse(compat.isModeSupported(HiCarTransportMode.BLUETOOTH_AUTO))
-        }
-    }
-
-    @Test
-    fun api26AndAboveSupportsAllModes() {
-        for (sdk in listOf(26, 29, 34)) {
-            val compat = HiCarCompatibility { sdk }
-            val report = compat.inspect()
+            assertEquals(sdk, report.sdkInt)
             assertTrue(report.usbSupported)
             assertTrue(report.wirelessQrSupported)
             assertTrue(report.bluetoothAutoSupported)
@@ -60,6 +43,9 @@ class HiCarCompatibilityTest {
             assertNull(report.usbReason)
             assertNull(report.wirelessReason)
             assertEquals(HiCarTransportMode.USB, compat.recommendedMode())
+            assertTrue(compat.isModeSupported(HiCarTransportMode.USB))
+            assertTrue(compat.isModeSupported(HiCarTransportMode.WIRELESS_QR))
+            assertTrue(compat.isModeSupported(HiCarTransportMode.BLUETOOTH_AUTO))
         }
     }
 }

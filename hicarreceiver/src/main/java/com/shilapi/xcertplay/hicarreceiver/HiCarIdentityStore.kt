@@ -9,6 +9,8 @@
 package com.shilapi.xcertplay.hicarreceiver
 
 import android.content.Context
+import io.github.gcbond.openhc.core.common.identity.IdentityAssets
+import io.github.gcbond.openhc.core.nearby.NearbySession
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
@@ -17,6 +19,8 @@ import java.io.IOException
 /**
  * Parsed OpenHC head-unit identity configuration (`openhc-identity.json`).
  *
+ * Supports both upstream OpenHC `format: 1` schema (`host` + `nearbyKeys` + `authService`, parsed
+ * into [identityAssets]) and legacy flat JSON format for unit tests.
  * Secret material (keys/certificates) is kept in memory only and must never be logged in clear text.
  * Use [redactedSummary] for diagnostics.
  */
@@ -30,6 +34,7 @@ data class HiCarIdentity(
     val rawJson: String,
     val subModelId: String = DEFAULT_SUB_MODEL_ID,
     val ability: Int = DEFAULT_ABILITY,
+    val identityAssets: IdentityAssets? = null,
 ) {
     /** Safe, redacted summary suitable for diagnostic reports and UI status text. */
     fun redactedSummary(): String {
@@ -215,6 +220,41 @@ class HiCarIdentityStore(
                 JSONObject(trimmed)
             } catch (e: JSONException) {
                 return IdentityLoadResult.InvalidIdentity(source, "$FILE_NAME 不是合法的 JSON: ${e.message}")
+            }
+
+            // Primary format: upstream OpenHC format=1 (`host` + `nearbyKeys` + `authService`).
+            if (obj.has("format") || (obj.has("host") && obj.has("nearbyKeys") && obj.has("authService"))) {
+                val assets = try {
+                    IdentityAssets.parse(trimmed)
+                } catch (e: IllegalArgumentException) {
+                    return IdentityLoadResult.InvalidIdentity(source, "OpenHC 身份资产校验失败: ${e.message}")
+                }
+                val hostObj = obj.optJSONObject("host")
+                val brMac = firstNonBlank(obj, "brMac", "br_mac", "bluetoothMac", "btMac", "mac")
+                    ?: hostObj?.let { firstNonBlank(it, "brMac", "br_mac", "bluetoothMac", "btMac", "mac") }
+                val normalizedMac = brMac?.uppercase()
+                val derivedDeviceId = runCatching {
+                    NearbySession.deviceId(assets.host, normalizedMac)
+                }.getOrElse {
+                    NearbySession.deviceId(assets.host, null)
+                }
+                val ability = obj.optInt("ability", HiCarIdentity.DEFAULT_ABILITY)
+                    .takeIf { it > 0 } ?: HiCarIdentity.DEFAULT_ABILITY
+                return IdentityLoadResult.Loaded(
+                    identity = HiCarIdentity(
+                        deviceId = derivedDeviceId,
+                        modelId = assets.host.modelId,
+                        manufacturer = assets.host.brand,
+                        modelName = assets.host.deviceName,
+                        bluetoothMac = normalizedMac,
+                        credentialField = "openhc-v1(nearbyKeys+authService)",
+                        rawJson = trimmed,
+                        subModelId = assets.host.subModelId,
+                        ability = ability,
+                        identityAssets = assets,
+                    ),
+                    source = source,
+                )
             }
 
             val deviceId = firstNonBlank(obj, "deviceId", "device_id", "carDeviceId", "id")
