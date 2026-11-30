@@ -2314,6 +2314,17 @@ private class AudioRenderer(
     private fun configureCodec(mime: String) {
         if (codec != null || softwareOpusDecoder != null) return
         codecMime = mime
+        // IKYVZE: AutoChips AC83xx (Android 4.2.2 / API 17) vendor OMX AAC decoders can
+        // abort natively (SIGABRT) when configured for CarPlay media audio. Prefer the
+        // software AAC decoder first on AC83xx, falling back to platform if absent.
+        val preferSoftware = mime == MediaFormat.MIMETYPE_AUDIO_AAC &&
+            Build.HARDWARE.lowercase(java.util.Locale.US).contains("ac83")
+        if (preferSoftware) {
+            report("Audio: prioritizing software decoder for $mime on ${Build.HARDWARE}")
+            codec = createConfiguredDecoder(mime, forceSoftware = true)
+                ?: createConfiguredDecoder(mime, forceSoftware = false)
+            return
+        }
         codec = createConfiguredDecoder(mime, forceSoftware = false)
         if (codec == null) {
             // Issue #272: creating the telephony Opus decoder can fail outright on
@@ -2371,7 +2382,11 @@ private class AudioRenderer(
             setString(MediaFormat.KEY_MIME, mime)
             setInteger(MediaFormat.KEY_SAMPLE_RATE, format.sampleRate)
             setInteger(MediaFormat.KEY_CHANNEL_COUNT, format.channels)
-            setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 64 * 1024)
+            // IKYVZE: Android <= 5.1 (API <= 22) legacy OMX audio decoders can SIGABRT in
+            // ACodec::setMinBufferSize when KEY_MAX_INPUT_SIZE exceeds native port capacity.
+            if (realSdkInt() > Build.VERSION_CODES.LOLLIPOP_MR1) {
+                setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 64 * 1024)
+            }
             if (mime == MediaFormat.MIMETYPE_AUDIO_AAC) {
                 setInteger(MediaFormat.KEY_IS_ADTS, 1)
                 setByteBuffer("csd-0", ByteBuffer.wrap(aacAudioSpecificConfig()))
@@ -2406,7 +2421,11 @@ private class AudioRenderer(
             ).also {
                 // A vendor name getter or diagnostic callback must not discard a started codec.
                 runCatching {
-                    val name = it.name
+                    val name = if (realSdkInt() >= Build.VERSION_CODES.LOLLIPOP) {
+                        it.name
+                    } else {
+                        softwareName ?: "platform"
+                    }
                     Log.i(TAG, "audio decoder configured mime=$mime name=$name")
                     report("Audio: decoder ready audioType=${format.audioType} codec=${format.codec} name=$name")
                 }

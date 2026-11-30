@@ -30,8 +30,11 @@ object ConscryptInitializer {
         } catch (e: ClassNotFoundException) {
             AppLog.e("Conscrypt library not found - TLS 1.2 may not work on Android < 21", e)
             conscryptAvailable = false
-        } catch (e: Exception) {
-            AppLog.e("Failed to initialize Conscrypt", e)
+        } catch (t: Throwable) {
+            // Android 4.2/4.4 ARMv7 head units (e.g. AC8227) can throw UnsatisfiedLinkError
+            // or ExceptionInInitializerError (java.lang.Error, not Exception) when loading
+            // libconscrypt_jni.so. Catch Throwable so Application.onCreate() never crashes.
+            AppLog.e("Failed to initialize Conscrypt", t)
             conscryptAvailable = false
         }
 

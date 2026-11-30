@@ -22,9 +22,9 @@ import java.util.Locale
 class DiPlayApplication : App() {
 
     override fun onCreate() {
+        setupCrashHandler()
         androidModeEnabled = isAndroidModeEnabled(this)
         super.onCreate()
-        setupCrashHandler()
         // Session log output switch (issue #186): loaded once per process; toggling the
         // setting in Settings takes effect after restarting the app.
         try {

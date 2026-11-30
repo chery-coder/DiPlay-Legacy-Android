@@ -45,72 +45,81 @@ open class App : Application() {
         // Android mode off (the default): publish the instance and do nothing else.
         if (!androidModeEnabled) return
 
+        // Isolate DiAuto's receiver initialization so an incompatibility on legacy
+        // Android 4.2 head units (e.g. AC8227 API 17) can never crash DiPlay on launch
+        // or block CarLife+ / CarPlay / Settings from opening.
+        try {
+            // Enable vector drawable support on older Android versions
+            runCatching { AppCompatDelegate.setCompatVectorFromResourcesEnabled(true) }
 
+            if (ConscryptInitializer.isNeededForTls12()) {
+                runCatching { ConscryptInitializer.initialize() }
+            }
 
-        // Enable vector drawable support on older Android versions
-        AppCompatDelegate.setCompatVectorFromResourcesEnabled(true)
+            // Root support
+            runCatching { component.suExecutor.register() }
 
-        if (ConscryptInitializer.isNeededForTls12()) {
-            ConscryptInitializer.initialize()
+            if (isUserUnlocked()) {
+                val settings = Settings(this) // Create a Settings instance
+                AppLog.init(settings, this) // Initialize AppLog with settings for conditional logging
+
+                // Sync auto-start settings to device-protected storage so that
+                // BootCompleteReceiver, UsbAttachedActivity, and AutoStartReceiver
+                // can read them during locked boot (before user unlock)
+                Settings.syncAutoStartOnBootToDeviceStorage(this, settings.autoStartOnBoot)
+                Settings.syncAutoStartOnUsbToDeviceStorage(this, settings.autoStartOnUsb)
+                Settings.syncAutoStartOnWifiToDeviceStorage(this, settings.autoStartOnWifi)
+                Settings.syncAutoStartWifiSsidToDeviceStorage(this, settings.autoStartWifiSsid)
+                Settings.syncAutoStartBtMacsToDeviceStorage(this, settings.autoStartBluetoothDeviceMacs)
+
+                // Apply app theme (runs the live manager when dynamic, or when a saved place
+                // can force the app theme even over a static base).
+                runCatching { AppThemeManager.reapply(this, settings) }
+            } else {
+                AppLog.init(null, this) // Initialize with default logging if locked
+                AppLog.w("App started in Direct Boot mode (locked). Settings access deferred.")
+            }
+
+            if (ConscryptInitializer.isAvailable()) {
+                AppLog.i("Conscrypt security provider is active")
+            } else if (ConscryptInitializer.isNeededForTls12()) {
+                AppLog.w("Conscrypt not available - TLS 1.2 may not work on this device")
+            }
+
+            AppLog.d("native library dir ${applicationInfo.nativeLibraryDir}")
+
+            runCatching {
+                File(applicationInfo.nativeLibraryDir).listFiles()?.forEach { file ->
+                    AppLog.d("   ${file.name}")
+                }
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val serviceChannel = NotificationChannel(defaultChannel, "Headunit Service", NotificationManager.IMPORTANCE_LOW)
+                serviceChannel.description = "Persistent service notification"
+                serviceChannel.setShowBadge(false)
+                component.notificationManager.createNotificationChannel(serviceChannel)
+
+                val mediaChannel = NotificationChannel(BackgroundNotification.mediaChannel, "Media Playback", NotificationManager.IMPORTANCE_LOW)
+                mediaChannel.setSound(null, null)
+                mediaChannel.setShowBadge(false)
+                component.notificationManager.createNotificationChannel(mediaChannel)
+
+                AapNavigation.createNotificationChannel(this)
+
+                val bootChannel = NotificationChannel(bootStartChannel, "Boot Auto-Start", NotificationManager.IMPORTANCE_HIGH)
+                bootChannel.description = "Shown once after boot to open the app"
+                bootChannel.setShowBadge(false)
+                component.notificationManager.createNotificationChannel(bootChannel)
+            }
+
+            // Register the main broadcast receiver safely for Android 14+ using ContextCompat
+            runCatching {
+                ContextCompat.registerReceiver(this, AapBroadcastReceiver(), AapBroadcastReceiver.filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            }
+        } catch (t: Throwable) {
+            android.util.Log.e("OpenHeadunitApp", "Android-mode receiver initialization failed; continuing launch", t)
         }
-
-        // Root support
-        component.suExecutor.register()
-
-        if (isUserUnlocked()) {
-            val settings = Settings(this) // Create a Settings instance
-            AppLog.init(settings, this) // Initialize AppLog with settings for conditional logging
-
-            // Sync auto-start settings to device-protected storage so that
-            // BootCompleteReceiver, UsbAttachedActivity, and AutoStartReceiver
-            // can read them during locked boot (before user unlock)
-            Settings.syncAutoStartOnBootToDeviceStorage(this, settings.autoStartOnBoot)
-            Settings.syncAutoStartOnUsbToDeviceStorage(this, settings.autoStartOnUsb)
-            Settings.syncAutoStartOnWifiToDeviceStorage(this, settings.autoStartOnWifi)
-            Settings.syncAutoStartWifiSsidToDeviceStorage(this, settings.autoStartWifiSsid)
-            Settings.syncAutoStartBtMacsToDeviceStorage(this, settings.autoStartBluetoothDeviceMacs)
-
-            // Apply app theme (runs the live manager when dynamic, or when a saved place
-            // can force the app theme even over a static base).
-            AppThemeManager.reapply(this, settings)
-        } else {
-            AppLog.init(null, this) // Initialize with default logging if locked
-            AppLog.w("App started in Direct Boot mode (locked). Settings access deferred.")
-        }
-
-        if (ConscryptInitializer.isAvailable()) {
-            AppLog.i("Conscrypt security provider is active")
-        } else if (ConscryptInitializer.isNeededForTls12()) {
-            AppLog.w("Conscrypt not available - TLS 1.2 may not work on this device")
-        }
-
-        AppLog.d( "native library dir ${applicationInfo.nativeLibraryDir}")
-
-        File(applicationInfo.nativeLibraryDir).listFiles()?.forEach { file ->
-            AppLog.d( "   ${file.name}")
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val serviceChannel = NotificationChannel(defaultChannel, "Headunit Service", NotificationManager.IMPORTANCE_LOW)
-            serviceChannel.description = "Persistent service notification"
-            serviceChannel.setShowBadge(false)
-            component.notificationManager.createNotificationChannel(serviceChannel)
-
-            val mediaChannel = NotificationChannel(BackgroundNotification.mediaChannel, "Media Playback", NotificationManager.IMPORTANCE_LOW)
-            mediaChannel.setSound(null, null)
-            mediaChannel.setShowBadge(false)
-            component.notificationManager.createNotificationChannel(mediaChannel)
-
-            AapNavigation.createNotificationChannel(this)
-
-            val bootChannel = NotificationChannel(bootStartChannel, "Boot Auto-Start", NotificationManager.IMPORTANCE_HIGH)
-            bootChannel.description = "Shown once after boot to open the app"
-            bootChannel.setShowBadge(false)
-            component.notificationManager.createNotificationChannel(bootChannel)
-        }
-
-        // Register the main broadcast receiver safely for Android 14+ using ContextCompat
-        ContextCompat.registerReceiver(this, AapBroadcastReceiver(), AapBroadcastReceiver.filter, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     private fun isUserUnlocked(): Boolean {

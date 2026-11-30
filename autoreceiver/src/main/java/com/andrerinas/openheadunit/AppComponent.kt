@@ -13,9 +13,11 @@ import com.andrerinas.openheadunit.utils.Settings
 
 class AppComponent(private val app: App) {
 
-    val settings = Settings(app)
-    val videoDecoder = VideoDecoder(settings, DeviceMemoryProfile.readWithOverride(app, settings.debugForceMemoryProfile))
-    val audioDecoder = AudioDecoder()
+    val settings: Settings by lazy { Settings(app) }
+    val videoDecoder: VideoDecoder by lazy {
+        VideoDecoder(settings, DeviceMemoryProfile.readWithOverride(app, settings.debugForceMemoryProfile))
+    }
+    val audioDecoder: AudioDecoder by lazy { AudioDecoder() }
 
     /** Decodes the instrument-cluster (dashboard) stream; created only if a session uses one. */
     val clusterVideoDecoder: VideoDecoder by lazy {
@@ -27,9 +29,11 @@ class AppComponent(private val app: App) {
     val wifiManager: WifiManager
         get() = app.getSystemService(Context.WIFI_SERVICE) as WifiManager
 
-    val commManager = CommManager(app, settings, audioDecoder, videoDecoder)
+    val commManager: CommManager by lazy {
+        CommManager(app, settings, audioDecoder, videoDecoder)
+    }
 
     val suExecutor = SUExecutor()
 
-    val carKeysManager = CarKeysManager()
+    val carKeysManager: CarKeysManager by lazy { CarKeysManager() }
 }
