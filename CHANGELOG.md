@@ -1,3 +1,11 @@
+# DiPlay 0.4.5 — 2026-11-30
+
+- Major update: Integrate full OpenHC (`io.github.gcbond.openhc`) core protocol stack and complete `OpenHcTransportBridge` in `:hicarreceiver`, supporting HiChain authentication, encrypted DMSDP video/audio/touch channels, wired USB CDC-NCM VPN tunnel, wireless SoftAP/Wi-Fi Direct, and `.private/openhc-identity` local build-time injection.
+- Fix persistent cold-launch crash on Android 4.2 (API 17, e.g. AC8227) after enabling Android mode / connecting CarLife+ by catching `Throwable` (including `UnsatisfiedLinkError`) in `ConscryptInitializer`, lazily initializing `AppComponent`, isolating `App.onCreate()` DiAuto initialization, and installing `DiPlayApplication` crash logging before `super.onCreate()`.
+- Fix native `SIGABRT` crash on Android 4.2.2 / AutoChips AC83xx when wireless CarPlay media AAC audio starts by skipping forced 64 KB `KEY_MAX_INPUT_SIZE` on API <= 22, prioritizing software AAC decoding (`OMX.google.aac.decoder`) on AC83xx, and guarding `MediaCodec.getName()` on API < 21 (IKYVZE).
+
+See [v0.4.5 release notes](docs/RELEASE-NOTES-0.4.5.md) for details.
+
 # DiPlay 0.4.4 — 2026-11-30
 
 - Fix AirPlay wireless reconnect getting permanently stuck on `EADDRNOTAVAIL (Cannot assign requested address)` after phone-side disconnect by failing fast on unavailable addresses in `AirPlayPortSelector` and falling back to wildcard (`0.0.0.0` / `::`) binding in `CarPlayVpnService` (IKYTK6).
