@@ -1,3 +1,13 @@
+# DiPlay 0.4.4 — 2026-11-30
+
+- Fix AirPlay wireless reconnect getting permanently stuck on `EADDRNOTAVAIL (Cannot assign requested address)` after phone-side disconnect by failing fast on unavailable addresses in `AirPlayPortSelector` and falling back to wildcard (`0.0.0.0` / `::`) binding in `CarPlayVpnService` (IKYTK6).
+- Default the local time-window theme fallback (`18:30–06:00`) to enabled on legacy Android (< API 29, such as Allwinner T3 Android 4.4.2) so "Follow Android system" automatically switches to dark theme at night.
+- Redesign and theme the first-run wired/wireless connection chooser dialog (`showOnboardingDialog`) and full-screen `PlatformOnboardingDialog` for both light and dark modes.
+- Unify all 53 `AlertDialog` instances across DiPlay through `SettingsTheme.alertDialogBuilder()` so every dialog matches the active light/dark theme on API 17–37.
+- Fix invisible/washed-out sidebar and overview icons on Android 4.4 (API 19) by replacing `ImageViewCompat.setImageTintList` on plain `ImageView`s with `setColorFilter(..., PorterDuff.Mode.SRC_IN)`, and remove remaining hardcoded dark-only colors in permission help and cluster safe-area dialogs.
+
+See [v0.4.4 release notes](docs/RELEASE-NOTES-0.4.4.md) for details.
+
 # DiPlay 0.4.3 — 2026-11-27
 
 - Fix IPv6 link-local Wi-Fi AirPlay sessions being misclassified as `WIRED` in `AirPlayTransportTag.fromAddress()` and `CarPlayVpnService`, restoring accurate `wifi`/`wireless` route labels and preventing spurious `WIRED-CHAIN [16/16]` logs on pure wireless sessions (IKTCRS).
