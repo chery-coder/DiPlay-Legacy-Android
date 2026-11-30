@@ -126,7 +126,7 @@ object InterfaceSize {
 
     fun showPicker(activity: Activity) {
         var selected = CHOICES.indexOf(preference(activity)).coerceAtLeast(0)
-        AlertDialog.Builder(activity)
+        com.shilapi.xcertplay.settings.SettingsTheme.resolveForApp(activity).alertDialogBuilder(activity)
             .setTitle(R.string.settings_interface_size)
             .setSingleChoiceItems(CHOICES.map { displayName(activity, it) }.toTypedArray(), selected) { _, index ->
                 selected = index

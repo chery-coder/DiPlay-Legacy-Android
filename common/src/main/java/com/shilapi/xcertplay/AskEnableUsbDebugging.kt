@@ -20,7 +20,7 @@ internal object AskEnableUsbDebugging {
 
     fun show(activity: Activity) {
         if (activity.isFinishing || activity.isDestroyed) return
-        AlertDialog.Builder(activity)
+        com.shilapi.xcertplay.settings.SettingsTheme.resolveForApp(activity).alertDialogBuilder(activity)
             .setTitle(R.string.settings_usb_debugging_required_title)
             .setMessage(R.string.settings_usb_debugging_required_message)
             .setPositiveButton(R.string.settings_usb_debugging_open_settings) { _, _ ->

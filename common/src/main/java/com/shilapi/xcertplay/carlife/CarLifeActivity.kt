@@ -653,7 +653,7 @@ class CarLifeActivity : Activity() {
             setSingleLine(true)
             hint = "192.168.43.1 / 10.0.2.2"
         }
-        AlertDialog.Builder(this)
+        com.shilapi.xcertplay.settings.SettingsTheme.resolveForApp(this).alertDialogBuilder(this)
             .setTitle(R.string.carlife_wireless_ip_dialog_title)
             .setMessage(R.string.carlife_wireless_ip_dialog_message)
             .setView(input)
@@ -835,7 +835,7 @@ class CarLifeActivity : Activity() {
         main.removeCallbacks(hideControlRunnable)
         val lines = com.shilapi.xcertplay.AapDiagnostics.snapshot().takeLast(45)
         val body = if (lines.isEmpty()) "暂无 CarLife 诊断日志" else lines.joinToString("\n")
-        AlertDialog.Builder(this)
+        com.shilapi.xcertplay.settings.SettingsTheme.resolveForApp(this).alertDialogBuilder(this)
             .setTitle("CarLife 实时日志")
             .setMessage(body)
             .setPositiveButton("刷新") { _, _ -> showLiveLogDialog() }

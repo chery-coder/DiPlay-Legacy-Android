@@ -111,6 +111,36 @@ enum class SettingsTheme(
             night -> CARD
             else -> CARD_LIGHT
         }
+
+        fun resolveForApp(
+            context: Context,
+            isOverlay: Boolean = false,
+            fallbackNight: Boolean = true,
+        ): SettingsTheme {
+            val night = com.shilapi.xcertplay.resolveAppNight(
+                com.shilapi.xcertplay.AirPlayPersistence.loadAppThemeMode(context),
+                com.shilapi.xcertplay.effectiveSystemNight(
+                    com.shilapi.xcertplay.nightModeOrNull(context.resources.configuration.uiMode),
+                    com.shilapi.xcertplay.AirPlayPersistence.loadAppThemeTimeWindow(context),
+                    window = com.shilapi.xcertplay.AirPlayPersistence.loadAppThemeNightWindow(context),
+                ),
+                fallbackNight,
+            )
+            return forSurface(isOverlay = isOverlay, night = night)
+        }
+    }
+
+    /**
+     * Returns an [android.app.AlertDialog.Builder] styled to match this theme's light/dark polarity
+     * on every Android version from API 17 to API 37 (including Android 4.4 Holo head units).
+     */
+    fun alertDialogBuilder(context: Context): android.app.AlertDialog.Builder {
+        val styleRes = if (night) {
+            android.R.style.Theme_DeviceDefault_Dialog
+        } else {
+            android.R.style.Theme_DeviceDefault_Light_Dialog
+        }
+        return android.app.AlertDialog.Builder(context, styleRes)
     }
 
     fun dp(context: Context, value: Int): Int =

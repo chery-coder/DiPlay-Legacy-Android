@@ -143,7 +143,7 @@ object UsbBtPairingDialog {
                 runCatching { dialog?.dismiss() }
             }
         }
-        dialog = AlertDialog.Builder(activity)
+        dialog = com.shilapi.xcertplay.settings.SettingsTheme.resolveForApp(activity).alertDialogBuilder(activity)
             .setTitle(activity.getString(R.string.settings_usb_pairing_title))
             .setView(layout)
             .setPositiveButton(android.R.string.ok) { _, _ ->

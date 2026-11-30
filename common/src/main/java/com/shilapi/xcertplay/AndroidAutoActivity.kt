@@ -576,7 +576,7 @@ class AndroidAutoActivity : Activity(), AapProjectionController.Listener {
             setText(currentHost)
             hint = "192.168.43.1 / 10.0.2.2"
         }
-        AlertDialog.Builder(this)
+        com.shilapi.xcertplay.settings.SettingsTheme.resolveForApp(this).alertDialogBuilder(this)
             .setTitle(getString(R.string.carlife_wireless_ip_dialog_title))
             .setMessage(getString(R.string.carlife_wireless_ip_dialog_message))
             .setView(input)

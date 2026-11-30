@@ -584,7 +584,7 @@ class HiCarActivity : Activity() {
         } else {
             arrayOf("粘贴 JSON 内容导入")
         }
-        AlertDialog.Builder(this)
+        com.shilapi.xcertplay.settings.SettingsTheme.resolveForApp(this).alertDialogBuilder(this)
             .setTitle("导入 OpenHC 凭据")
             .setItems(options) { _, which ->
                 if (realSdkInt() >= 19 && which == 0) {
@@ -630,7 +630,7 @@ class HiCarActivity : Activity() {
             minLines = 5
             gravity = Gravity.TOP or Gravity.START
         }
-        AlertDialog.Builder(this)
+        com.shilapi.xcertplay.settings.SettingsTheme.resolveForApp(this).alertDialogBuilder(this)
             .setTitle("粘贴 openhc-identity.json")
             .setMessage("凭据仅保存在 DiPlay 应用私有目录，不会上传或写入诊断日志。")
             .setView(input)
@@ -656,7 +656,7 @@ class HiCarActivity : Activity() {
     }
 
     private fun showImportResultDialog(message: String) {
-        AlertDialog.Builder(this)
+        com.shilapi.xcertplay.settings.SettingsTheme.resolveForApp(this).alertDialogBuilder(this)
             .setTitle("OpenHC 凭据导入")
             .setMessage(message)
             .setPositiveButton("确定", null)
@@ -971,7 +971,7 @@ class HiCarActivity : Activity() {
         main.removeCallbacks(hideControlRunnable)
         val lines = AapDiagnostics.snapshot().takeLast(45)
         val body = if (lines.isEmpty()) "暂无 HiCar 诊断日志" else lines.joinToString("\n")
-        AlertDialog.Builder(this)
+        com.shilapi.xcertplay.settings.SettingsTheme.resolveForApp(this).alertDialogBuilder(this)
             .setTitle("HiCar 实时日志")
             .setMessage(body)
             .setPositiveButton("刷新") { _, _ -> showLiveLogDialog() }

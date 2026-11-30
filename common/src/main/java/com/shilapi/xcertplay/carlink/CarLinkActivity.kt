@@ -673,7 +673,7 @@ class CarLinkActivity : Activity() {
         main.removeCallbacks(hideControlRunnable)
         val lines = AapDiagnostics.snapshot().takeLast(45)
         val body = if (lines.isEmpty()) "暂无 ICCOA CarLink 诊断日志" else lines.joinToString("\n")
-        AlertDialog.Builder(this)
+        com.shilapi.xcertplay.settings.SettingsTheme.resolveForApp(this).alertDialogBuilder(this)
             .setTitle("ICCOA CarLink 实时日志")
             .setMessage(body)
             .setPositiveButton("刷新") { _, _ -> showLiveLogDialog() }

@@ -102,4 +102,11 @@ class AppThemeModeTest {
         assertEquals(2_000L, millisUntilNextThemeBoundary(359, 59, 0))
         assertEquals(21_602_000L, millisUntilNextThemeBoundary(1439, 59, 0))
     }
+
+    @Test fun timeWindowDefaultsOnForLegacyAndroidWithoutSystemDarkMode() {
+        assertEquals(true, AirPlayPersistence.defaultAppThemeTimeWindow(sdkInt = 19))
+        assertEquals(true, AirPlayPersistence.defaultAppThemeTimeWindow(sdkInt = 28))
+        assertEquals(false, AirPlayPersistence.defaultAppThemeTimeWindow(sdkInt = 29))
+        assertEquals(false, AirPlayPersistence.defaultAppThemeTimeWindow(sdkInt = 34))
+    }
 }

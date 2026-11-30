@@ -1215,7 +1215,7 @@ class CarPlayHostActivity : ComponentActivity() {
     private fun showVpnDeniedRetryDialog() {
         if (shuttingDown.get() || isFinishing || isDestroyed) return
         vpnDeniedDialog?.dismiss()
-        vpnDeniedDialog = android.app.AlertDialog.Builder(this)
+        vpnDeniedDialog = com.shilapi.xcertplay.settings.SettingsTheme.resolveForApp(this).alertDialogBuilder(this)
             .setTitle(getString(R.string.vpn_consent_was_denied))
             .setMessage(getString(R.string.vpn_consent_denied_retry_hint))
             .setPositiveButton(getString(R.string.vpn_consent_retry)) { _, _ -> requestVpnConsent() }
@@ -3618,7 +3618,7 @@ class CarPlayHostActivity : ComponentActivity() {
     private fun showCarBrandPresetsDialog() {
         val presets = CarBrandPresets.ALL
         val items = presets.map { it.displayName(this) }.toTypedArray()
-        android.app.AlertDialog.Builder(this)
+        com.shilapi.xcertplay.settings.SettingsTheme.resolveForApp(this).alertDialogBuilder(this)
             .setTitle(getString(R.string.car_brand_presets_title))
             .setItems(items) { _, which ->
                 val preset = presets[which]
@@ -6007,7 +6007,7 @@ class CarPlayHostActivity : ComponentActivity() {
         runOnUiThread {
             if (isFinishing || isDestroyed) return@runOnUiThread
             appendLog("wireless link failures reached prompt threshold; showing forget-and-repair prompt")
-            AlertDialog.Builder(this)
+            com.shilapi.xcertplay.settings.SettingsTheme.resolveForApp(this).alertDialogBuilder(this)
                 .setTitle(R.string.wireless_forget_device_title)
                 .setMessage(R.string.wireless_forget_device_message)
                 .setPositiveButton(android.R.string.ok, null)

@@ -68,11 +68,11 @@ internal class HotspotJoinControls(private val activity: Activity, private val s
     private fun confirm(action: HotspotJoinRepair.Action) {
         if (busy || closed) return
         if (sessionActive()) {
-            AlertDialog.Builder(activity).setMessage(R.string.hotspot_join_disconnect)
+            com.shilapi.xcertplay.settings.SettingsTheme.resolveForApp(activity).alertDialogBuilder(activity).setMessage(R.string.hotspot_join_disconnect)
                 .setPositiveButton(android.R.string.ok, null).show()
             return
         }
-        AlertDialog.Builder(activity).setTitle(if (action == HotspotJoinRepair.Action.APPLY)
+        com.shilapi.xcertplay.settings.SettingsTheme.resolveForApp(activity).alertDialogBuilder(activity).setTitle(if (action == HotspotJoinRepair.Action.APPLY)
             R.string.hotspot_join_apply else R.string.hotspot_join_restore)
             .setMessage(R.string.hotspot_join_confirm)
             .setPositiveButton(android.R.string.ok) { _, _ -> run(action) }

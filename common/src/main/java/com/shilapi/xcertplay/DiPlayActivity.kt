@@ -159,6 +159,7 @@ class DiPlayActivity : ComponentActivity() {
     // UI colors; they used to be fixed dark constants in the companion object.
     private var appTheme: SettingsTheme = SettingsTheme.CARD
     private var appliedAppNight: Boolean? = null
+    private fun themedAlertDialogBuilder(): AlertDialog.Builder = appTheme.alertDialogBuilder(this)
     private val BG get() = appTheme.background
     private val SURFACE get() = appTheme.surface
     // One step lighter than a card, so a button reads as a button even where its 1 px border is faint.
@@ -365,7 +366,7 @@ class DiPlayActivity : ComponentActivity() {
         page = savedInstanceState?.getString("page") ?: intent.getStringExtra("page") ?: "home"
         render()
         if (savedInstanceState == null && !DiPlayPreferences.isOnboardingCompleted(this)) {
-            PlatformOnboardingDialog(this) {
+            PlatformOnboardingDialog(this, appTheme) {
                 render()
             }.show()
         }
@@ -1109,7 +1110,7 @@ class DiPlayActivity : ComponentActivity() {
                 isSingleLine = true
             }
             val helpBtn = button(getString(R.string.android_home_aa_help), false) {
-                AlertDialog.Builder(this@DiPlayActivity)
+                themedAlertDialogBuilder()
                     .setTitle(R.string.android_home_aa_help)
                     .setMessage(R.string.aa_desktop_waiting_hint)
                     .setPositiveButton(android.R.string.ok, null)
@@ -1290,7 +1291,7 @@ class DiPlayActivity : ComponentActivity() {
             hint = "192.168.43.xxx"
             setText(getSharedPreferences("carlife", Context.MODE_PRIVATE).getString("manual_host", ""))
         }
-        AlertDialog.Builder(this)
+        themedAlertDialogBuilder()
             .setTitle(R.string.carlife_wireless_ip_dialog_title)
             .setMessage(R.string.carlife_wireless_ip_dialog_message)
             .setView(input)
@@ -1366,7 +1367,7 @@ class DiPlayActivity : ComponentActivity() {
             }, LinearLayout.LayoutParams(dp(4), dp(34)).apply { marginEnd = dp(10) })
             addView(ImageView(this@DiPlayActivity).apply {
                 setImageResource(settingsCategoryIcon(category))
-                androidx.core.widget.ImageViewCompat.setImageTintList(this, ColorStateList.valueOf(if (selected) ACCENT else TEXT))
+                setColorFilter(if (selected) ACCENT else TEXT, android.graphics.PorterDuff.Mode.SRC_IN)
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }, LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginEnd = dp(12) })
             addView(label(title, 16, if (selected) ACCENT else TEXT, true),
@@ -1552,7 +1553,7 @@ class DiPlayActivity : ComponentActivity() {
         setPadding(dp(16), 0, dp(16), 0)
         addView(ImageView(this@DiPlayActivity).apply {
             setImageResource(icon)
-            androidx.core.widget.ImageViewCompat.setImageTintList(this, ColorStateList.valueOf(tint))
+            setColorFilter(tint, android.graphics.PorterDuff.Mode.SRC_IN)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }, LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(14) })
         addView(column().apply {
@@ -1561,7 +1562,7 @@ class DiPlayActivity : ComponentActivity() {
         }, LinearLayout.LayoutParams(0, -2, 1f))
         addView(ImageView(this@DiPlayActivity).apply {
             setImageResource(R.drawable.ic_dp_chevron)
-            androidx.core.widget.ImageViewCompat.setImageTintList(this, ColorStateList.valueOf(ACCENT))
+            setColorFilter(ACCENT, android.graphics.PorterDuff.Mode.SRC_IN)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginStart = dp(12) })
         setOnClickListener {
@@ -1771,31 +1772,94 @@ class DiPlayActivity : ComponentActivity() {
 
         var step = 1
         var chosenWireless = AirPlayPersistence.loadWirelessEnabled(this)
-        val container = android.widget.FrameLayout(this)
-        var dialog: AlertDialog? = null
+        val container = android.widget.FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                setColor(SURFACE)
+                cornerRadius = dp(20).toFloat()
+                setStroke(dp(1), BORDER)
+            }
+        }
+        var dialog: android.app.Dialog? = null
+
+        fun optionCard(iconRes: Int, title: String, subtitle: String, onClick: () -> Unit): View =
+            row().apply {
+                gravity = Gravity.CENTER_VERTICAL
+                isClickable = true
+                isFocusable = true
+                if (realSdkInt() >= Build.VERSION_CODES.M) foreground = focusRing(14)
+                background = compatibleRipple(
+                    ColorStateList.valueOf(RIPPLE),
+                    GradientDrawable().apply {
+                        setColor(BUTTON)
+                        cornerRadius = dp(14).toFloat()
+                        setStroke(dp(1), BORDER)
+                    },
+                    null,
+                )
+                setPadding(dp(18), dp(16), dp(16), dp(16))
+                addView(ImageView(this@DiPlayActivity).apply {
+                    setImageResource(iconRes)
+                    setColorFilter(ACCENT, android.graphics.PorterDuff.Mode.SRC_IN)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }, LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(14) })
+                addView(column().apply {
+                    addView(label(title, 17, TEXT, true))
+                    addView(label(subtitle, 13, MUTED).apply {
+                        setPadding(0, dp(4), 0, 0)
+                        setLineSpacing(dp(2).toFloat(), 1.15f)
+                    })
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(ImageView(this@DiPlayActivity).apply {
+                    setImageResource(R.drawable.ic_dp_chevron)
+                    setColorFilter(ACCENT, android.graphics.PorterDuff.Mode.SRC_IN)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginStart = dp(10) })
+                setOnClickListener { onClick() }
+            }
 
         fun renderStep() {
             container.removeAllViews()
-            val body = column().apply { setPadding(dp(24), dp(16), dp(24), dp(16)) }
+            val body = column().apply { setPadding(dp(24), dp(22), dp(24), dp(20)) }
+            val stepBadge = TextView(this@DiPlayActivity).apply {
+                text = "$step / 3"
+                textSize = 12f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(ACCENT)
+                setPadding(dp(10), dp(4), dp(10), dp(4))
+                background = GradientDrawable().apply {
+                    setColor(RAIL_SELECTED)
+                    cornerRadius = dp(99).toFloat()
+                    setStroke(dp(1), RAIL_SELECTED_BORDER)
+                }
+            }
+            body.addView(stepBadge, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(10) })
             when (step) {
                 1 -> {
-                    body.addView(label(getString(R.string.s_1_choose_your_connection), 20, TEXT, true))
-                    body.addView(space(14))
-                    val wiredBtn = button("${getString(R.string.settings_connect_wired)} · ${getString(R.string.settings_connect_wired_hint)}", false) {
+                    body.addView(label(getString(R.string.s_1_choose_your_connection), 21, TEXT, true))
+                    body.addView(space(16))
+                    val wiredCard = optionCard(
+                        R.drawable.ic_dp_car,
+                        getString(R.string.settings_connect_wired),
+                        getString(R.string.settings_connect_wired_hint),
+                    ) {
                         chosenWireless = false
                         AirPlayPersistence.saveWirelessEnabled(this@DiPlayActivity, false)
                         step = 2
                         renderStep()
                     }
-                    val wirelessBtn = button("${getString(R.string.settings_connect_wireless)} · ${getString(R.string.settings_connect_wireless_hint)}", false) {
+                    val wirelessCard = optionCard(
+                        R.drawable.ic_dp_connection,
+                        getString(R.string.settings_connect_wireless),
+                        getString(R.string.settings_connect_wireless_hint),
+                    ) {
                         chosenWireless = true
                         AirPlayPersistence.saveWirelessEnabled(this@DiPlayActivity, true)
                         step = 2
                         renderStep()
                     }
-                    body.addView(wiredBtn, matchButton(0, 60))
+                    body.addView(wiredCard, LinearLayout.LayoutParams(-1, -2))
                     body.addView(space(12))
-                    body.addView(wirelessBtn, matchButton(0, 60))
+                    body.addView(wirelessCard, LinearLayout.LayoutParams(-1, -2))
                 }
                 2 -> {
                     val modeTitle = if (chosenWireless) getString(R.string.wireless_carplay) else getString(R.string.settings_connect_wired)
@@ -1843,7 +1907,7 @@ class DiPlayActivity : ComponentActivity() {
                     body.addView(finishBtn, matchButton(0, 50))
                 }
             }
-            body.addView(space(10))
+            body.addView(space(12))
             val skipBtn = button(getString(R.string.settings_onboarding_skip), false) {
                 AirPlayPersistence.saveOnboardingCompleted(this@DiPlayActivity, true)
                 dialog?.dismiss()
@@ -1854,22 +1918,20 @@ class DiPlayActivity : ComponentActivity() {
         }
 
         renderStep()
-        dialog = AlertDialog.Builder(this)
-            .setView(container)
-            .setCancelable(true)
-            .setOnDismissListener {
+        dialog = android.app.Dialog(this).apply {
+            requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+            setContentView(container)
+            setCancelable(true)
+            setOnDismissListener {
                 if (intent.getStringExtra("page") == "onboarding") {
                     finish()
                 }
             }
-            .create().apply {
-                window?.setBackgroundDrawable(GradientDrawable().apply {
-                    setColor(SURFACE)
-                    cornerRadius = dp(20).toFloat()
-                    setStroke(dp(1), BORDER)
-                })
-                show()
-            }
+            window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            show()
+            val maxWidth = minOf(dp(560), (resources.displayMetrics.widthPixels * 0.90f).toInt())
+            window?.setLayout(maxWidth, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
     }
 
     private fun showSettingsSearch() {
@@ -1905,7 +1967,7 @@ class DiPlayActivity : ComponentActivity() {
             // Short screens keep the results above the keyboard.
             addView(list, LinearLayout.LayoutParams(-1, dp(if (resources.configuration.screenHeightDp < 600) 160 else 320)))
         }
-        val dialog = AlertDialog.Builder(this)
+        val dialog = themedAlertDialogBuilder()
             .setTitle(getString(R.string.settings_search))
             .setView(body)
             .setNegativeButton(getString(R.string.cancel), null)
@@ -2378,7 +2440,7 @@ class DiPlayActivity : ComponentActivity() {
                     carBluetoothAudioGuard = true
                     carBluetoothAudioSwitch?.isChecked = false
                     carBluetoothAudioGuard = false
-                    AlertDialog.Builder(this)
+                    themedAlertDialogBuilder()
                         .setTitle(getString(R.string.settings_car_bluetooth_audio))
                         .setMessage(getString(R.string.settings_car_bluetooth_audio_dongle_warning))
                         .setPositiveButton(getString(R.string.settings_car_bluetooth_audio_enable_anyway)) { _, _ ->
@@ -3105,7 +3167,7 @@ class DiPlayActivity : ComponentActivity() {
     })
 
     private fun carHotspotOffDialog() {
-        AlertDialog.Builder(this).setTitle(getString(R.string.car_hotspot_is_off))
+        themedAlertDialogBuilder().setTitle(getString(R.string.car_hotspot_is_off))
             .setMessage(getString(R.string.msg_car_hotspot_connect, AirPlayPersistence.loadManualHotspotSsid(this)))
             .setPositiveButton(getString(R.string.open_car_settings)) { _, _ -> openCarWifiSettings() }
             .setNeutralButton(getString(R.string.connect)) { _, _ ->
@@ -3311,7 +3373,7 @@ class DiPlayActivity : ComponentActivity() {
             val choices = listOf(WifiP2pChannels.AUTO) + WifiP2pChannels.channels
             val current = AirPlayPersistence.loadWifiP2pPreferredChannel(this)
             var selection = current
-            AlertDialog.Builder(this).setTitle(R.string.wifi_direct_channel_title)
+            themedAlertDialogBuilder().setTitle(R.string.wifi_direct_channel_title)
                 .setSingleChoiceItems(choices.map(::wifiDirectChannelLabel).toTypedArray(),
                     choices.indexOf(current)) { _, which -> selection = choices[which] }
                 .setPositiveButton(R.string.save) { _, _ ->
@@ -3339,7 +3401,7 @@ class DiPlayActivity : ComponentActivity() {
             val choices = (com.shilapi.xcertplay.network.HostapdConfig.MIN_CHANNEL..com.shilapi.xcertplay.network.HostapdConfig.MAX_CHANNEL).toList()
             val current = AirPlayPersistence.loadHostapdChannel(this)
             var selection = current
-            AlertDialog.Builder(this).setTitle(R.string.settings_hostapd_channel)
+            themedAlertDialogBuilder().setTitle(R.string.settings_hostapd_channel)
                 .setSingleChoiceItems(choices.map { it.toString() }.toTypedArray(),
                     choices.indexOf(current)) { _, which -> selection = choices[which] }
                 .setPositiveButton(R.string.save) { _, _ ->
@@ -3381,7 +3443,7 @@ class DiPlayActivity : ComponentActivity() {
         })
         val error = label("", 14, WARNING)
         fields.addView(error)
-        val dialog = AlertDialog.Builder(this).setTitle(getString(R.string.hotspot_mode_hostapd))
+        val dialog = themedAlertDialogBuilder().setTitle(getString(R.string.hotspot_mode_hostapd))
             .setView(ScrollView(this).apply { addView(fields) })
             .setPositiveButton(getString(R.string.save_details), null)
             .setNegativeButton(getString(R.string.cancel), null)
@@ -3450,7 +3512,7 @@ class DiPlayActivity : ComponentActivity() {
         val channels = AirPlayPersistence.AUDIO_CHANNELS
         val labels = channels.map(Int::toString).toTypedArray()
         var selection = current.coerceIn(channels.first, channels.last)
-        AlertDialog.Builder(this).setTitle(title)
+        themedAlertDialogBuilder().setTitle(title)
             .setSingleChoiceItems(labels, selection) { _, which ->
                 selection = which
                 preview.play(which, navigation)
@@ -3536,7 +3598,7 @@ class DiPlayActivity : ComponentActivity() {
             error.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         fields.addView(error)
-        val dialog = AlertDialog.Builder(this).setTitle(getString(if (existingWifi) R.string.existing_wifi_details else R.string.car_hotspot_details))
+        val dialog = themedAlertDialogBuilder().setTitle(getString(if (existingWifi) R.string.existing_wifi_details else R.string.car_hotspot_details))
             .setView(ScrollView(this).apply { addView(fields) })
             .setPositiveButton(getString(R.string.save_details), null).setNegativeButton(getString(R.string.cancel)) { _, _ -> hideKeyboard() }
             .setNeutralButton(getString(R.string.hide_keyboard), null).create()
@@ -3631,7 +3693,7 @@ class DiPlayActivity : ComponentActivity() {
         body.addView(label(getString(R.string.s_3_tap_check_and_enable_below_this_enables_the_cluster_ma), 16, TEXT))
         val status = label(if (Build.VERSION.SDK_INT >= 21 && DiLink51ClusterMonitor.hasAccess(this)) getString(R.string.permission_enabled_ready) else getString(R.string.permission_not_enabled), 16, TEXT)
         body.addView(status)
-        val dialog = AlertDialog.Builder(this).setTitle(getString(R.string.automatic_cluster_map_setup))
+        val dialog = themedAlertDialogBuilder().setTitle(getString(R.string.automatic_cluster_map_setup))
             .setView(ScrollView(this).apply { addView(body) })
             .setNegativeButton(getString(R.string.close), null)
             .setPositiveButton(getString(R.string.check_and_enable), null).create()
@@ -3657,7 +3719,7 @@ class DiPlayActivity : ComponentActivity() {
             toast(getString(R.string.usb_auto_confirm_status_on))
             return
         }
-        AlertDialog.Builder(this)
+        themedAlertDialogBuilder()
             .setTitle(getString(R.string.usb_auto_confirm_title))
             .setMessage(getString(R.string.usb_auto_confirm_dialog_msg))
             .setPositiveButton(getString(R.string.btn_auto_apply_permissions)) { _, _ ->
@@ -3690,7 +3752,7 @@ class DiPlayActivity : ComponentActivity() {
         if (usbPermissionOperation != null || isFinishing || isDestroyed) return
         val operation = usbPermissionOperationFactory(applicationContext)
         usbPermissionOperation = operation
-        val progress = AlertDialog.Builder(this)
+        val progress = themedAlertDialogBuilder()
             .setTitle(R.string.auto_grant_title)
             .setMessage(R.string.auto_grant_msg)
             .setNegativeButton(R.string.cancel) { _, _ -> cancelUsbPermissionSetup() }
@@ -3712,7 +3774,7 @@ class DiPlayActivity : ComponentActivity() {
                 progress.dismiss()
                 render()
                 if (result.complete) {
-                    AlertDialog.Builder(this)
+                    themedAlertDialogBuilder()
                         .setTitle(R.string.auto_grant_success_title)
                         .setMessage(R.string.auto_grant_success_msg)
                         .setPositiveButton(R.string.close, null)
@@ -3756,8 +3818,8 @@ class DiPlayActivity : ComponentActivity() {
         body.addView(label(adbCmd, 13, TEXT).apply {
             typeface = Typeface.MONOSPACE
             setTextIsSelectable(true)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            setBackgroundColor(0x22FFFFFF)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = rounded(BUTTON, BORDER)
         })
         body.addView(button(getString(R.string.copy_command), false) {
             if (copyToClipboard("DiPlay ADB Command", adbCmd)) {
@@ -3767,7 +3829,7 @@ class DiPlayActivity : ComponentActivity() {
             }
         }, matchButton(8, 50))
 
-        AlertDialog.Builder(this)
+        themedAlertDialogBuilder()
             .setTitle(getString(R.string.permissions_and_connection_help))
             .setView(ScrollView(this).apply { addView(body) })
             .setPositiveButton(getString(R.string.close)) { _, _ -> render() }
@@ -4713,9 +4775,9 @@ class DiPlayActivity : ComponentActivity() {
         val dialog = Dialog(this).apply { requestWindowFeature(Window.FEATURE_NO_TITLE) }
         val panel = column().apply {
             setPadding(dp(16), dp(8), dp(16), dp(8))
-            setBackgroundColor(Color.rgb(35, 39, 45))
+            setBackgroundColor(BG)
         }
-        panel.addView(label(getString(R.string.cluster_safe_area_edit), 18, Color.WHITE, true))
+        panel.addView(label(getString(R.string.cluster_safe_area_edit), 18, TEXT, true))
         panel.addView(label(getString(R.string.cluster_safe_area_live_hint), 14, MUTED))
         panel.addView(ClusterSafeAreaPreviewFrame(this, editor), LinearLayout.LayoutParams(-1, 0, 1f))
         val actions = row()
@@ -4844,7 +4906,7 @@ class DiPlayActivity : ComponentActivity() {
                 android.text.InputType.TYPE_CLASS_TEXT
             }
         }
-        AlertDialog.Builder(this).setTitle(title).setView(input)
+        themedAlertDialogBuilder().setTitle(title).setView(input)
             .setPositiveButton(getString(R.string.save)) { _, _ -> save(input.text.toString().let { if (secret) it else it.trim() }) }
             .setNegativeButton(getString(R.string.cancel), null).show()
     }
@@ -4872,7 +4934,7 @@ class DiPlayActivity : ComponentActivity() {
             }
             fields.addView(input)
             fields.addView(label(getString(hintId), 14, MUTED))
-            val dialog = AlertDialog.Builder(this).setTitle(title).setView(fields)
+            val dialog = themedAlertDialogBuilder().setTitle(title).setView(fields)
                 .setPositiveButton(getString(if (reconnects && CarPlayBackgroundSession.hasSession()) R.string.apply_and_reconnect else R.string.save), null)
                 .setNegativeButton(getString(R.string.cancel), null)
                 .setNeutralButton(getString(R.string.resolution_reset_defaults), null).create()
@@ -4950,7 +5012,7 @@ class DiPlayActivity : ComponentActivity() {
             }
             fields.addView(input)
             fields.addView(label(getString(hintId), 14, MUTED))
-            val dialog = AlertDialog.Builder(this).setTitle(title).setView(fields)
+            val dialog = themedAlertDialogBuilder().setTitle(title).setView(fields)
                 .setPositiveButton(getString(if (reconnects && CarPlayBackgroundSession.hasSession()) R.string.apply_and_reconnect else R.string.save), null)
                 .setNegativeButton(getString(R.string.cancel), null)
                 .setNeutralButton(getString(R.string.ambient_light_reset_defaults), null).create()
@@ -4999,7 +5061,7 @@ class DiPlayActivity : ComponentActivity() {
             }
             fields.addView(input)
             fields.addView(label(getString(R.string.ambient_light_threshold_hint), 14, MUTED))
-            val dialog = AlertDialog.Builder(this)
+            val dialog = themedAlertDialogBuilder()
                 .setTitle(title)
                 .setView(fields)
                 .setPositiveButton(getString(R.string.save), null)
@@ -5121,7 +5183,7 @@ class DiPlayActivity : ComponentActivity() {
     private fun showCarBrandPresetsDialog() {
         val presets = CarBrandPresets.ALL
         val items = presets.map { it.displayName(this) }.toTypedArray()
-        AlertDialog.Builder(this)
+        themedAlertDialogBuilder()
             .setTitle(getString(R.string.car_brand_presets_title))
             .setItems(items) { _, which ->
                 val preset = presets[which]
@@ -5416,7 +5478,7 @@ class DiPlayActivity : ComponentActivity() {
         }
 
         val items = entries.map { it.label }.toTypedArray()
-        AlertDialog.Builder(this)
+        themedAlertDialogBuilder()
             .setTitle(getString(R.string.choose_your_iphone))
             .setItems(items) { _, index ->
                 val entry = entries[index]
@@ -5441,7 +5503,7 @@ class DiPlayActivity : ComponentActivity() {
             getString(R.string.settings_rename_phone),
             getString(R.string.settings_delete_phone),
         )
-        AlertDialog.Builder(this)
+        themedAlertDialogBuilder()
             .setTitle(phone.displayName())
             .setItems(options) { _, optionIndex ->
                 when (optionIndex) {
@@ -5469,7 +5531,7 @@ class DiPlayActivity : ComponentActivity() {
             setText(phone.alias ?: "")
             setSingleLine()
         }
-        AlertDialog.Builder(this)
+        themedAlertDialogBuilder()
             .setTitle(getString(R.string.settings_rename_phone))
             .setView(input)
             .setPositiveButton(android.R.string.ok) { _, _ ->
@@ -5500,7 +5562,7 @@ class DiPlayActivity : ComponentActivity() {
         val error = label("", 14, WARNING)
         fields.addView(error)
 
-        val dialog = AlertDialog.Builder(this)
+        val dialog = themedAlertDialogBuilder()
             .setTitle(getString(R.string.choose_your_iphone))
             .setView(ScrollView(this).apply { addView(fields) })
             .setPositiveButton(getString(R.string.save_details), null)
@@ -5538,7 +5600,7 @@ class DiPlayActivity : ComponentActivity() {
             addView(label(getString(R.string.settings_car_bluetooth_mac_dialog_message), 14, MUTED))
             addView(input)
         }
-        AlertDialog.Builder(this)
+        themedAlertDialogBuilder()
             .setTitle(getString(R.string.settings_car_bluetooth_mac_dialog_title))
             .setView(dialogView)
             .setPositiveButton(android.R.string.ok) { _, _ ->
@@ -5699,7 +5761,7 @@ class DiPlayActivity : ComponentActivity() {
     }
 
     private fun wirelessHelp() {
-        AlertDialog.Builder(this).setTitle(getString(R.string.wireless_connection_help))
+        themedAlertDialogBuilder().setTitle(getString(R.string.wireless_connection_help))
             .setMessage(getString(R.string.pair_your_iphone_with_the_car_s_bluetooth_keep_wi_fi_on_an))
             .setPositiveButton(getString(R.string.got_it), null)
             .setNeutralButton(getString(R.string.reset_carplay_wi_fi)) { _, _ ->
@@ -5714,7 +5776,7 @@ class DiPlayActivity : ComponentActivity() {
     }
 
     private fun confirmWirelessReset() {
-        AlertDialog.Builder(this).setTitle(getString(R.string.reset_carplay_wi_fi_2))
+        themedAlertDialogBuilder().setTitle(getString(R.string.reset_carplay_wi_fi_2))
             .setMessage(getString(R.string.this_ends_the_existing_wi_fi_direct_connection_including_o))
             .setPositiveButton(getString(R.string.reset_and_connect)) { _, _ ->
                 CarPlayBackgroundSession.stop { runOnUiThread { resetWirelessGroup() } }
@@ -5806,13 +5868,13 @@ class DiPlayActivity : ComponentActivity() {
             // Use our own USB volume picker: KitKat DocumentsUI often hides vendor mounts.
             val choices = DiagnosticExportStore.availableUsbVolumes(applicationContext)
             if (choices.isEmpty()) {
-                AlertDialog.Builder(this).setMessage(getString(R.string.report_no_usb_drive))
+                themedAlertDialogBuilder().setMessage(getString(R.string.report_no_usb_drive))
                     .setPositiveButton(getString(R.string.save_diagnostic_report)) { _, _ -> exportDiagnostics() }
                     .setNegativeButton(getString(R.string.done), null).show()
             } else {
                 val labels = arrayOf(getString(R.string.report_auto_save_locations)) +
                     choices.map { getString(R.string.report_usb_location, it.absolutePath) }
-                AlertDialog.Builder(this).setTitle(getString(R.string.choose_save_location))
+                themedAlertDialogBuilder().setTitle(getString(R.string.choose_save_location))
                     .setItems(labels) { _, selected ->
                         preferredReportRoot = choices.getOrNull(selected - 1)
                         exportDiagnostics()
@@ -5962,7 +6024,7 @@ class DiPlayActivity : ComponentActivity() {
         exportButton?.apply { isEnabled = true; text = getString(R.string.save_diagnostic_report) }
         if (result.isSuccess) {
             val (savedReport, report) = result.getOrThrow()
-            AlertDialog.Builder(this).setTitle(getString(R.string.diagnostic_report_saved))
+            themedAlertDialogBuilder().setTitle(getString(R.string.diagnostic_report_saved))
                 .setMessage(when {
                     savedReport.savedInApp -> getString(R.string.diagnostic_report_saved_in_app)
                     savedReport.savedPath != null -> getString(R.string.diagnostic_report_saved_to_path, savedReport.savedPath) +
@@ -5983,7 +6045,7 @@ class DiPlayActivity : ComponentActivity() {
                 }.show()
         } else {
             val failedReport = builtReport
-            AlertDialog.Builder(this).setTitle(getString(R.string.could_not_save_the_report))
+            themedAlertDialogBuilder().setTitle(getString(R.string.could_not_save_the_report))
                 .setMessage(
                     getString(R.string.check_that_storage_is_available_or_choose_another_save_loc) +
                         (result.exceptionOrNull()?.let { "\n\n${it.javaClass.simpleName}: ${it.message ?: ""}" } ?: ""),
@@ -6041,7 +6103,7 @@ class DiPlayActivity : ComponentActivity() {
             setPadding(0, dp(10), 0, 0)
         })
         runCatching {
-            AlertDialog.Builder(this).setTitle(getString(R.string.settings_hardware_info_title))
+            themedAlertDialogBuilder().setTitle(getString(R.string.settings_hardware_info_title))
                 .setView(ScrollView(this).apply { addView(body) })
                 .setPositiveButton(getString(R.string.close), null).show()
         }.onFailure { error ->
@@ -6083,7 +6145,7 @@ class DiPlayActivity : ComponentActivity() {
             body.addView(label(getString(R.string.diagnostic_report_preview_unavailable), 14, MUTED))
         }
         runCatching {
-            AlertDialog.Builder(this).setTitle(getString(R.string.view_diagnostic_report))
+            themedAlertDialogBuilder().setTitle(getString(R.string.view_diagnostic_report))
                 .setView(ScrollView(this).apply { addView(body) })
                 .setPositiveButton(getString(R.string.close), null).show()
         }.onFailure { error ->
@@ -6092,7 +6154,7 @@ class DiPlayActivity : ComponentActivity() {
         }
     }
     private fun permissionHelp(title: String, body: String) {
-        AlertDialog.Builder(this).setTitle(title).setMessage(body).setPositiveButton(getString(R.string.app_settings)) { _, _ ->
+        themedAlertDialogBuilder().setTitle(title).setMessage(body).setPositiveButton(getString(R.string.app_settings)) { _, _ ->
             openSystem(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         }.setNegativeButton(getString(R.string.later), null).show()
     }
@@ -6252,7 +6314,7 @@ class DiPlayActivity : ComponentActivity() {
             if (!CarPlayBackgroundSession.hasSession()) {
                 save(selected)
             } else {
-                AlertDialog.Builder(this).setTitle(title).setMessage(description)
+                themedAlertDialogBuilder().setTitle(title).setMessage(description)
                     .setPositiveButton(R.string.apply_and_reconnect) { _, _ ->
                         save(selected)
                         reconnectIfRunning()
@@ -6286,7 +6348,7 @@ class DiPlayActivity : ComponentActivity() {
         val button = button("$title · ${options[selection]}", false) {}.apply { isEnabled = enabled }
         button.setOnClickListener {
             var pendingSelection = selection
-            AlertDialog.Builder(this).setTitle(title)
+            themedAlertDialogBuilder().setTitle(title)
                 .setSingleChoiceItems(options.toTypedArray(), selection) { _, index -> pendingSelection = index }
                 .setPositiveButton(getString(if (announcesReconnect && CarPlayBackgroundSession.hasSession()) R.string.apply_and_reconnect else R.string.save)) { _, _ ->
                     if (pendingSelection != selection) {

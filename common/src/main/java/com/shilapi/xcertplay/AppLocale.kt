@@ -120,7 +120,7 @@ object AppLocale {
 
     fun showPicker(activity: Activity) {
         var selected = ALL.indexOf(preference(activity)).coerceAtLeast(0)
-        AlertDialog.Builder(activity)
+        com.shilapi.xcertplay.settings.SettingsTheme.resolveForApp(activity).alertDialogBuilder(activity)
             .setTitle(R.string.language_app_language)
             .setSingleChoiceItems(ALL.map { displayName(activity, it) }.toTypedArray(), selected) { _, index ->
                 selected = index

@@ -707,9 +707,18 @@ object AirPlayPersistence {
             .putString(KEY_APP_THEME_MODE, mode.key).apply()
     }
 
+    /**
+     * Android versions below 10 (API 29, e.g. T3 Android 4.4.2) have no system-wide
+     * dark mode toggle and keep uiMode stuck on UI_MODE_NIGHT_NO; enable the local
+     * time-window fallback by default there so "Follow Android system" still switches
+     * to dark theme at night unless the user explicitly turns the window off.
+     */
+    internal fun defaultAppThemeTimeWindow(sdkInt: Int = com.shilapi.xcertplay.compat.realSdkInt()): Boolean =
+        sdkInt < Build.VERSION_CODES.Q
+
     fun loadAppThemeTimeWindow(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean(KEY_APP_THEME_TIME_WINDOW, false)
+            .getBoolean(KEY_APP_THEME_TIME_WINDOW, defaultAppThemeTimeWindow())
 
     fun saveAppThemeTimeWindow(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()

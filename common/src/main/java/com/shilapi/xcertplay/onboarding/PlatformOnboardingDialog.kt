@@ -23,20 +23,26 @@ import androidx.appcompat.content.res.AppCompatResources
 import com.shilapi.xcertplay.DiPlayPreferences
 import com.shilapi.xcertplay.host.R
 import com.shilapi.xcertplay.mirroring.PrimaryPlatform
+import com.shilapi.xcertplay.settings.SettingsTheme
 
 /**
  * First-run full-screen onboarding modal for selecting primary phone platform (iOS vs Android).
  *
- * Implements the high-fidelity cockpit HMI specification.
+ * Implements the high-fidelity cockpit HMI specification with full light/dark theme support.
  */
 class PlatformOnboardingDialog(
     private val activity: Activity,
+    private val theme: SettingsTheme = SettingsTheme.resolveForApp(activity),
     private val onPlatformSelected: (PrimaryPlatform) -> Unit,
-) : Dialog(activity, android.R.style.Theme_Black_NoTitleBar_Fullscreen) {
+) : Dialog(
+    activity,
+    if (theme.night) android.R.style.Theme_Black_NoTitleBar_Fullscreen
+    else android.R.style.Theme_Light_NoTitleBar_Fullscreen,
+) {
 
     init {
         requestWindowFeature(Window.FEATURE_NO_TITLE)
-        window?.setBackgroundDrawable(ColorDrawable(Color.rgb(8, 12, 19)))
+        window?.setBackgroundDrawable(ColorDrawable(theme.background))
         setContentView(buildView())
         setCancelable(false)
         setCanceledOnTouchOutside(false)
@@ -46,7 +52,7 @@ class PlatformOnboardingDialog(
 
     private fun buildView(): View {
         val root = FrameLayout(activity).apply {
-            setBackgroundColor(Color.rgb(9, 13, 20))
+            setBackgroundColor(theme.background)
         }
 
         val scroll = ScrollView(activity).apply {
@@ -79,12 +85,12 @@ class PlatformOnboardingDialog(
         val badge = TextView(activity).apply {
             text = activity.getString(R.string.onboarding_step_badge)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 10.5f else 12f)
-            setTextColor(Color.rgb(147, 197, 253))
+            setTextColor(theme.accent)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             val bg = GradientDrawable().apply {
-                setColor(Color.argb(38, 59, 130, 246))
+                setColor(theme.railSelected)
                 cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), Color.argb(80, 147, 197, 253))
+                setStroke(dp(1), theme.railSelectedBorder)
             }
             background = bg
             setPadding(dp(if (isCompact) 10 else 14), dp(if (isUltraCompact) 2 else 4), dp(if (isCompact) 10 else 14), dp(if (isUltraCompact) 2 else 4))
@@ -97,7 +103,7 @@ class PlatformOnboardingDialog(
         val title = TextView(activity).apply {
             text = activity.getString(R.string.onboarding_title)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isUltraCompact) 17f else if (isCompact) 19f else 26f)
-            setTextColor(Color.WHITE)
+            setTextColor(theme.textPrimary)
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             gravity = Gravity.CENTER
         }
@@ -109,7 +115,7 @@ class PlatformOnboardingDialog(
         val subtitle = TextView(activity).apply {
             text = activity.getString(R.string.onboarding_subtitle)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isUltraCompact) 10.5f else if (isCompact) 11.5f else 13f)
-            setTextColor(Color.rgb(148, 163, 184))
+            setTextColor(theme.textSecondary)
             gravity = Gravity.CENTER
             setLineSpacing(dp(1).toFloat(), 1.15f)
         }
@@ -154,7 +160,7 @@ class PlatformOnboardingDialog(
         val footerTip = TextView(activity).apply {
             text = activity.getString(R.string.onboarding_footer_tip)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isUltraCompact) 10f else 11.5f)
-            setTextColor(Color.rgb(100, 116, 139))
+            setTextColor(theme.textSecondary)
             gravity = Gravity.CENTER
         }
         content.addView(footerTip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -168,9 +174,9 @@ class PlatformOnboardingDialog(
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             val bg = GradientDrawable().apply {
-                setColor(Color.argb(200, 22, 29, 44))
+                setColor(if (theme.night) Color.argb(200, 22, 29, 44) else theme.surface)
                 cornerRadius = dp(if (isCompact) 16 else 24).toFloat()
-                setStroke(dp(1), Color.argb(80, 59, 130, 246))
+                setStroke(dp(1), if (theme.night) Color.argb(80, 59, 130, 246) else theme.railSelectedBorder)
             }
             background = bg
             val p = if (isUltraCompact) dp(12) else if (isCompact) dp(16) else dp(22)
@@ -212,17 +218,17 @@ class PlatformOnboardingDialog(
         val t = TextView(activity).apply {
             text = activity.getString(R.string.onboarding_ios_title)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isUltraCompact) 14f else if (isCompact) 15.5f else 17.5f)
-            setTextColor(Color.WHITE)
+            setTextColor(theme.textPrimary)
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
         }
         val badge = TextView(activity).apply {
             text = activity.getString(R.string.onboarding_ios_badge)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 9.5f else 10.5f)
-            setTextColor(Color.rgb(147, 197, 253))
+            setTextColor(theme.accent)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             isSingleLine = true
             val bg = GradientDrawable().apply {
-                setColor(Color.argb(50, 59, 130, 246))
+                setColor(theme.railSelected)
                 cornerRadius = dp(5).toFloat()
             }
             background = bg
@@ -237,7 +243,7 @@ class PlatformOnboardingDialog(
         val sub = TextView(activity).apply {
             text = activity.getString(R.string.onboarding_ios_sub)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isUltraCompact) 10f else if (isCompact) 11f else 12f)
-            setTextColor(Color.rgb(148, 163, 184))
+            setTextColor(theme.textSecondary)
         }
         titleCol.addView(sub, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(1)
@@ -263,14 +269,14 @@ class PlatformOnboardingDialog(
                 gravity = Gravity.CENTER_VERTICAL
                 val dot = TextView(activity).apply {
                     text = "✓"
-                    setTextColor(Color.rgb(59, 130, 246))
+                    setTextColor(theme.accent)
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 11f else 13f)
                     typeface = Typeface.create("sans-serif", Typeface.BOLD)
                 }
                 val txt = TextView(activity).apply {
                     text = feat
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isUltraCompact) 10f else if (isCompact) 11f else 12f)
-                    setTextColor(Color.rgb(203, 213, 225))
+                    setTextColor(theme.textPrimary)
                     setLineSpacing(dp(1).toFloat(), 1.05f)
                 }
                 addView(dot, LinearLayout.LayoutParams(dp(if (isCompact) 14 else 18), ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -311,9 +317,9 @@ class PlatformOnboardingDialog(
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             val bg = GradientDrawable().apply {
-                setColor(Color.argb(200, 18, 30, 36))
+                setColor(if (theme.night) Color.argb(200, 18, 30, 36) else theme.surface)
                 cornerRadius = dp(if (isCompact) 16 else 24).toFloat()
-                setStroke(dp(1), Color.argb(80, 16, 185, 129))
+                setStroke(dp(1), if (theme.night) Color.argb(80, 16, 185, 129) else Color.argb(120, 22, 132, 80))
             }
             background = bg
             val p = if (isUltraCompact) dp(12) else if (isCompact) dp(16) else dp(22)
@@ -355,17 +361,17 @@ class PlatformOnboardingDialog(
         val t = TextView(activity).apply {
             text = activity.getString(R.string.onboarding_android_title)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isUltraCompact) 14f else if (isCompact) 15.5f else 17.5f)
-            setTextColor(Color.WHITE)
+            setTextColor(theme.textPrimary)
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
         }
         val badge = TextView(activity).apply {
             text = activity.getString(R.string.onboarding_android_badge)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 9.5f else 10.5f)
-            setTextColor(Color.rgb(52, 211, 153))
+            setTextColor(theme.ready)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             isSingleLine = true
             val bg = GradientDrawable().apply {
-                setColor(Color.argb(50, 16, 185, 129))
+                setColor(if (theme.night) Color.argb(50, 16, 185, 129) else Color.argb(32, 22, 132, 80))
                 cornerRadius = dp(5).toFloat()
             }
             background = bg
@@ -380,7 +386,7 @@ class PlatformOnboardingDialog(
         val sub = TextView(activity).apply {
             text = activity.getString(R.string.onboarding_android_sub)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isUltraCompact) 10f else if (isCompact) 11f else 12f)
-            setTextColor(Color.rgb(148, 163, 184))
+            setTextColor(theme.textSecondary)
         }
         titleCol.addView(sub, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(1)
@@ -406,14 +412,14 @@ class PlatformOnboardingDialog(
                 gravity = Gravity.CENTER_VERTICAL
                 val dot = TextView(activity).apply {
                     text = "✓"
-                    setTextColor(Color.rgb(16, 185, 129))
+                    setTextColor(theme.ready)
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 11f else 13f)
                     typeface = Typeface.create("sans-serif", Typeface.BOLD)
                 }
                 val txt = TextView(activity).apply {
                     text = feat
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isUltraCompact) 10f else if (isCompact) 11f else 12f)
-                    setTextColor(Color.rgb(203, 213, 225))
+                    setTextColor(theme.textPrimary)
                     setLineSpacing(dp(1).toFloat(), 1.05f)
                 }
                 addView(dot, LinearLayout.LayoutParams(dp(if (isCompact) 14 else 18), ViewGroup.LayoutParams.WRAP_CONTENT))
