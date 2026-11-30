@@ -592,22 +592,45 @@ class CarPlayVpnService : VpnService() {
         replacement: AirPlayAttachment,
         listenerReuseAddress: Boolean = false,
     ) {
-        val servers = if (replacement.additionalAddresses.isEmpty()) {
-            listOf(AirPlayPortSelector.bind(replacement.address, replacement.config.port, reuseAddress = listenerReuseAddress) { busy, bound ->
-                Log.w(TAG, "AirPlay port $busy is in use; listening on $bound instead")
-            })
-        } else {
-            try {
-                AirPlayPortSelector.bindAll(listOf(replacement.address) + replacement.additionalAddresses,
-                    replacement.config.port, reuseAddress = listenerReuseAddress) { busy, bound ->
-                    Log.w(TAG, "AirPlay port $busy is in use; listening on $bound instead")
-                }
-            } catch (error: Exception) {
-                Log.w(TAG, "Dual-family AirPlay port bind failed (${error.message}); falling back to primary address ${replacement.address.hostAddress}")
+        val servers = try {
+            if (replacement.additionalAddresses.isEmpty()) {
                 listOf(AirPlayPortSelector.bind(replacement.address, replacement.config.port, reuseAddress = listenerReuseAddress) { busy, bound ->
                     Log.w(TAG, "AirPlay port $busy is in use; listening on $bound instead")
                 })
+            } else {
+                try {
+                    AirPlayPortSelector.bindAll(listOf(replacement.address) + replacement.additionalAddresses,
+                        replacement.config.port, reuseAddress = listenerReuseAddress) { busy, bound ->
+                        Log.w(TAG, "AirPlay port $busy is in use; listening on $bound instead")
+                    }
+                } catch (error: Exception) {
+                    Log.w(TAG, "Dual-family AirPlay port bind failed (${error.message}); falling back to primary address ${replacement.address.hostAddress}")
+                    listOf(AirPlayPortSelector.bind(replacement.address, replacement.config.port, reuseAddress = listenerReuseAddress) { busy, bound ->
+                        Log.w(TAG, "AirPlay port $busy is in use; listening on $bound instead")
+                    })
+                }
             }
+        } catch (error: IOException) {
+            // IKYTK6: after the phone disconnects, the hotspot/P2P interface can drop or
+            // re-address before reconnect starts, causing EADDRNOTAVAIL on the cached IP.
+            // Fall back to binding the wildcard address so the listener stays up and accepts
+            // the phone as soon as it rejoins.
+            if (!com.shilapi.xcertplay.airplay.isAddressNotAvailable(error) || replacement.address.isAnyLocalAddress) {
+                throw error
+            }
+            val wildcard = if (replacement.address is java.net.Inet4Address) {
+                InetAddress.getByName("0.0.0.0")
+            } else {
+                InetAddress.getByAddress(ByteArray(16))
+            }
+            val msg = "AirPlay control bind EADDRNOTAVAIL at ${replacement.address.hostAddress}; falling back to wildcard ${wildcard.hostAddress}"
+            Log.w(TAG, msg, error)
+            runCatching { replacement.listener.onDebugLog(msg) }
+            listOf(
+                AirPlayPortSelector.bind(wildcard, replacement.config.port, reuseAddress = true) { busy, bound ->
+                    Log.w(TAG, "AirPlay port $busy is in use; listening on $bound instead")
+                },
+            )
         }
         val server = servers.first()
         attachment = replacement.copy(config = replacement.config.copy(port = server.localPort))

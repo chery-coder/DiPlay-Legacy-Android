@@ -6,6 +6,7 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import com.shilapi.xcertplay.airplay.AirPlaySocketBinder
 import com.shilapi.xcertplay.airplay.isAddressInUse
+import com.shilapi.xcertplay.airplay.isAddressNotAvailable
 import java.io.IOException
 
 /**
@@ -37,7 +38,7 @@ object AirPlayPortSelector {
                 }
             } catch (error: Throwable) {
                 servers.forEach { closeAfterFailure(it, error) }
-                if (error is BindException || isAddressInUse(error)) continue
+                if (!isAddressNotAvailable(error) && (error is BindException || isAddressInUse(error))) continue
                 throw error
             }
             try {
@@ -72,7 +73,7 @@ object AirPlayPortSelector {
     private fun tryBind(address: InetAddress, port: Int, reuseAddress: Boolean = false): ServerSocket? = try {
         bindPort(address, port, reuseAddress)
     } catch (error: IOException) {
-        if (error is BindException || isAddressInUse(error)) null else throw error
+        if (!isAddressNotAvailable(error) && (error is BindException || isAddressInUse(error))) null else throw error
     }
 
     private fun bindPort(address: InetAddress, port: Int, reuseAddress: Boolean = false): ServerSocket {

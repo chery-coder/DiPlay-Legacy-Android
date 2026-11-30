@@ -222,3 +222,9 @@ internal fun isAddressInUse(error: Throwable): Boolean =
         it.message?.contains("EADDRINUSE", ignoreCase = true) == true ||
             it.message?.contains("Address already in use", ignoreCase = true) == true
     }
+
+internal fun isAddressNotAvailable(error: Throwable): Boolean =
+    generateSequence(error) { it.cause }.any {
+        it.message?.contains("EADDRNOTAVAIL", ignoreCase = true) == true ||
+            it.message?.contains("Cannot assign requested address", ignoreCase = true) == true
+    }
