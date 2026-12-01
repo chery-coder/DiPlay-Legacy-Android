@@ -1,3 +1,10 @@
+# DiPlay 0.4.6 — 2026-12-01
+
+- Fix wireless CarPlay reconnect failing on legacy kernels with `Can't bind to a link-local address without a scope id` by catching link-local scope errors in `CarPlayVpnService` and falling back through wildcard candidates down to IPv4 `0.0.0.0` (IKYTK6).
+- Fix silent wireless CarPlay media audio on Android 4.2.2 / AutoChips AC83xx where `OMX.google.aac.decoder` threw `IllegalStateException` on the first `ADTS + csd-0` input buffer by recovering in-place into raw-AAC software decoding mode (`csd-0` only, no `KEY_IS_ADTS`) instead of terminating the audio worker thread (IKYVZE).
+
+See [v0.4.6 release notes](docs/RELEASE-NOTES-0.4.6.md) for details.
+
 # DiPlay 0.4.5 — 2026-11-30
 
 - Major update: Integrate full OpenHC (`io.github.gcbond.openhc`) core protocol stack and complete `OpenHcTransportBridge` in `:hicarreceiver`, supporting HiChain authentication, encrypted DMSDP video/audio/touch channels, wired USB CDC-NCM VPN tunnel, wireless SoftAP/Wi-Fi Direct, and `.private/openhc-identity` local build-time injection.
