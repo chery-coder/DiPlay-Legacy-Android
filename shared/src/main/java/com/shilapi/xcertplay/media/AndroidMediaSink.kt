@@ -2206,6 +2206,8 @@ private class AudioRenderer(
     private var decoderOutputReports = 0
     // Issue #170: set once the platform AAC decoder is proven degenerate and swapped out.
     private var softwareAacFallbackDone = false
+    private var useRawAacMode = false
+    private var rawAacFallbackDone = false
     private val thread = Thread(::run, "carplay-audio").apply { isDaemon = true }
 
     fun start() {
@@ -2283,16 +2285,37 @@ private class AudioRenderer(
             diagnosticStage = "focus"
             requestAudioFocus()
             while (running) {
-                diagnosticStage = "packet"
-                queue.poll(AUDIO_POLL_MILLIS, TimeUnit.MILLISECONDS)?.let(::handle)
-                // Output becomes ready asynchronously, including after the last packet of a burst.
-                // Waiting for the next UDP packet can strand decoded sound for hundreds of ms.
-                diagnosticStage = "decoder-output"
-                codec?.let(::drainCodec)
-                diagnosticStage = "buffer-maintenance"
-                maintainPlaybackBuffer()
-                diagnosticStage = "stats"
-                logStatsIfDue()
+                try {
+                    diagnosticStage = "packet"
+                    queue.poll(AUDIO_POLL_MILLIS, TimeUnit.MILLISECONDS)?.let(::handle)
+                    // Output becomes ready asynchronously, including after the last packet of a burst.
+                    // Waiting for the next UDP packet can strand decoded sound for hundreds of ms.
+                    diagnosticStage = "decoder-output"
+                    codec?.let(::drainCodec)
+                    diagnosticStage = "buffer-maintenance"
+                    maintainPlaybackBuffer()
+                    diagnosticStage = "stats"
+                    logStatsIfDue()
+                } catch (codecError: IllegalStateException) {
+                    // IKYVZE: Android 4.2 (API 17) SoftAAC2 (OMX.google.aac.decoder) can reject
+                    // ADTS+csd-0 on the very first input buffer and enter fatal Error state
+                    // (IllegalStateException on dequeueInputBuffer). Recover in-place by switching
+                    // to raw-AAC (csd-0 only, no KEY_IS_ADTS) instead of terminating the audio thread.
+                    if (running && format.codec == AudioCodecKind.AAC_LC && outputBuffers == 0 && !rawAacFallbackDone) {
+                        rawAacFallbackDone = true
+                        useRawAacMode = true
+                        report("Audio: AAC decoder failed before first output (${codecError.message ?: codecError.javaClass.simpleName}); switching to raw-AAC software decoder")
+                        val failedCodec = codec
+                        codec = null
+                        runCatching { failedCodec?.stop() }
+                        runCatching { failedCodec?.release() }
+                        codec = createConfiguredDecoder(MediaFormat.MIMETYPE_AUDIO_AAC, forceSoftware = true)
+                            ?: createConfiguredDecoder(MediaFormat.MIMETYPE_AUDIO_AAC, forceSoftware = false)
+                        if (codec == null) throw codecError
+                    } else {
+                        throw codecError
+                    }
+                }
             }
         } catch (_: InterruptedException) {
             // Worker shut down.
@@ -2388,7 +2411,9 @@ private class AudioRenderer(
                 setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 64 * 1024)
             }
             if (mime == MediaFormat.MIMETYPE_AUDIO_AAC) {
-                setInteger(MediaFormat.KEY_IS_ADTS, 1)
+                if (!useRawAacMode) {
+                    setInteger(MediaFormat.KEY_IS_ADTS, 1)
+                }
                 setByteBuffer("csd-0", ByteBuffer.wrap(aacAudioSpecificConfig()))
             } else {
                 setByteBuffer("csd-0", ByteBuffer.wrap(opusHead()))
@@ -2838,10 +2863,12 @@ private class AudioRenderer(
                             "audio AAC access unit bytes=${accessUnit.size}",
                         )
                     }
-                    feedCodec(
-                        MediaCodecSupport.adtsFrame(accessUnit, format.sampleRate, format.channels),
-                        timestampUs,
-                    )
+                    val payload = if (useRawAacMode) {
+                        accessUnit
+                    } else {
+                        MediaCodecSupport.adtsFrame(accessUnit, format.sampleRate, format.channels)
+                    }
+                    feedCodec(payload, timestampUs)
                 }
             }
             AudioCodecKind.OPUS -> {

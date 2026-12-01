@@ -228,3 +228,9 @@ internal fun isAddressNotAvailable(error: Throwable): Boolean =
         it.message?.contains("EADDRNOTAVAIL", ignoreCase = true) == true ||
             it.message?.contains("Cannot assign requested address", ignoreCase = true) == true
     }
+
+internal fun isLinkLocalScopeError(error: Throwable): Boolean =
+    generateSequence(error) { it.cause }.any {
+        it.message?.contains("without a scope id", ignoreCase = true) == true ||
+            it.message?.contains("scope id", ignoreCase = true) == true
+    }
