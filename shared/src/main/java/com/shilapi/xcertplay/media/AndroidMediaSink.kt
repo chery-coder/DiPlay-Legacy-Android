@@ -1673,7 +1673,7 @@ private class VideoDecoder(
     }
 
     private fun isKnownBrokenHardwareDecoder(mime: String): Boolean {
-        if (mime != MediaFormat.MIMETYPE_VIDEO_AVC) return false
+        if (mime != MediaFormat.MIMETYPE_VIDEO_AVC && mime != MediaFormat.MIMETYPE_VIDEO_HEVC) return false
         val defaultDecoder = defaultDecoderName(mime) ?: return false
         return isBrokenHardwareAvcDecoder(defaultDecoder, Build.HARDWARE)
     }
@@ -2201,13 +2201,23 @@ private class AudioRenderer(
     private var underrunsAtPlaybackStart = 0
     private var lastPcmWriteNs = 0L
     private var rebufferCount = 0
+    @Volatile
     private var diagnosticStage = "starting"
     private var lastDecoderOutputMetadata: String? = null
     private var decoderOutputReports = 0
     // Issue #170: set once the platform AAC decoder is proven degenerate and swapped out.
     private var softwareAacFallbackDone = false
-    private var useRawAacMode = false
-    private var rawAacFallbackDone = false
+    private enum class AacDecoderMode { ADTS_WITH_CSD0, ADTS_WITHOUT_CSD0, RAW_WITH_CSD0 }
+    private var aacDecoderMode = if (realSdkInt() <= Build.VERSION_CODES.JELLY_BEAN_MR1) {
+        AacDecoderMode.ADTS_WITHOUT_CSD0
+    } else {
+        AacDecoderMode.ADTS_WITH_CSD0
+    }
+    private val triedAacModes = mutableSetOf(aacDecoderMode)
+    // IKTCRS: track worker loop heartbeats so submit() on the UDP receive thread can
+    // report if the audio worker stalls (e.g. blocked in AudioTrack.write).
+    private val workerProgressNs = AtomicLong(0L)
+    private val lastStallReportNs = AtomicLong(0L)
     private val thread = Thread(::run, "carplay-audio").apply { isDaemon = true }
 
     fun start() {
@@ -2225,6 +2235,22 @@ private class AudioRenderer(
                 val gap = (now - previous) / 1_000_000L
                 var old = maxArrivalGapMs.get()
                 while (gap > old && !maxArrivalGapMs.compareAndSet(old, gap)) old = maxArrivalGapMs.get()
+            }
+            if (running) {
+                val lastProgress = workerProgressNs.get()
+                if (lastProgress != 0L && now - lastProgress >= WORKER_STALL_THRESHOLD_NS) {
+                    val prevReport = lastStallReportNs.get()
+                    if (now - prevReport >= WORKER_STALL_REPORT_INTERVAL_NS &&
+                        lastStallReportNs.compareAndSet(prevReport, now)
+                    ) {
+                        val stalledMs = (now - lastProgress) / 1_000_000L
+                        report(
+                            "Audio: worker stalled audioType=${format.audioType} stage=$diagnosticStage " +
+                                "stalledMs=$stalledMs queue=${queue.size} dropped=${packetsDropped.get()} " +
+                                "playing=$playbackStarted",
+                        )
+                    }
+                }
             }
         }
         if (!started) return
@@ -2284,7 +2310,9 @@ private class AudioRenderer(
             createTrack()
             diagnosticStage = "focus"
             requestAudioFocus()
+            workerProgressNs.set(System.nanoTime())
             while (running) {
+                workerProgressNs.set(System.nanoTime())
                 try {
                     diagnosticStage = "packet"
                     queue.poll(AUDIO_POLL_MILLIS, TimeUnit.MILLISECONDS)?.let(::handle)
@@ -2298,13 +2326,26 @@ private class AudioRenderer(
                     logStatsIfDue()
                 } catch (codecError: IllegalStateException) {
                     // IKYVZE: Android 4.2 (API 17) SoftAAC2 (OMX.google.aac.decoder) can reject
-                    // ADTS+csd-0 on the very first input buffer and enter fatal Error state
-                    // (IllegalStateException on dequeueInputBuffer). Recover in-place by switching
-                    // to raw-AAC (csd-0 only, no KEY_IS_ADTS) instead of terminating the audio thread.
-                    if (running && format.codec == AudioCodecKind.AAC_LC && outputBuffers == 0 && !rawAacFallbackDone) {
-                        rawAacFallbackDone = true
-                        useRawAacMode = true
-                        report("Audio: AAC decoder failed before first output (${codecError.message ?: codecError.javaClass.simpleName}); switching to raw-AAC software decoder")
+                    // ADTS+csd-0 or raw-AAC on the very first input buffer and enter fatal Error state.
+                    // Step through untried AAC modes (ADTS-only without csd-0, raw-AAC with csd-0,
+                    // ADTS with csd-0) before giving up.
+                    val nextMode = if (running && format.codec == AudioCodecKind.AAC_LC && outputBuffers == 0) {
+                        listOf(
+                            AacDecoderMode.ADTS_WITHOUT_CSD0,
+                            AacDecoderMode.RAW_WITH_CSD0,
+                            AacDecoderMode.ADTS_WITH_CSD0,
+                        ).firstOrNull { it !in triedAacModes }
+                    } else {
+                        null
+                    }
+                    if (nextMode != null) {
+                        triedAacModes.add(nextMode)
+                        aacDecoderMode = nextMode
+                        report(
+                            "Audio: AAC decoder failed before first output " +
+                                "(${codecError.message ?: codecError.javaClass.simpleName}); " +
+                                "switching to $nextMode software decoder",
+                        )
                         val failedCodec = codec
                         codec = null
                         runCatching { failedCodec?.stop() }
@@ -2346,6 +2387,26 @@ private class AudioRenderer(
             report("Audio: prioritizing software decoder for $mime on ${Build.HARDWARE}")
             codec = createConfiguredDecoder(mime, forceSoftware = true)
                 ?: createConfiguredDecoder(mime, forceSoftware = false)
+            return
+        }
+        // IKTCRS: Android only added MediaCodec Opus support in API 21 (Android 5.0).
+        // On API < 21, calling MediaCodec.createDecoderByType("audio/opus") always throws
+        // IOException in native_setup and logs a misleading renderer-failed error before
+        // falling back to our bundled libopus decoder. Go straight to NativeOpusDecoder.
+        if (mime == MediaFormat.MIMETYPE_AUDIO_OPUS && realSdkInt() < Build.VERSION_CODES.LOLLIPOP) {
+            softwareOpusDecoder = NativeOpusDecoder.create(format.sampleRate, format.channels)?.also {
+                report(
+                    "Audio: using bundled software Opus decoder directly on api=${realSdkInt()} " +
+                        "rate=${format.sampleRate} channels=${format.channels}",
+                )
+            }
+            if (softwareOpusDecoder == null) {
+                report(
+                    "Audio: bundled software Opus decoder unavailable on this device " +
+                        "(${NativeOpusDecoder.failureReason ?: "unknown reason"}); " +
+                        "this stream will stay silent",
+                )
+            }
             return
         }
         codec = createConfiguredDecoder(mime, forceSoftware = false)
@@ -2411,10 +2472,19 @@ private class AudioRenderer(
                 setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 64 * 1024)
             }
             if (mime == MediaFormat.MIMETYPE_AUDIO_AAC) {
-                if (!useRawAacMode) {
-                    setInteger(MediaFormat.KEY_IS_ADTS, 1)
+                when (aacDecoderMode) {
+                    AacDecoderMode.ADTS_WITH_CSD0 -> {
+                        setInteger(MediaFormat.KEY_IS_ADTS, 1)
+                        setByteBuffer("csd-0", ByteBuffer.wrap(aacAudioSpecificConfig()))
+                    }
+                    AacDecoderMode.ADTS_WITHOUT_CSD0 -> {
+                        setInteger(MediaFormat.KEY_IS_ADTS, 1)
+                    }
+                    AacDecoderMode.RAW_WITH_CSD0 -> {
+                        setInteger(MediaFormat.KEY_AAC_PROFILE, AAC_OBJECT_TYPE_LC)
+                        setByteBuffer("csd-0", ByteBuffer.wrap(aacAudioSpecificConfig()))
+                    }
                 }
-                setByteBuffer("csd-0", ByteBuffer.wrap(aacAudioSpecificConfig()))
             } else {
                 setByteBuffer("csd-0", ByteBuffer.wrap(opusHead()))
                 setByteBuffer("csd-1", ByteBuffer.wrap(opusCodecDelay()))
@@ -2445,14 +2515,17 @@ private class AudioRenderer(
                 release = { it.release() },
             ).also {
                 // A vendor name getter or diagnostic callback must not discard a started codec.
+                // Use a dedicated API 21+ helper so Dalvik on API 17 does not fail class verification
+                // on MediaCodec.getName() (added in API 18) and swallow the ready log.
                 runCatching {
                     val name = if (realSdkInt() >= Build.VERSION_CODES.LOLLIPOP) {
-                        it.name
+                        codecNameApi21(it)
                     } else {
                         softwareName ?: "platform"
                     }
-                    Log.i(TAG, "audio decoder configured mime=$mime name=$name")
-                    report("Audio: decoder ready audioType=${format.audioType} codec=${format.codec} name=$name")
+                    val modeTag = if (mime == MediaFormat.MIMETYPE_AUDIO_AAC) " mode=$aacDecoderMode" else ""
+                    Log.i(TAG, "audio decoder configured mime=$mime name=$name$modeTag")
+                    report("Audio: decoder ready audioType=${format.audioType} codec=${format.codec} name=$name$modeTag")
                 }
             }
         } catch (error: Exception) {
@@ -2863,7 +2936,7 @@ private class AudioRenderer(
                             "audio AAC access unit bytes=${accessUnit.size}",
                         )
                     }
-                    val payload = if (useRawAacMode) {
+                    val payload = if (aacDecoderMode == AacDecoderMode.RAW_WITH_CSD0) {
                         accessUnit
                     } else {
                         MediaCodecSupport.adtsFrame(accessUnit, format.sampleRate, format.channels)
@@ -3309,11 +3382,16 @@ private class AudioRenderer(
         }
     }
 
+    @android.annotation.TargetApi(Build.VERSION_CODES.LOLLIPOP)
+    private fun codecNameApi21(codec: MediaCodec): String = codec.name
+
     private fun AudioTrack.compatUnderruns(): Int =
         if (realSdkInt() >= Build.VERSION_CODES.N) underrunCount else 0
 
     private companion object {
         const val TAG = "xcertplay-usb"
+        const val WORKER_STALL_THRESHOLD_NS = 10_000_000_000L
+        const val WORKER_STALL_REPORT_INTERVAL_NS = 15_000_000_000L
         // AudioManager.STREAM_ACCESSIBILITY was added in API 26 (value 10). Keep compatibility for API < 26.
         const val STREAM_ACCESSIBILITY_COMPAT = 10
         const val AAC_OBJECT_TYPE_LC = 2

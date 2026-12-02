@@ -15,6 +15,20 @@ class BootReceiver : BroadcastReceiver() {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
         val launchEnabled = AirPlayPersistence.loadAutoStartOnBoot(context)
         StartupDiagnosticSnapshot.received(context, launchEnabled)
+        // IKTCRS: unconditionally persist one diagnostic line on BOOT_COMPLETED with
+        // elapsedRealtime so delayed or absent boot delivery is visible in the log file.
+        runCatching {
+            val elapsedSinceBootMs = android.os.SystemClock.elapsedRealtime()
+            val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", java.util.Locale.US)
+                .format(java.util.Date())
+            val logFile = java.io.File(java.io.File(context.filesDir, "logs"), "diplay.log")
+            logFile.parentFile?.mkdirs()
+            SessionLogFile(logFile).append(
+                "$stamp  BootReceiver onReceive action=${intent.action} " +
+                    "launchEnabled=$launchEnabled elapsedSinceBootMs=$elapsedSinceBootMs " +
+                    "pid=${android.os.Process.myPid()}",
+            )
+        }
         if (launchEnabled) {
             // REORDER_TO_FRONT: on some OEM launchers the started activity stays
             // covered by the desktop after boot. Bringing an existing instance

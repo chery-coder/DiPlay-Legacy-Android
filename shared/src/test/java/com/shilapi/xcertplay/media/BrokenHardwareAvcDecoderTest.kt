@@ -8,7 +8,9 @@ import org.junit.Test
 class BrokenHardwareAvcDecoderTest {
     @Test fun atcDecoderIsBrokenOnAnyHardware() {
         assertTrue(isBrokenHardwareAvcDecoder("OMX.atc.video.decoder.avc", "autochipsac83xx"))
+        assertTrue(isBrokenHardwareAvcDecoder("OMX.atc.video.decoder.hevc", "autochipsac83xx"))
         assertTrue(isBrokenHardwareAvcDecoder("OMX.atc.video.decoder.avc", "something-else"))
+        assertFalse(isBrokenHardwareAvcDecoder("OMX.google.hevc.decoder", "autochipsac83xx"))
     }
 
     @Test fun mtkDecoderIsBrokenOnlyOnAc83xxHardware() {
