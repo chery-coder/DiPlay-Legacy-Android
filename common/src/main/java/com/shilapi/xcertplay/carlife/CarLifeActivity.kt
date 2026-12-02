@@ -375,6 +375,7 @@ class CarLifeActivity : Activity() {
         showWaiting(getString(R.string.carlife_local_loopback_waiting))
         waitingTitle.text = getString(R.string.carlife_local_loopback_title)
         waitingDetail.text = getString(R.string.carlife_local_loopback_hint)
+        launchLocalCarLinkApp()
         Thread({
             try {
                 val deadlineMs = System.currentTimeMillis() + LOCAL_LOOPBACK_WAIT_MS
@@ -423,6 +424,29 @@ class CarLifeActivity : Activity() {
                 }
             }
         }, "carlife-local-loopback").start()
+    }
+
+    /**
+     * Automatically launches the phone's built-in CarLife host (e.g. OPPO Car+ `com.oplus.ocar/.CarlifeActivity`,
+     * or Baidu CarLife+) so it binds 127.0.0.1:7240 while our loopback poller waits in the background,
+     * matching CarWithin's `openCarPlus()` flow.
+     */
+    private fun launchLocalCarLinkApp() {
+        val oplusCar = "com.oplus.ocar"
+        val direct = Intent().setComponent(android.content.ComponentName(oplusCar, "$oplusCar.CarlifeActivity"))
+        if (runCatching { startActivity(direct) }.isSuccess) {
+            log("carlife-loopback: launched $oplusCar.CarlifeActivity")
+            return
+        }
+        val candidates = listOf(oplusCar, "com.baidu.carlife", "com.baidu.carlife.oppo")
+        for (pkg in candidates) {
+            val launch = packageManager.getLaunchIntentForPackage(pkg) ?: continue
+            if (runCatching { startActivity(launch) }.isSuccess) {
+                log("carlife-loopback: launched $pkg")
+                return
+            }
+        }
+        log("carlife-loopback: no local CarLife launcher found; waiting for manual start")
     }
 
     private fun connectWireless(host: String) {
