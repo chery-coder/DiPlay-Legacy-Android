@@ -1,3 +1,12 @@
+# DiPlay 0.4.7 — 2026-12-02
+
+- Fix HEVC video corruption / slow rendering on AutoChips AC83xx head units (`OMX.atc.video.decoder.hevc`) by extending `isKnownBrokenHardwareDecoder` to cover `video/hevc` so AC83xx automatically prioritizes `OMX.google.hevc.decoder` (IKU53B).
+- Fix Android 4.2.2 (API 17) wireless CarPlay AAC soft-decoder `IllegalStateException` by starting on `ADTS_WITHOUT_CSD0` (`KEY_IS_ADTS=1`, no `csd-0`) and stepping through untried AAC modes (`ADTS_WITHOUT_CSD0` → `RAW_WITH_CSD0` → `ADTS_WITH_CSD0`), while isolating `MediaCodec.getName()` behind an API 21 helper so Dalvik on API 17 logs `Audio: decoder ready` cleanly (IKYVZE).
+- Skip `MediaCodec.createDecoderByType("audio/opus")` on Android < 5.0 (API < 21) and go directly to the bundled `NativeOpusDecoder`, eliminating guaranteed `native_setup` `IOException` errors and misleading `renderer failed` logs on KitKat speech/Siri streams (IKTCRS).
+- Add a UDP-side audio worker stall watchdog (`Audio: worker stalled ... stage=...`) to expose `AudioTrack.write` / AudioFlinger stalls even while the audio worker thread is blocked, and persist an unconditional `BootReceiver onReceive` line with `elapsedSinceBootMs` to `diplay.log` (IKTCRS).
+
+See [v0.4.7 release notes](docs/RELEASE-NOTES-0.4.7.md) for details.
+
 # DiPlay 0.4.6 — 2026-12-01
 
 - Fix wireless CarPlay reconnect failing on legacy kernels with `Can't bind to a link-local address without a scope id` by catching link-local scope errors in `CarPlayVpnService` and falling back through wildcard candidates down to IPv4 `0.0.0.0` (IKYTK6).
