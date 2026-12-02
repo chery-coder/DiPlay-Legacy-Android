@@ -20,6 +20,7 @@ class CarLifeSocketTransport(
 ) : CarLifeTransport {
 
     private val sockets = ConcurrentHashMap<CarLifeChannel, Socket>()
+    private val auxSockets = ConcurrentHashMap<Int, Socket>()
 
     override fun openChannel(channel: CarLifeChannel, timeoutMillis: Int): CarLifeStream? {
         val port = channel.mdPort
@@ -53,10 +54,45 @@ class CarLifeSocketTransport(
         }
     }
 
+    /**
+     * Opens an auxiliary CarLife TCP port (e.g. port 9440 DATA channel required by OPPO Car+
+     * and CarLife 2.0 loopback services) without altering the 6 standard [CarLifeChannel] entries.
+     */
+    fun openAuxiliaryPort(port: Int, timeoutMillis: Int = 1_500): CarLifeStream? {
+        val socket = Socket()
+        return try {
+            socket.tcpNoDelay = true
+            socket.keepAlive = true
+            val address = java.net.InetAddress.getByName(host)
+            socket.connect(InetSocketAddress(address, port), timeoutMillis)
+            auxSockets[port] = socket
+            log("carlife-socket: connected AUX port $host:$port")
+            object : CarLifeStream {
+                override fun inputStream(): InputStream = socket.getInputStream()
+                override fun outputStream(): OutputStream = socket.getOutputStream()
+                override fun setReadTimeout(timeoutMillis: Int) {
+                    runCatching { socket.soTimeout = timeoutMillis.coerceAtLeast(0) }
+                }
+                override fun close() {
+                    runCatching { socket.close() }
+                    auxSockets.remove(port)
+                }
+            }
+        } catch (e: Exception) {
+            runCatching { socket.close() }
+            log("carlife-socket: aux port $host:$port skipped (${e.message})")
+            null
+        }
+    }
+
     override fun close() {
         for ((_, socket) in sockets) {
             runCatching { socket.close() }
         }
         sockets.clear()
+        for ((_, socket) in auxSockets) {
+            runCatching { socket.close() }
+        }
+        auxSockets.clear()
     }
 }

@@ -94,6 +94,21 @@ enum class PhoneLinkProtocol(
     ),
 
     /**
+     * Samsung CarLink (One UI China ROM built-in `com.samsung.android.carlink` / `com.baidu.carlife.samsung`).
+     *
+     * Uses the CarLife 6-channel transport with Samsung-specific device/feature negotiation and works
+     * both natively on the head unit and through Browser Cast over LAN.
+     */
+    SAMSUNG_CARLINK(
+        "三星车联",
+        available = true,
+        wired = true,
+        exposed = true,
+        blockedReason = null,
+        hiddenReason = null,
+    ),
+
+    /**
      * Huawei HiCar.
      *
      * Blocked, and not for lack of skill: Huawei does not publish the device SDK at all. Their own

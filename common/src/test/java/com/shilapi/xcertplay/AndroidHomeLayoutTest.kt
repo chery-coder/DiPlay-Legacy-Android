@@ -46,13 +46,17 @@ class AndroidHomeLayoutTest {
         assertTrue("Huawei HiCar card must be present", rendered.any { it == screen.getString(R.string.android_home_hicar_title) })
         assertTrue("Baidu CarLife+ card must be present", rendered.any { it.contains(screen.getString(R.string.carlife_waiting_title)) })
         assertTrue("Android Auto card must be present", rendered.any { it == "Android Auto" })
+        assertTrue("Samsung CarLink card must be present", rendered.any { it == screen.getString(R.string.samsung_carlink_title) })
+        assertTrue("Browser Cast card must be present", rendered.any { it == screen.getString(R.string.browser_cast_title) })
 
-        // Verify all 4 launch buttons are visible and cards never use MATCH_PARENT height inside ScrollView.
+        // Verify all 6 launch buttons are visible and cards never use MATCH_PARENT height inside ScrollView.
         val launchLabels = listOf(
             screen.getString(R.string.android_home_carlink_launch),
             screen.getString(R.string.android_home_hicar_launch),
             screen.getString(R.string.android_home_carlife_launch),
             screen.getString(R.string.android_home_aa_launch),
+            screen.getString(R.string.android_home_samsung_launch),
+            screen.getString(R.string.android_home_browser_cast_launch),
         )
         launchLabels.forEach { label ->
             val btn = allTexts.firstOrNull { it.text.toString() == label }
@@ -64,9 +68,13 @@ class AndroidHomeLayoutTest {
         val horizontalCardRows = collectViews(root).filterIsInstance<LinearLayout>().filter { ll ->
             ll.orientation == LinearLayout.HORIZONTAL && ll.childCount == 2 &&
                 ll.getChildAt(0) is LinearLayout && ll.getChildAt(1) is LinearLayout &&
-                collectTextViews(ll).any { it.text.toString() == "ICCOA CarLink" || it.text.toString() == "Android Auto" }
+                collectTextViews(ll).any {
+                    it.text.toString() == "ICCOA CarLink" ||
+                        it.text.toString() == "Android Auto" ||
+                        it.text.toString() == screen.getString(R.string.samsung_carlink_title)
+                }
         }
-        assertEquals("Expected 2 horizontal card rows in 2x2 grid", 2, horizontalCardRows.size)
+        assertEquals("Expected 3 horizontal card rows in 3x2 grid", 3, horizontalCardRows.size)
         horizontalCardRows.forEach { row ->
             for (i in 0 until row.childCount) {
                 val lp = row.getChildAt(i).layoutParams

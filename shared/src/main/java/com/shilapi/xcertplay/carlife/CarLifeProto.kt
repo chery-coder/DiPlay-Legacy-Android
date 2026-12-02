@@ -249,6 +249,44 @@ object CarLifeProto {
         "MEDIA_SAMPLE_RATE" to 44100,
     )
 
+    fun featureConfigFor(
+        profile: CarLifeProfile = CarLifeProfile.STANDARD_CARLIFE,
+        independentTcpAudio: Boolean = false,
+    ): List<Pair<String, Int>> {
+        val audioMode = if (independentTcpAudio) 1 else 0
+        val base = mutableListOf(
+            "CONTENT_ENCRYPTION" to 0,
+            "FOCUS_UI" to 0,
+            "VOICE_WAKEUP" to 0,
+            "BLUETOOTH_INTERNAL_UI" to 0,
+            "BLUETOOTH_AUTO_PAIR" to 0,
+            "AUDIO_TRANSMISSION_MODE" to audioMode,
+            "MEDIA_SAMPLE_RATE" to 44100,
+        )
+        if (profile == CarLifeProfile.SAMSUNG_CARLINK) {
+            base.add("ENGINE_TYPE" to 0)
+            base.add("TOUCH_SCREEN_TYPE" to 1)
+        }
+        return base
+    }
+
+    /**
+     * `CarlifeBTPairInfo { address = 1; status = 4; name = 6; }` for `HU_BT_PAIR_INFO` (`0x00018005`).
+     * Replies to `MD_BT_PAIR_INFO` so Samsung One UI CarLink does not stall waiting for Bluetooth pairing
+     * in pure Wi-Fi / LAN / Browser Cast sessions.
+     */
+    fun encodeBtPairInfo(
+        status: Int = 1,
+        address: String = "",
+        name: String = "DiPlay",
+    ): ByteArray {
+        val writer = CarLifeWire.Writer()
+        if (address.isNotEmpty()) writer.string(1, address)
+        writer.int32(4, status)
+        if (name.isNotEmpty()) writer.string(6, name)
+        return writer.build()
+    }
+
     /** `CarlifeCarHardKeyCode { keycode = 1; }` for `TOUCH_CAR_HARD_KEY_CODE` (`0x00068008`). */
     fun encodeHardKeyCode(keyCode: Int): ByteArray = CarLifeWire.Writer()
         .int32(1, keyCode)
@@ -389,7 +427,35 @@ data class CarLifeDeviceInfo(
     val release: String? = null,
     val sdk: String? = null,
     val sdkInt: Int = 0,
-)
+) {
+    /** True when the peer identifies itself as a Samsung Galaxy / One UI device. */
+    fun isSamsungDevice(): Boolean {
+        val b = brand?.trim().orEmpty()
+        val m = manufacturer?.trim().orEmpty()
+        val mod = model?.trim().orEmpty()
+        return b.contains("samsung", ignoreCase = true) ||
+            m.contains("samsung", ignoreCase = true) ||
+            mod.startsWith("SM-", ignoreCase = true)
+    }
+}
+
+/**
+ * Selects the CarLife handshake profile.
+ *
+ * [SAMSUNG_CARLINK] targets Samsung Galaxy One UI China-ROM built-in CarLink (`com.samsung.android.carlink`
+ * / `com.baidu.carlife.samsung`), which shares the 6-channel CarLife transport but uses One UI specific
+ * feature negotiation and BT-pair handshakes.
+ */
+enum class CarLifeProfile(val id: String) {
+    STANDARD_CARLIFE("standard"),
+    SAMSUNG_CARLINK("samsung"),
+    ;
+
+    companion object {
+        fun fromId(id: String?): CarLifeProfile =
+            entries.firstOrNull { it.id == id } ?: STANDARD_CARLIFE
+    }
+}
 
 /**
  * Touch payloads on the control channel.

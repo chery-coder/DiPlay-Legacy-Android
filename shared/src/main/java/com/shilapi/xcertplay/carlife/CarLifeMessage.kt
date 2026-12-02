@@ -22,6 +22,8 @@ object CarLifeMessage {
     const val PAUSE_MEDIA = 0x0001800E
     const val HU_AUTHEN_REQUEST = 0x00018048
     const val HU_AUTHEN_RESULT = 0x0001804A
+    const val HU_RSA_PUBLIC_KEY = 0x0001806B
+    const val HU_AES_KEY_RECEIVED_ACK = 0x0001806D
     const val LAUNCH_MODE_NORMAL = 0x0001801D
     const val HU_FEATURE_CONFIG_RESPONSE = 0x00018019
     const val HU_FEATURE_CONFIG_RESPONSE_V2 = 0x00018052
@@ -45,6 +47,9 @@ object CarLifeMessage {
     const val MD_AUTHEN_RESULT = 0x0001004B
     const val MD_FEATURE_CONFIG_LIST = 0x00010051
     const val MD_EXIT = 0x00010059
+    const val MD_RSA_PUBLIC_KEY_REQUEST = 0x0001006A
+    const val MD_AES_KEY = 0x0001006C
+    const val MD_ENCRYPT_READY = 0x0001006E
 
     // ---- video channel ----
     const val VIDEO_DATA = 0x00020001

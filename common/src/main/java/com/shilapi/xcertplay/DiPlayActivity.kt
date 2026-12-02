@@ -792,6 +792,12 @@ class DiPlayActivity : ComponentActivity() {
             buttonRow.addView(space(8), LinearLayout.LayoutParams(dp(8), 1))
             buttonRow.addView(settingsBtn, LinearLayout.LayoutParams(0, dp(38), 1f))
             card.addView(buttonRow)
+            card.addView(button(getString(R.string.browser_cast_home_btn), false) {
+                startActivity(com.shilapi.xcertplay.browsercast.BrowserCastActivity.intent(this))
+            }.apply {
+                isSingleLine = true
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }, matchButton(8, 38))
 
             disconnectButton = button(getString(R.string.disconnect), false) {
                 disconnectButton?.isEnabled = false
@@ -844,6 +850,12 @@ class DiPlayActivity : ComponentActivity() {
             card.addView(button(getString(R.string.open_car_hotspot_settings), false) { openCarWifiSettings() }, matchButton(10, 56))
         }
         card.addView(button(getString(R.string.choose_iphone), false) { choosePhone() }, matchButton(16, 56))
+        card.addView(button(getString(R.string.browser_cast_home_btn), false) {
+            startActivity(com.shilapi.xcertplay.browsercast.BrowserCastActivity.intent(this))
+        }.apply {
+            isSingleLine = true
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }, matchButton(10, 56))
         disconnectButton = button(getString(R.string.disconnect), false) {
             disconnectButton?.isEnabled = false
             CarPlayBackgroundSession.stop { runOnUiThread { refreshStatus() } }
@@ -1257,6 +1269,136 @@ class DiPlayActivity : ComponentActivity() {
             }
         }
 
+        // CARD E: Samsung CarLink (One UI CarLife+ Samsung Edition)
+        val cardSamsung = card().apply {
+            setPadding(cardPad, cardPad, cardPad, cardPad)
+            val h = row().apply { gravity = Gravity.CENTER_VERTICAL }
+            val iconTile = FrameLayout(this@DiPlayActivity).apply {
+                background = GradientDrawable().apply {
+                    colors = intArrayOf(Color.rgb(20, 40, 160), Color.rgb(37, 99, 235))
+                    cornerRadius = dp(if (isCompact) 10 else 14).toFloat()
+                }
+                val iv = ImageView(this@DiPlayActivity).apply {
+                    setImageDrawable(AppCompatResources.getDrawable(this@DiPlayActivity, R.drawable.ic_brand_android))
+                    setPadding(tilePad, tilePad, tilePad, tilePad)
+                }
+                addView(iv, FrameLayout.LayoutParams(tileDim, tileDim, Gravity.CENTER))
+            }
+            h.addView(iconTile, LinearLayout.LayoutParams(tileDim, tileDim).apply {
+                rightMargin = dp(if (isCompact) 10 else 12)
+            })
+            val meta = column()
+            val nameRow = row().apply { gravity = Gravity.CENTER_VERTICAL }
+            nameRow.addView(label(getString(R.string.samsung_carlink_title), if (isUltraCompact) 14 else if (isCompact) 15 else 18, TEXT, true))
+            val tag = TextView(this@DiPlayActivity).apply {
+                text = getString(R.string.android_home_samsung_tag)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 9.5f else 11f)
+                setTextColor(ACCENT)
+                background = GradientDrawable().apply {
+                    setColor(Color.argb(30, 59, 130, 246))
+                    cornerRadius = dp(4).toFloat()
+                }
+                setPadding(dp(5), dp(1), dp(5), dp(1))
+            }
+            nameRow.addView(tag, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                leftMargin = dp(if (isCompact) 6 else 8)
+            })
+            meta.addView(nameRow)
+            meta.addView(label(getString(R.string.android_home_samsung_desc), if (isUltraCompact) 10 else if (isCompact) 10.5f.toInt() else 12, MUTED).apply {
+                setPadding(0, dp(if (isCompact) 1 else 2), 0, 0)
+            })
+            h.addView(meta, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(h)
+
+            addView(space(if (isUltraCompact) 6 else if (isCompact) 8 else 10))
+            val actRow = row()
+            val launchBtn = button(getString(R.string.android_home_samsung_launch), true) {
+                startActivity(com.shilapi.xcertplay.carlife.CarLifeActivity.intentForSamsungWireless(this@DiPlayActivity))
+            }.apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 12f else 13.5f)
+                setPadding(dp(4), 0, dp(4), 0)
+                minHeight = 0
+                isSingleLine = true
+            }
+            val ipBtn = button(getString(R.string.android_home_carlife_manual_ip), false) {
+                promptCarLifeManualIp(samsungMode = true)
+            }.apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 11.5f else 13f)
+                setPadding(dp(4), 0, dp(4), 0)
+                minHeight = 0
+                isSingleLine = true
+            }
+            actRow.addView(launchBtn, LinearLayout.LayoutParams(0, btnH, 1.6f).apply { rightMargin = dp(if (isCompact) 6 else 10) })
+            actRow.addView(ipBtn, LinearLayout.LayoutParams(0, btnH, 1f))
+            addView(actRow)
+        }
+
+        // CARD F: Browser Cast Mode (Android & iOS)
+        val cardBrowserCast = card().apply {
+            setPadding(cardPad, cardPad, cardPad, cardPad)
+            val h = row().apply { gravity = Gravity.CENTER_VERTICAL }
+            val iconTile = FrameLayout(this@DiPlayActivity).apply {
+                background = GradientDrawable().apply {
+                    colors = intArrayOf(Color.rgb(14, 165, 233), Color.rgb(2, 132, 199))
+                    cornerRadius = dp(if (isCompact) 10 else 14).toFloat()
+                }
+                val iv = ImageView(this@DiPlayActivity).apply {
+                    setImageDrawable(AppCompatResources.getDrawable(this@DiPlayActivity, R.drawable.ic_dp_connection))
+                    setPadding(tilePad, tilePad, tilePad, tilePad)
+                }
+                addView(iv, FrameLayout.LayoutParams(tileDim, tileDim, Gravity.CENTER))
+            }
+            h.addView(iconTile, LinearLayout.LayoutParams(tileDim, tileDim).apply {
+                rightMargin = dp(if (isCompact) 10 else 12)
+            })
+            val meta = column()
+            val nameRow = row().apply { gravity = Gravity.CENTER_VERTICAL }
+            nameRow.addView(label(getString(R.string.browser_cast_title), if (isUltraCompact) 14 else if (isCompact) 15 else 18, TEXT, true))
+            val tag = TextView(this@DiPlayActivity).apply {
+                text = getString(R.string.android_home_browser_cast_tag)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 9.5f else 11f)
+                setTextColor(Color.rgb(14, 165, 233))
+                background = GradientDrawable().apply {
+                    setColor(Color.argb(30, 14, 165, 233))
+                    cornerRadius = dp(4).toFloat()
+                }
+                setPadding(dp(5), dp(1), dp(5), dp(1))
+            }
+            nameRow.addView(tag, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                leftMargin = dp(if (isCompact) 6 else 8)
+            })
+            meta.addView(nameRow)
+            meta.addView(label(getString(R.string.android_home_browser_cast_desc), if (isUltraCompact) 10 else if (isCompact) 10.5f.toInt() else 12, MUTED).apply {
+                setPadding(0, dp(if (isCompact) 1 else 2), 0, 0)
+            })
+            h.addView(meta, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(h)
+
+            addView(space(if (isUltraCompact) 6 else if (isCompact) 8 else 10))
+            val actRow = row()
+            val launchBtn = button(getString(R.string.android_home_browser_cast_launch), true) {
+                startActivity(com.shilapi.xcertplay.browsercast.BrowserCastActivity.intent(this@DiPlayActivity))
+            }.apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 12f else 13.5f)
+                setPadding(dp(4), 0, dp(4), 0)
+                minHeight = 0
+                isSingleLine = true
+            }
+            actRow.addView(launchBtn, LinearLayout.LayoutParams(0, btnH, 1f))
+            addView(actRow)
+        }
+
+        val cardsRow3 = LinearLayout(this).apply {
+            orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            isBaselineAligned = false
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                bottomMargin = dp(12)
+            }
+        }
+
         if (wide) {
             val cardGap = dp(if (isCompact) 8 else 12)
             cardsRow.addView(cardCarLink, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -1271,6 +1413,12 @@ class DiPlayActivity : ComponentActivity() {
             cardsRow2.addView(cardAa, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 leftMargin = cardGap
             })
+            cardsRow3.addView(cardSamsung, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                rightMargin = cardGap
+            })
+            cardsRow3.addView(cardBrowserCast, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                leftMargin = cardGap
+            })
         } else {
             cardsRow.addView(cardCarLink, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = dp(if (isCompact) 10 else 14)
@@ -1280,13 +1428,18 @@ class DiPlayActivity : ComponentActivity() {
                 bottomMargin = dp(if (isCompact) 10 else 14)
             })
             cardsRow2.addView(cardAa, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            cardsRow3.addView(cardSamsung, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(if (isCompact) 10 else 14)
+            })
+            cardsRow3.addView(cardBrowserCast, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
 
         content.addView(cardsRow)
         content.addView(cardsRow2)
+        content.addView(cardsRow3)
     }
 
-    private fun promptCarLifeManualIp() {
+    private fun promptCarLifeManualIp(samsungMode: Boolean = false) {
         val input = EditText(this).apply {
             hint = "192.168.43.xxx"
             setText(getSharedPreferences("carlife", Context.MODE_PRIVATE).getString("manual_host", ""))
@@ -1302,7 +1455,12 @@ class DiPlayActivity : ComponentActivity() {
                         .edit()
                         .putString("manual_host", host)
                         .apply()
-                    startActivity(com.shilapi.xcertplay.carlife.CarLifeActivity.intentForWireless(this, host))
+                    val launchIntent = if (samsungMode) {
+                        com.shilapi.xcertplay.carlife.CarLifeActivity.intentForSamsungWireless(this, host)
+                    } else {
+                        com.shilapi.xcertplay.carlife.CarLifeActivity.intentForWireless(this, host)
+                    }
+                    startActivity(launchIntent)
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
@@ -2103,6 +2261,18 @@ class DiPlayActivity : ComponentActivity() {
                 startActivity(com.shilapi.xcertplay.carlife.CarLifeActivity.intentForWireless(this@DiPlayActivity))
             }, matchButton(12, 60))
             card.addView(label(getString(R.string.carlife_desktop_hint), 14, MUTED).apply {
+                setPadding(0, dp(4), 0, 0)
+            })
+            card.addView(button(getString(R.string.settings_samsung_carlink_open), true) {
+                startActivity(com.shilapi.xcertplay.carlife.CarLifeActivity.intentForSamsungWireless(this@DiPlayActivity))
+            }, matchButton(12, 60))
+            card.addView(label(getString(R.string.settings_samsung_carlink_desc), 14, MUTED).apply {
+                setPadding(0, dp(4), 0, 0)
+            })
+            card.addView(button(getString(R.string.settings_browser_cast_open), false) {
+                startActivity(com.shilapi.xcertplay.browsercast.BrowserCastActivity.intent(this@DiPlayActivity))
+            }, matchButton(12, 60))
+            card.addView(label(getString(R.string.settings_browser_cast_desc), 14, MUTED).apply {
                 setPadding(0, dp(4), 0, 0)
             })
         }

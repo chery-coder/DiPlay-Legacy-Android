@@ -4912,8 +4912,114 @@ class CarPlayHostActivity : ComponentActivity() {
             // Only a SurfaceView honours release timestamps; smooth video always selects one.
             videoPacingDelayMillis = if (smoothVideo) smoothVideoDelayMillis(fps) else 0,
             audioRecoveryEnabled = AirPlayPersistence.loadAudioRecoveryEnabled(this),
-        )
+        ).also { createdSink ->
+            attachCarPlayBrowserCast(createdSink)
+        }
     }
+
+    private fun attachCarPlayBrowserCast(targetSink: AndroidMediaSink) {
+        val target = object : com.shilapi.xcertplay.browsercast.BrowserCastTarget {
+            override val protocolId: String = "carplay"
+            override val protocolLabel: String = "Apple CarPlay"
+            override val platform = com.shilapi.xcertplay.browsercast.BrowserCastPlatform.IOS
+            override val videoSupported: Boolean = true
+            override val audioAvailable: Boolean = true
+            override fun onTouch(event: com.shilapi.xcertplay.browsercast.BrowserCastTouchEvent) {
+                val ctrl = controller ?: return
+                val contacts = event.pointers.take(2).mapIndexed { index, ptr ->
+                    com.shilapi.xcertplay.airplay.AirPlayContact(
+                        id = index,
+                        x = ptr.x.coerceIn(0.0, 1.0),
+                        y = ptr.y.coerceIn(0.0, 1.0),
+                        down = ptr.down &&
+                            event.action != com.shilapi.xcertplay.browsercast.BrowserCastTouchAction.UP &&
+                            event.action != com.shilapi.xcertplay.browsercast.BrowserCastTouchAction.CANCEL,
+                    )
+                }
+                if (contacts.isNotEmpty()) ctrl.sendTouch(contacts)
+            }
+
+            override fun onKey(key: com.shilapi.xcertplay.browsercast.BrowserCastKey) {
+                val ctrl = controller ?: return
+                when (key) {
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.VOICE -> ctrl.requestSiri()
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.PLAY_PAUSE ->
+                        ctrl.sendMediaButton(com.shilapi.xcertplay.airplay.CarPlayMediaButton.PLAY_PAUSE)
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.NEXT ->
+                        ctrl.sendMediaButton(com.shilapi.xcertplay.airplay.CarPlayMediaButton.NEXT)
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.PREV ->
+                        ctrl.sendMediaButton(com.shilapi.xcertplay.airplay.CarPlayMediaButton.PREVIOUS)
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.HOME ->
+                        ctrl.sendKnob(com.shilapi.xcertplay.airplay.AirPlayKnobState(home = true), momentary = true)
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.BACK ->
+                        ctrl.sendKnob(com.shilapi.xcertplay.airplay.AirPlayKnobState(back = true), momentary = true)
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.NAV,
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.MUSIC ->
+                        ctrl.sendKnob(com.shilapi.xcertplay.airplay.AirPlayKnobState(home = true), momentary = true)
+                }
+            }
+
+            override fun onRequestKeyframe() {
+                sink?.refreshPicture(SCREEN_TYPE_MAIN)
+                controller?.takeMainAudioAndScreen()
+            }
+        }
+        browserCastTarget = target
+        var activeCodec = com.shilapi.xcertplay.airplay.VideoCodec.H264
+        targetSink.rawVideoTap = object : AndroidMediaSink.RawVideoTap {
+            override fun onVideoConfig(
+                type: Int,
+                codec: com.shilapi.xcertplay.airplay.VideoCodec,
+                codecData: ByteArray,
+            ) {
+                if (type != SCREEN_TYPE_MAIN) return
+                activeCodec = codec
+                if (codec == com.shilapi.xcertplay.airplay.VideoCodec.H265) {
+                    com.shilapi.xcertplay.browsercast.BrowserCastHub.updateVideoAvailability(
+                        target,
+                        supported = false,
+                        hint = "当前 CarPlay 处于 HEVC/H.265 模式，请在「设置 → 高级 → HEVC 视频」关闭后重连以启用浏览器投屏",
+                    )
+                    return
+                }
+                val w = activeDisplaySize?.width ?: sessionDisplay?.width ?: 1280
+                val h = activeDisplaySize?.height ?: sessionDisplay?.height ?: 720
+                com.shilapi.xcertplay.browsercast.BrowserCastHub.registerTarget(target)
+                com.shilapi.xcertplay.browsercast.BrowserCastHub.updateVideoAvailability(target, supported = true, hint = "")
+                com.shilapi.xcertplay.browsercast.BrowserCastHub.publishAvccConfig(
+                    codecData,
+                    w,
+                    h,
+                )
+            }
+
+            override fun onVideoFrame(type: Int, naluBytes: ByteArray) {
+                if (type != SCREEN_TYPE_MAIN || activeCodec == com.shilapi.xcertplay.airplay.VideoCodec.H265) return
+                val w = activeDisplaySize?.width ?: sessionDisplay?.width ?: 1280
+                val h = activeDisplaySize?.height ?: sessionDisplay?.height ?: 720
+                com.shilapi.xcertplay.browsercast.BrowserCastHub.publishAnnexBFrame(
+                    naluBytes,
+                    w,
+                    h,
+                )
+            }
+
+            override fun onScreenStreamActive(type: Int, active: Boolean) {
+                if (type != SCREEN_TYPE_MAIN) return
+                if (active) {
+                    com.shilapi.xcertplay.browsercast.BrowserCastHub.registerTarget(target)
+                } else {
+                    com.shilapi.xcertplay.browsercast.BrowserCastHub.unregisterTarget(target)
+                }
+            }
+        }
+        targetSink.rawAudioTap = { rate, ch, pcm, off, len ->
+            com.shilapi.xcertplay.browsercast.BrowserCastHub.publishPcmAudio(rate, ch, pcm, off, len)
+        }
+    }
+
+    @Volatile
+    private var browserCastTarget: com.shilapi.xcertplay.browsercast.BrowserCastTarget? = null
 
     private fun createMediaEngine(sink: AndroidMediaSink): CarPlayMediaEngine {
         val arbiter = MediaRouteArbiter(
@@ -5195,6 +5301,7 @@ class CarPlayHostActivity : ComponentActivity() {
                 finish()
             }
         }
+        attachCarPlayBrowserCast(snapshot.sink)
         if (snapshot.width > 0 && snapshot.height > 0) {
             activeDisplaySize = DisplaySize(snapshot.width, snapshot.height)
         }
@@ -6415,6 +6522,10 @@ class CarPlayHostActivity : ComponentActivity() {
         mainHandler.removeCallbacks(applyDisplaySize)
         val oldController = controller
         val oldSink = sink
+        oldSink?.rawVideoTap = null
+        oldSink?.rawAudioTap = null
+        browserCastTarget?.let { com.shilapi.xcertplay.browsercast.BrowserCastHub.unregisterTarget(it) }
+        browserCastTarget = null
         CarPlayMediaKeys.detach(oldController)
         CarPlayBackgroundSession.clear(oldController)
         controller = null

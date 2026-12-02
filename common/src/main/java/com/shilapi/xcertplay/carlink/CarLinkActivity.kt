@@ -81,6 +81,7 @@ class CarLinkActivity : Activity() {
     )
     private var projected = false
     private var controlBarVisible = false
+    private var browserCastTarget: com.shilapi.xcertplay.browsercast.BrowserCastTarget? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -195,6 +196,8 @@ class CarLinkActivity : Activity() {
 
     override fun onDestroy() {
         main.removeCallbacks(hideControlRunnable)
+        browserCastTarget?.let { com.shilapi.xcertplay.browsercast.BrowserCastHub.unregisterTarget(it) }
+        browserCastTarget = null
         engine.stop()
         audioFocus.abandonFocus()
         CarLinkSessionBridge.stopForegroundKeepAlive(this)
@@ -358,6 +361,7 @@ class CarLinkActivity : Activity() {
                         waitingPanel.visibility = View.GONE
                         controlStatus.text = "ICCOA CarLink · ${activeCanvas.width}×${activeCanvas.height}"
                         showControlBar(temporarily = true)
+                        registerBrowserCastTarget()
                     }
                     CarLinkState.ERROR -> {
                         projected = false
@@ -420,6 +424,62 @@ class CarLinkActivity : Activity() {
         override fun onLog(message: String) {
             log(message)
         }
+    }
+
+    private fun registerBrowserCastTarget() {
+        val target = object : com.shilapi.xcertplay.browsercast.BrowserCastTarget {
+            override val protocolId: String = "carlink"
+            override val protocolLabel: String = "ICCOA CarLink"
+            override val platform = com.shilapi.xcertplay.browsercast.BrowserCastPlatform.ANDROID
+            override val videoSupported: Boolean = false
+            override val audioAvailable: Boolean = false
+            override val hint: String = "ICCOA CarLink 闭源 SDK 直接渲染本地 Surface，未提供原始 H.264 视频流；如需浏览器投屏画面请改用「三星车联 / 百度 CarLife+」或「Android Auto」"
+
+            override fun onTouch(event: com.shilapi.xcertplay.browsercast.BrowserCastTouchEvent) {
+                if (event.pointers.isEmpty()) return
+                val action = when (event.action) {
+                    com.shilapi.xcertplay.browsercast.BrowserCastTouchAction.DOWN -> com.shilapi.xcertplay.carlink.contract.CarLinkTouchAction.DOWN
+                    com.shilapi.xcertplay.browsercast.BrowserCastTouchAction.MOVE -> com.shilapi.xcertplay.carlink.contract.CarLinkTouchAction.MOVE
+                    com.shilapi.xcertplay.browsercast.BrowserCastTouchAction.UP -> com.shilapi.xcertplay.carlink.contract.CarLinkTouchAction.UP
+                    com.shilapi.xcertplay.browsercast.BrowserCastTouchAction.CANCEL -> com.shilapi.xcertplay.carlink.contract.CarLinkTouchAction.CANCEL
+                }
+                val pointers = event.pointers.map { ptr ->
+                    com.shilapi.xcertplay.carlink.contract.CarLinkTouchPointer(
+                        id = ptr.id,
+                        x = (ptr.x * activeCanvas.width).toInt().coerceIn(0, activeCanvas.width),
+                        y = (ptr.y * activeCanvas.height).toInt().coerceIn(0, activeCanvas.height),
+                    )
+                }
+                engine.sendTouchEvent(
+                    com.shilapi.xcertplay.carlink.contract.CarLinkTouchEvent(
+                        action = action,
+                        actionIndex = 0,
+                        pointers = pointers,
+                        eventTimeMs = System.currentTimeMillis(),
+                    ),
+                )
+            }
+
+            override fun onKey(key: com.shilapi.xcertplay.browsercast.BrowserCastKey) {
+                val mapped = when (key) {
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.HOME -> com.shilapi.xcertplay.carlink.contract.CarLinkKeyCode.HOME
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.BACK -> com.shilapi.xcertplay.carlink.contract.CarLinkKeyCode.BACK
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.VOICE -> com.shilapi.xcertplay.carlink.contract.CarLinkKeyCode.VOICE_ASSIST
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.PLAY_PAUSE -> com.shilapi.xcertplay.carlink.contract.CarLinkKeyCode.MEDIA_PLAY_PAUSE
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.NEXT -> com.shilapi.xcertplay.carlink.contract.CarLinkKeyCode.MEDIA_NEXT
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.PREV -> com.shilapi.xcertplay.carlink.contract.CarLinkKeyCode.MEDIA_PREVIOUS
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.NAV,
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.MUSIC -> com.shilapi.xcertplay.carlink.contract.CarLinkKeyCode.HOME
+                }
+                engine.sendKeyCode(mapped, CarLinkKeyAction.DOWN)
+                engine.sendKeyCode(mapped, CarLinkKeyAction.UP)
+            }
+
+            override fun onRequestKeyframe() = Unit
+        }
+        browserCastTarget?.let { com.shilapi.xcertplay.browsercast.BrowserCastHub.unregisterTarget(it) }
+        browserCastTarget = target
+        com.shilapi.xcertplay.browsercast.BrowserCastHub.registerTarget(target)
     }
 
     private fun showUnavailableState(availability: CarLinkAvailability) {

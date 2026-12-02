@@ -84,6 +84,12 @@ class CarLifeActivity : Activity() {
     private var projected = false
     private var controlBarVisible = false
     private var stopping = false
+    private var requestedProfile: CarLifeProfile = CarLifeProfile.STANDARD_CARLIFE
+    private var independentTcpAudio: Boolean = false
+    private var browserCastTarget: com.shilapi.xcertplay.browsercast.BrowserCastTarget? = null
+    private var lastBrowserTouchX = -1
+    private var lastBrowserTouchY = -1
+    private var browserFingerDown = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -258,6 +264,22 @@ class CarLifeActivity : Activity() {
 
     private fun startFrom(intent: Intent?) {
         stopping = false
+        requestedProfile = CarLifeProfile.fromId(intent?.getStringExtra(EXTRA_PROFILE))
+        val explicitAudio = intent?.hasExtra(EXTRA_INDEPENDENT_AUDIO) == true
+        independentTcpAudio = if (explicitAudio) {
+            intent?.getBooleanExtra(EXTRA_INDEPENDENT_AUDIO, false) == true
+        } else {
+            requestedProfile == CarLifeProfile.SAMSUNG_CARLINK ||
+                com.shilapi.xcertplay.browsercast.BrowserCastHub.isRunning()
+        }
+        val coordinatorProtocol = if (requestedProfile == CarLifeProfile.SAMSUNG_CARLINK) {
+            com.shilapi.xcertplay.MirroringSessionCoordinator.Protocol.SAMSUNG_CARLINK
+        } else {
+            com.shilapi.xcertplay.MirroringSessionCoordinator.Protocol.CARLIFE
+        }
+        com.shilapi.xcertplay.MirroringSessionCoordinator.acquire(coordinatorProtocol) {
+            main.post { if (!isFinishing) finish() }
+        }
         val deviceId = intent?.getIntExtra(EXTRA_USB_DEVICE_ID, -1) ?: -1
         if (deviceId >= 0) {
             val usb = getSystemService(Context.USB_SERVICE) as? UsbManager
@@ -277,8 +299,19 @@ class CarLifeActivity : Activity() {
             return
         }
 
-        // If explicit ADB mode was requested (e.g. testing)
+        // Local loopback mode (CarWithin architecture): connect to this phone's own system
+        // CarLife 2.0 / Car+ / CarWith / Samsung CarLink service on 127.0.0.1:7240 and cast
+        // directly to the LAN browser with touch reverse control.
         val mode = intent?.getStringExtra(EXTRA_MODE)
+        if (mode == MODE_LOCAL_LOOPBACK) {
+            if (!com.shilapi.xcertplay.browsercast.BrowserCastHub.isRunning()) {
+                runCatching { com.shilapi.xcertplay.browsercast.BrowserCastHub.startServer(this) }
+            }
+            connectLocalLoopback()
+            return
+        }
+
+        // If explicit ADB mode was requested (e.g. testing)
         val hasPort = intent?.hasExtra(EXTRA_PORT) == true
         if (mode == MODE_ADB || (hasPort && intent?.getIntExtra(EXTRA_PORT, 0) == DEFAULT_PORT)) {
             val host = intent?.getStringExtra(EXTRA_HOST) ?: "127.0.0.1"
@@ -302,10 +335,24 @@ class CarLifeActivity : Activity() {
         }
 
         // Wireless Auto-Discovery
-        showWaiting(getString(R.string.carlife_wireless_searching))
-        waitingTitle.text = getString(R.string.carlife_wireless_title)
-        waitingDetail.text = getString(R.string.carlife_desktop_hint)
-        log("Starting CarLife wireless auto-discovery…")
+        showWaiting(
+            if (requestedProfile == CarLifeProfile.SAMSUNG_CARLINK) {
+                getString(R.string.samsung_carlink_wireless_searching)
+            } else {
+                getString(R.string.carlife_wireless_searching)
+            },
+        )
+        waitingTitle.text = if (requestedProfile == CarLifeProfile.SAMSUNG_CARLINK) {
+            getString(R.string.samsung_carlink_title)
+        } else {
+            getString(R.string.carlife_wireless_title)
+        }
+        waitingDetail.text = if (requestedProfile == CarLifeProfile.SAMSUNG_CARLINK) {
+            getString(R.string.samsung_carlink_desktop_hint)
+        } else {
+            getString(R.string.carlife_desktop_hint)
+        }
+        log("Starting ${requestedProfile.id} wireless auto-discovery…")
 
         discoveryCloser?.close()
         discoveryCloser = CarLifeDiscovery.autoDiscover(
@@ -323,16 +370,79 @@ class CarLifeActivity : Activity() {
         }
     }
 
+    private fun connectLocalLoopback() {
+        currentHost = "127.0.0.1"
+        showWaiting(getString(R.string.carlife_local_loopback_waiting))
+        waitingTitle.text = getString(R.string.carlife_local_loopback_title)
+        waitingDetail.text = getString(R.string.carlife_local_loopback_hint)
+        Thread({
+            try {
+                val deadlineMs = System.currentTimeMillis() + LOCAL_LOOPBACK_WAIT_MS
+                var attempt = 0
+                while (!stopping && System.currentTimeMillis() < deadlineMs) {
+                    attempt++
+                    if (CarLifeDiscovery.probePort("127.0.0.1", 7240, 260)) {
+                        log("carlife-loopback: 127.0.0.1:7240 listening on attempt #$attempt")
+                        main.post {
+                            if (!stopping) {
+                                waitingStatus.text = getString(R.string.carlife_wireless_connecting, "127.0.0.1")
+                            }
+                        }
+                        val transport = CarLifeSocketTransport("127.0.0.1") { log(it) }
+                        this.transport = transport
+                        val session = CarLifeSession(
+                            transport = transport,
+                            profile = requestedProfile,
+                            independentTcpAudio = independentTcpAudio,
+                            preferV2Encryption = true,
+                        ) { log(it) }
+                        runCarLifeSession(session)
+                        return@Thread
+                    }
+                    if (attempt == 1 || attempt % 5 == 0) {
+                        val n = attempt
+                        main.post {
+                            if (!stopping) {
+                                waitingStatus.text = getString(R.string.carlife_local_loopback_retrying, n)
+                            }
+                        }
+                    }
+                    try {
+                        Thread.sleep(400)
+                    } catch (_: InterruptedException) {
+                        return@Thread
+                    }
+                }
+                if (!stopping) {
+                    onSessionFailed(getString(R.string.carlife_local_loopback_timeout))
+                }
+            } catch (e: Exception) {
+                log("Local loopback CarLife connect failed: ${e.message}")
+                if (!stopping) {
+                    onSessionFailed(e.message ?: getString(R.string.carlife_local_loopback_timeout))
+                }
+            }
+        }, "carlife-local-loopback").start()
+    }
+
     private fun connectWireless(host: String) {
         currentHost = host
         showWaiting(getString(R.string.carlife_wireless_connecting, host))
-        waitingTitle.text = getString(R.string.carlife_wireless_title)
+        waitingTitle.text = if (requestedProfile == CarLifeProfile.SAMSUNG_CARLINK) {
+            getString(R.string.samsung_carlink_title)
+        } else {
+            getString(R.string.carlife_wireless_title)
+        }
         Thread({
             try {
-                log("Connecting Wireless CarLife to $host (CMD: 7240, VIDEO: 8240, CTRL: 9340)")
+                log("Connecting Wireless ${requestedProfile.id} to $host (CMD: 7240, VIDEO: 8240, CTRL: 9340, tcpAudio=$independentTcpAudio)")
                 val transport = CarLifeSocketTransport(host) { log(it) }
                 this.transport = transport
-                val session = CarLifeSession(transport) { log(it) }
+                val session = CarLifeSession(
+                    transport = transport,
+                    profile = requestedProfile,
+                    independentTcpAudio = independentTcpAudio,
+                ) { log(it) }
                 runCarLifeSession(session)
             } catch (e: Exception) {
                 log("Wireless CarLife connect failed: ${e.message}")
@@ -356,7 +466,7 @@ class CarLifeActivity : Activity() {
                 if (state != AdbSession.State.READY) {
                     throw IOException("ADB handshake rejected or not ready ($state)")
                 }
-                val session = CarLifeAdbSession(adb) { log("carlife: $it") }
+                val session = CarLifeAdbSession(adb, requestedProfile, independentTcpAudio) { log("carlife: $it") }
                 runCarLifeSession(session)
             } catch (e: Exception) {
                 log("TCP connect failed: ${e.message}")
@@ -381,7 +491,7 @@ class CarLifeActivity : Activity() {
                 if (state != AdbSession.State.READY) {
                     throw IOException("ADB handshake rejected or not ready ($state)")
                 }
-                val session = CarLifeAdbSession(adb) { log("carlife: $it") }
+                val session = CarLifeAdbSession(adb, requestedProfile, independentTcpAudio) { log("carlife: $it") }
                 runCarLifeSession(session)
             } catch (e: Exception) {
                 log("USB connect failed: ${e.message}")
@@ -437,21 +547,43 @@ class CarLifeActivity : Activity() {
                 }
             }
         }
-        com.shilapi.xcertplay.AapDiagnostics.recordSessionStart("Baidu CarLife", "${videoWidth}x${videoHeight}", "H.264")
-        // Do NOT grab AUDIOFOCUS_GAIN upfront: on BYD DiLink and Android head units, holding
-        // AUDIOFOCUS_GAIN while no TCP PCM audio is streaming mutes/suspends the car's Bluetooth
-        // A2DP sink so phone music & navigation fall back to the phone speaker. Only request
-        // focus lazily if the phone actually pushes PCM audio on TCP 9240/9241.
+        val sessionLabel = if (requestedProfile == CarLifeProfile.SAMSUNG_CARLINK || carlife.isSamsungPeer) {
+            "三星车联"
+        } else {
+            "Baidu CarLife+"
+        }
+        val sessionProtoId = if (requestedProfile == CarLifeProfile.SAMSUNG_CARLINK || carlife.isSamsungPeer) {
+            "samsung_carlink"
+        } else {
+            "carlife"
+        }
+        com.shilapi.xcertplay.AapDiagnostics.recordSessionStart(sessionLabel, "${videoWidth}x${videoHeight}", "H.264")
+        carlife.onPeerIdentified = { peer ->
+            if (peer.isSamsungDevice()) {
+                main.post {
+                    controlStatus.text = "三星车联 · ${peer.model ?: "Galaxy"}"
+                }
+            }
+        }
         carlife.onTcpAudioActive = { audioFocus.requestFocus() }
+        carlife.onAudioPcm = { rate, ch, data, off, len ->
+            com.shilapi.xcertplay.browsercast.BrowserCastHub.publishPcmAudio(rate, ch, data, off, len)
+        }
+        registerBrowserCastTarget(carlife, sessionProtoId, sessionLabel)
 
         main.post {
             layoutSurface()
             surface?.let { decoder?.setSurface(it, videoWidth, videoHeight) }
             waitingStatus.text = getString(R.string.carlife_status_connected)
             waitingDetail.text = getString(R.string.carlife_waiting_screen_permission)
+            controlStatus.text = sessionLabel
             com.shilapi.xcertplay.DiPlaySessionService.startForMode(
                 this,
-                com.shilapi.xcertplay.DiPlaySessionService.MODE_CARLIFE,
+                if (sessionProtoId == "samsung_carlink") {
+                    com.shilapi.xcertplay.DiPlaySessionService.MODE_SAMSUNG_CARLINK
+                } else {
+                    com.shilapi.xcertplay.DiPlaySessionService.MODE_CARLIFE
+                },
             ) {
                 main.post { finish() }
             }
@@ -465,6 +597,7 @@ class CarLifeActivity : Activity() {
                     log("video frame #$frameNum ${nal.size}B dropped=${decoder?.dropped ?: 0} rendered=${decoder?.renderedFrames ?: 0}")
                 }
                 decoder?.queue(nal, 0, nal.size, System.nanoTime() / 1_000)
+                com.shilapi.xcertplay.browsercast.BrowserCastHub.publishAnnexBFrame(nal, videoWidth, videoHeight)
                 if (frameNum == 5) {
                     main.post {
                         if (!stopping && projected && controlBarVisible) {
@@ -508,8 +641,84 @@ class CarLifeActivity : Activity() {
         }
     }
 
+    private fun registerBrowserCastTarget(
+        carlife: CarLifeSession,
+        protocolId: String,
+        protocolLabel: String,
+    ) {
+        val target = object : com.shilapi.xcertplay.browsercast.BrowserCastTarget {
+            override val protocolId: String = protocolId
+            override val protocolLabel: String = protocolLabel
+            override val platform = com.shilapi.xcertplay.browsercast.BrowserCastPlatform.ANDROID
+            override val videoSupported: Boolean = true
+            override val audioAvailable: Boolean = independentTcpAudio
+
+            override fun onTouch(event: com.shilapi.xcertplay.browsercast.BrowserCastTouchEvent) {
+                val w = videoWidth
+                val h = videoHeight
+                if (w <= 0 || h <= 0 || event.pointers.isEmpty()) return
+                val ptr = event.pointers[0]
+                val fx = (ptr.x * w).toInt().coerceIn(0, w - 1)
+                val fy = (ptr.y * h).toInt().coerceIn(0, h - 1)
+                when (event.action) {
+                    com.shilapi.xcertplay.browsercast.BrowserCastTouchAction.DOWN -> {
+                        browserFingerDown = true
+                        lastBrowserTouchX = fx
+                        lastBrowserTouchY = fy
+                        carlife.sendTouch(CarLifeTouchGesture.DOWN, fx, fy)
+                    }
+                    com.shilapi.xcertplay.browsercast.BrowserCastTouchAction.MOVE -> {
+                        if (!browserFingerDown || (fx == lastBrowserTouchX && fy == lastBrowserTouchY)) return
+                        lastBrowserTouchX = fx
+                        lastBrowserTouchY = fy
+                        carlife.sendTouch(CarLifeTouchGesture.MOVE, fx, fy)
+                    }
+                    com.shilapi.xcertplay.browsercast.BrowserCastTouchAction.UP,
+                    com.shilapi.xcertplay.browsercast.BrowserCastTouchAction.CANCEL -> {
+                        if (browserFingerDown) {
+                            browserFingerDown = false
+                            carlife.sendTouch(CarLifeTouchGesture.UP, fx, fy)
+                        }
+                        lastBrowserTouchX = -1
+                        lastBrowserTouchY = -1
+                    }
+                }
+            }
+
+            override fun onKey(key: com.shilapi.xcertplay.browsercast.BrowserCastKey) {
+                val code = when (key) {
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.HOME -> CarLifeKeyCodes.KEY_HOME
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.BACK -> CarLifeKeyCodes.KEY_BACK
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.VOICE -> CarLifeKeyCodes.KEY_VOICE
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.PLAY_PAUSE -> CarLifeKeyCodes.KEY_MEDIA_PLAY_PAUSE
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.NEXT -> CarLifeKeyCodes.KEY_MEDIA_NEXT
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.PREV -> CarLifeKeyCodes.KEY_MEDIA_PREV
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.NAV -> CarLifeKeyCodes.KEY_NAVI
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.MUSIC -> CarLifeKeyCodes.KEY_MEDIA
+                }
+                carlife.sendHardKey(code)
+            }
+
+            override fun onRequestKeyframe() {
+                carlife.requestVideoReset()
+            }
+        }
+        browserCastTarget?.let { com.shilapi.xcertplay.browsercast.BrowserCastHub.unregisterTarget(it) }
+        browserCastTarget = target
+        com.shilapi.xcertplay.browsercast.BrowserCastHub.registerTarget(target)
+    }
+
     private fun stopSession() {
         stopping = true
+        browserCastTarget?.let { com.shilapi.xcertplay.browsercast.BrowserCastHub.unregisterTarget(it) }
+        browserCastTarget = null
+        com.shilapi.xcertplay.MirroringSessionCoordinator.release(
+            if (requestedProfile == CarLifeProfile.SAMSUNG_CARLINK) {
+                com.shilapi.xcertplay.MirroringSessionCoordinator.Protocol.SAMSUNG_CARLINK
+            } else {
+                com.shilapi.xcertplay.MirroringSessionCoordinator.Protocol.CARLIFE
+            },
+        )
         com.shilapi.xcertplay.DiPlaySessionService.stopAndroidSession(this)
         audioFocus.abandonFocus()
         discoveryCloser?.close()
@@ -713,37 +922,44 @@ class CarLifeActivity : Activity() {
             topMargin = dp(16)
         })
 
-        // Action buttons row
-        val buttonRow = LinearLayout(this).apply {
+        // Action buttons split cleanly into 2 centered rows so 800x480 screens never clip horizontally.
+        val buttonRow1 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-
-        buttonRow.addView(capsuleButton(getString(R.string.carlife_retry), quiet = true) {
+        buttonRow1.addView(capsuleButton(getString(R.string.carlife_retry), quiet = true) {
             stopSession()
             startFrom(intent)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)).apply {
-            rightMargin = dp(12)
+            rightMargin = dp(10)
         })
-
-        buttonRow.addView(capsuleButton(getString(R.string.carlife_wireless_manual_ip), quiet = true) {
+        buttonRow1.addView(capsuleButton(getString(R.string.carlife_wireless_manual_ip), quiet = true) {
             promptManualIp()
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)).apply {
-            rightMargin = dp(12)
+            rightMargin = dp(10)
         })
+        buttonRow1.addView(capsuleButton("浏览器投屏", quiet = true) {
+            startActivity(com.shilapi.xcertplay.browsercast.BrowserCastActivity.intent(this))
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)))
 
-        buttonRow.addView(capsuleButton("诊断日志", quiet = true) {
+        val buttonRow2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        buttonRow2.addView(capsuleButton("诊断日志", quiet = true) {
             showLiveLogDialog()
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)).apply {
-            rightMargin = dp(12)
+            rightMargin = dp(10)
         })
-
-        buttonRow.addView(capsuleButton(getString(R.string.aa_desktop_leave), quiet = true) {
+        buttonRow2.addView(capsuleButton(getString(R.string.aa_desktop_leave), quiet = true) {
             finish()
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)))
 
-        panel.addView(buttonRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+        panel.addView(buttonRow1, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(24)
+        })
+        panel.addView(buttonRow2, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(10)
         })
 
         waitingPanel = panel
@@ -808,6 +1024,32 @@ class CarLifeActivity : Activity() {
                 log("user tapped refresh video")
                 carLifeSession?.requestVideoReset()
                 showControlBar(temporarily = true)
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)).apply {
+                rightMargin = dp(8)
+            },
+        )
+        bar.addView(
+            capsuleButton("浏览器投屏", quiet = true, compact = true) {
+                startActivity(com.shilapi.xcertplay.browsercast.BrowserCastActivity.intent(this))
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)).apply {
+                rightMargin = dp(8)
+            },
+        )
+        bar.addView(
+            capsuleButton(if (independentTcpAudio) "独立音频:开" else "独立音频:关", quiet = true, compact = true) {
+                val nextAudio = !independentTcpAudio
+                val nextIntent = Intent(this, CarLifeActivity::class.java).apply {
+                    putExtra(EXTRA_MODE, intent?.getStringExtra(EXTRA_MODE) ?: MODE_WIRELESS)
+                    putExtra(EXTRA_PROFILE, requestedProfile.id)
+                    putExtra(EXTRA_INDEPENDENT_AUDIO, nextAudio)
+                    currentHost?.let { putExtra(EXTRA_HOST, it) }
+                }
+                stopSession()
+                projected = false
+                showWaiting(getString(R.string.carlife_reconnecting))
+                startFrom(nextIntent)
             },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)).apply {
                 rightMargin = dp(8)
@@ -936,12 +1178,16 @@ class CarLifeActivity : Activity() {
         const val EXTRA_PORT = "port"
         const val EXTRA_USB_DEVICE_ID = "usb_device_id"
         const val EXTRA_MODE = "mode"
+        const val EXTRA_PROFILE = "profile"
+        const val EXTRA_INDEPENDENT_AUDIO = "independent_audio"
 
         const val MODE_WIRELESS = "wireless"
+        const val MODE_LOCAL_LOOPBACK = "local_loopback"
         const val MODE_ADB = "adb"
         const val MODE_USB = "usb"
 
         const val DEFAULT_PORT = 5555
+        private const val LOCAL_LOOPBACK_WAIT_MS = 60_000L
 
         private val BACKGROUND = Color.rgb(8, 12, 19)
         private val INK = Color.rgb(241, 245, 252)
@@ -953,10 +1199,40 @@ class CarLifeActivity : Activity() {
         private val CAPSULE_STROKE = Color.argb(46, 190, 210, 240)
         private val QUIET = Color.argb(28, 255, 255, 255)
 
+        fun intentForLocalLoopback(
+            context: Context,
+            independentAudio: Boolean = false,
+        ): Intent = Intent(context, CarLifeActivity::class.java).apply {
+            putExtra(EXTRA_MODE, MODE_LOCAL_LOOPBACK)
+            putExtra(EXTRA_HOST, "127.0.0.1")
+            putExtra(EXTRA_PROFILE, CarLifeProfile.STANDARD_CARLIFE.id)
+            putExtra(EXTRA_INDEPENDENT_AUDIO, independentAudio)
+        }
+
         fun intentForWireless(context: Context, host: String? = null): Intent =
             Intent(context, CarLifeActivity::class.java).apply {
                 putExtra(EXTRA_MODE, MODE_WIRELESS)
+                putExtra(EXTRA_PROFILE, CarLifeProfile.STANDARD_CARLIFE.id)
                 if (!host.isNullOrBlank()) putExtra(EXTRA_HOST, host)
+            }
+
+        fun intentForSamsungWireless(
+            context: Context,
+            host: String? = null,
+            independentAudio: Boolean? = null,
+        ): Intent = Intent(context, CarLifeActivity::class.java).apply {
+            putExtra(EXTRA_MODE, MODE_WIRELESS)
+            putExtra(EXTRA_PROFILE, CarLifeProfile.SAMSUNG_CARLINK.id)
+            if (independentAudio != null) putExtra(EXTRA_INDEPENDENT_AUDIO, independentAudio)
+            if (!host.isNullOrBlank()) putExtra(EXTRA_HOST, host)
+        }
+
+        fun intentForSamsungUsb(context: Context, deviceId: Int = -1): Intent =
+            Intent(context, CarLifeActivity::class.java).apply {
+                if (deviceId >= 0) putExtra(EXTRA_USB_DEVICE_ID, deviceId)
+                putExtra(EXTRA_MODE, MODE_USB)
+                putExtra(EXTRA_PROFILE, CarLifeProfile.SAMSUNG_CARLINK.id)
+                putExtra(EXTRA_INDEPENDENT_AUDIO, true)
             }
 
         fun intentForTcp(context: Context, host: String = "127.0.0.1", port: Int = DEFAULT_PORT): Intent =

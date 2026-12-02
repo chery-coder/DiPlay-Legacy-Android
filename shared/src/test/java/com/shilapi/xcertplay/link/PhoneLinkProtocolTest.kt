@@ -20,9 +20,25 @@ class PhoneLinkProtocolTest {
     @Test
     fun carplayAndroidAutoAndCarlifeAreOffered() {
         assertEquals(
-            setOf(PhoneLinkProtocol.CARPLAY, PhoneLinkProtocol.ANDROID_AUTO, PhoneLinkProtocol.CARLIFE),
+            setOf(
+                PhoneLinkProtocol.CARPLAY,
+                PhoneLinkProtocol.ANDROID_AUTO,
+                PhoneLinkProtocol.CARLIFE,
+                PhoneLinkProtocol.SAMSUNG_CARLINK,
+            ),
             PhoneLinkProtocol.offered().toSet(),
         )
+    }
+
+    @Test
+    fun samsungCarLinkIsWiredAndExposed() {
+        val samsung = PhoneLinkProtocol.SAMSUNG_CARLINK
+        assertTrue(samsung.available)
+        assertTrue(samsung.wired)
+        assertTrue(samsung.exposed)
+        assertNull(samsung.hiddenReason)
+        assertNull(samsung.blockedReason)
+        assertTrue(PhoneLinkProtocol.offered().contains(samsung))
     }
 
     @Test

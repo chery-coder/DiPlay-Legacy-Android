@@ -14,6 +14,7 @@ object MirroringSessionCoordinator {
         CARPLAY("carplay", "Apple CarPlay"),
         ANDROID_AUTO("android_auto", "Android Auto"),
         CARLIFE("carlife", "Baidu CarLife+"),
+        SAMSUNG_CARLINK("samsung_carlink", "三星车联"),
         HICAR("hicar", "Huawei HiCar"),
         CARLINK("carlink", "ICCOA CarLink"),
     }

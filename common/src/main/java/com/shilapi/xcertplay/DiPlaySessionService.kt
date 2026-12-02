@@ -52,7 +52,7 @@ class DiPlaySessionService : Service() {
 
         val targetActivity = when (mode) {
             MODE_ANDROID_AUTO -> AndroidAutoActivity::class.java
-            MODE_CARLIFE -> CarLifeActivity::class.java
+            MODE_CARLIFE, MODE_SAMSUNG_CARLINK -> CarLifeActivity::class.java
             MODE_CARLINK -> CarLinkActivity::class.java
             MODE_HICAR -> HiCarActivity::class.java
             else -> CarPlayHostActivity::class.java
@@ -119,6 +119,7 @@ class DiPlaySessionService : Service() {
         const val MODE_CARPLAY = "carplay"
         const val MODE_ANDROID_AUTO = "android_auto"
         const val MODE_CARLIFE = "carlife"
+        const val MODE_SAMSUNG_CARLINK = "samsung_carlink"
         const val MODE_CARLINK = "carlink"
         const val MODE_HICAR = "hicar"
         private const val CHANNEL = "diplay_connection"
@@ -129,6 +130,7 @@ class DiPlaySessionService : Service() {
         fun notificationTitle(mode: String): String = when (mode) {
             MODE_ANDROID_AUTO -> "DiPlay · Android Auto"
             MODE_CARLIFE -> "DiPlay · CarLife"
+            MODE_SAMSUNG_CARLINK -> "DiPlay · 三星车联"
             MODE_CARLINK -> "DiPlay · ICCOA CarLink"
             MODE_HICAR -> "DiPlay · Huawei HiCar"
             else -> "DiPlay"
@@ -137,6 +139,7 @@ class DiPlaySessionService : Service() {
         fun notificationText(mode: String): String = when (mode) {
             MODE_ANDROID_AUTO -> "Android Auto connection running"
             MODE_CARLIFE -> "Baidu CarLife connection running"
+            MODE_SAMSUNG_CARLINK -> "Samsung CarLink connection running"
             MODE_CARLINK -> "ICCOA CarLink connection running"
             MODE_HICAR -> "Huawei HiCar connection running"
             else -> "CarPlay connection running"

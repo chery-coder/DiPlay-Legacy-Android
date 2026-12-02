@@ -15,6 +15,9 @@ object CarLifeKeyCodes {
     const val KEY_DOWN = 0x0005
     const val KEY_LEFT = 0x0006
     const val KEY_RIGHT = 0x0007
+    const val KEY_NAVI = 0x0010
+    const val KEY_MEDIA = 0x0011
+    const val KEY_PHONE = 0x0012
     const val KEY_MEDIA_PLAY_PAUSE = 0x0020
     const val KEY_MEDIA_NEXT = 0x0021
     const val KEY_MEDIA_PREV = 0x0022

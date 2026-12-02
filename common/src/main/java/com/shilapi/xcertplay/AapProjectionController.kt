@@ -194,6 +194,7 @@ class AapProjectionController(
     private var videoConfigIndex = 0
     private var nightMode = false
     private var drivingStatus = 0
+    private var browserCastTarget: com.shilapi.xcertplay.browsercast.BrowserCastTarget? = null
 
     /** Frames seen on the video channel, for the throttled progress line. */
     private var dataFrames = 0
@@ -367,6 +368,59 @@ class AapProjectionController(
      * closes the whole session on the driver's first tap. One thread also keeps the order of the
      * events intact, which matters for a drag.
      */
+    private fun registerBrowserCastTarget() {
+        val target = object : com.shilapi.xcertplay.browsercast.BrowserCastTarget {
+            override val protocolId: String = "android_auto"
+            override val protocolLabel: String = "Android Auto"
+            override val platform = com.shilapi.xcertplay.browsercast.BrowserCastPlatform.ANDROID
+            override val videoSupported: Boolean = true
+            override val audioAvailable: Boolean = true
+
+            override fun onTouch(event: com.shilapi.xcertplay.browsercast.BrowserCastTouchEvent) {
+                val ptr = event.pointers.firstOrNull() ?: return
+                val w = videoWidth.coerceAtLeast(1)
+                val h = videoHeight.coerceAtLeast(1)
+                val px = (ptr.x * w).toInt().coerceIn(0, w - 1)
+                val py = (ptr.y * h).toInt().coerceIn(0, h - 1)
+                val action = when (event.action) {
+                    com.shilapi.xcertplay.browsercast.BrowserCastTouchAction.DOWN -> AapInputMessages.Action.DOWN
+                    com.shilapi.xcertplay.browsercast.BrowserCastTouchAction.MOVE -> AapInputMessages.Action.MOVED
+                    com.shilapi.xcertplay.browsercast.BrowserCastTouchAction.UP,
+                    com.shilapi.xcertplay.browsercast.BrowserCastTouchAction.CANCEL -> AapInputMessages.Action.UP
+                }
+                sendTouch(px, py, action)
+            }
+
+            override fun onKey(key: com.shilapi.xcertplay.browsercast.BrowserCastKey) {
+                val code = when (key) {
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.HOME -> android.view.KeyEvent.KEYCODE_HOME
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.BACK -> android.view.KeyEvent.KEYCODE_BACK
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.VOICE -> android.view.KeyEvent.KEYCODE_VOICE_ASSIST
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.PLAY_PAUSE -> android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.NEXT -> android.view.KeyEvent.KEYCODE_MEDIA_NEXT
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.PREV -> android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.NAV -> android.view.KeyEvent.KEYCODE_NAVIGATE_IN
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.MUSIC -> android.view.KeyEvent.KEYCODE_MUSIC
+                }
+                sendKey(code, true)
+                sendKey(code, false)
+            }
+
+            override fun onRequestKeyframe() {
+                sendFromUi("browser keyframe") { target ->
+                    target.send(
+                        services.videoChannel,
+                        AapMessageIds.Media.VIDEO_FOCUS_NOTIFICATION,
+                        AapMediaMessages.encodeVideoFocusNotification(unsolicited = true),
+                    )
+                }
+            }
+        }
+        browserCastTarget?.let { com.shilapi.xcertplay.browsercast.BrowserCastHub.unregisterTarget(it) }
+        browserCastTarget = target
+        com.shilapi.xcertplay.browsercast.BrowserCastHub.registerTarget(target)
+    }
+
     private fun sendFromUi(what: String, body: (AapSession) -> Unit) {
         val target = session
         if (target == null) {
@@ -380,6 +434,8 @@ class AapProjectionController(
 
     fun stop() {
         stopping = true
+        browserCastTarget?.let { com.shilapi.xcertplay.browsercast.BrowserCastHub.unregisterTarget(it) }
+        browserCastTarget = null
         runCatching { server?.close() }
         runCatching { transport?.close() }
         session?.close()
@@ -418,6 +474,7 @@ class AapProjectionController(
             session.sendDrivingStatus(drivingStatus)
             AapDiagnostics.recordSessionStart("Android Auto", "${videoWidth}x${videoHeight}", "H.264")
             notify(say(R.string.aa_status_running_waiting_video))
+            registerBrowserCastTarget()
         }
 
         override fun onServiceMessage(channel: Int, message: AapMessage) {
@@ -438,6 +495,8 @@ class AapProjectionController(
 
         override fun onClosed(reason: String, cause: Throwable?) {
             lastFailure = reason
+            browserCastTarget?.let { com.shilapi.xcertplay.browsercast.BrowserCastHub.unregisterTarget(it) }
+            browserCastTarget = null
             note("closed: $reason")
             val (played, droppedAudio) = synchronized(audioPlayers) {
                 audioPlayers.values.sumOf { it.playedChunks } to audioPlayers.values.sumOf { it.droppedChunks }
@@ -490,8 +549,14 @@ class AapProjectionController(
                 videoSessionId = 0
             }
 
-            AapMessageIds.Media.CODEC_CONFIG ->
+            AapMessageIds.Media.CODEC_CONFIG -> {
                 decoder.setCodecConfig(message.body, 0, message.body.size)
+                com.shilapi.xcertplay.browsercast.BrowserCastHub.publishAnnexBFrame(
+                    message.body,
+                    videoWidth,
+                    videoHeight,
+                )
+            }
 
             AapMessageIds.Media.DATA -> {
                 if (message.body.size <= AapMediaMessages.DATA_HEADER) return
@@ -501,6 +566,11 @@ class AapProjectionController(
                     AapMediaMessages.DATA_HEADER,
                     message.body.size - AapMediaMessages.DATA_HEADER,
                     timestamp,
+                )
+                com.shilapi.xcertplay.browsercast.BrowserCastHub.publishAnnexBFrame(
+                    message.body.copyOfRange(AapMediaMessages.DATA_HEADER, message.body.size),
+                    videoWidth,
+                    videoHeight,
                 )
                 // One line every thirty frames: enough to tell "no frames" from "frames that never
                 // reach the screen" without turning a 20 fps stream into a log flood.
@@ -577,6 +647,13 @@ class AapProjectionController(
             AapMessageIds.Media.DATA -> {
                 if (message.body.size <= AapMediaMessages.DATA_HEADER) return
                 playerFor(channel).write(
+                    message.body,
+                    AapMediaMessages.DATA_HEADER,
+                    message.body.size - AapMediaMessages.DATA_HEADER,
+                )
+                com.shilapi.xcertplay.browsercast.BrowserCastHub.publishPcmAudio(
+                    stream.sampleRate,
+                    stream.channels,
                     message.body,
                     AapMediaMessages.DATA_HEADER,
                     message.body.size - AapMediaMessages.DATA_HEADER,

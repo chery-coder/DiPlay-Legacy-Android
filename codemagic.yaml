@@ -1,0 +1,53 @@
+workflows:
+  ios-sideload-ipa:
+    name: DiPlay iOS Sideload IPA (CarWithin)
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      xcode: latest
+      vars:
+        CARWITHIN_REF: "main"
+        IPA_NAME: "DiPlay-CarWithin-iOS-unsigned.ipa"
+    scripts:
+      - name: Fetch CarWithin iOS source
+        script: |
+          set -euo pipefail
+          rm -rf build/carwithin-ios build/ios
+          mkdir -p build/ios
+          git clone --depth 1 --branch "${CARWITHIN_REF}" https://github.com/xmz28/CarWithin.git build/carwithin-ios
+          cd build/carwithin-ios
+          python3 Tools/generate_project.py
+      - name: Build unsigned iOS app (arm64)
+        script: |
+          set -euo pipefail
+          cd build/carwithin-ios
+          xcodebuild \
+            -project TDSCarKit.xcodeproj \
+            -scheme TDSCarKit \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$PWD/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO \
+            build
+      - name: Package unsigned sideload IPA and SHA-256
+        script: |
+          set -euo pipefail
+          APP_PATH="$(find build/carwithin-ios/DerivedData/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -n 1)"
+          if [ -z "${APP_PATH}" ]; then
+            echo "ERROR: Built .app bundle not found" >&2
+            exit 1
+          fi
+          STAGE_DIR="$PWD/build/ios/stage"
+          rm -rf "${STAGE_DIR}"
+          mkdir -p "${STAGE_DIR}/Payload"
+          cp -R "${APP_PATH}" "${STAGE_DIR}/Payload/"
+          (cd "${STAGE_DIR}" && zip -qry "$PWD/../${IPA_NAME}" Payload)
+          (cd build/ios && shasum -a 256 "${IPA_NAME}" > "${IPA_NAME}.sha256")
+          ls -lh build/ios/"${IPA_NAME}" build/ios/"${IPA_NAME}.sha256"
+    artifacts:
+      - build/ios/*.ipa
+      - build/ios/*.sha256

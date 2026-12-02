@@ -112,6 +112,7 @@ class HiCarActivity : Activity() {
     private var videoHeight = 0
     private var projected = false
     private var controlBarVisible = false
+    private var browserCastTarget: com.shilapi.xcertplay.browsercast.BrowserCastTarget? = null
 
     private val watchdogTickRunnable = object : Runnable {
         override fun run() {
@@ -151,25 +152,43 @@ class HiCarActivity : Activity() {
                 surface?.let { decoder?.setSurface(it, width, height) }
                 videoWatchdog.onProjectionStarted()
                 AapDiagnostics.recordSessionStart("hicar", "${width}x${height}", codec)
+                registerBrowserCastTarget()
             }
         }
 
         override fun onVideoCodecConfig(data: ByteArray, offset: Int, length: Int) {
             decoder?.setCodecConfig(data, offset, length)
+            if (length > 0) {
+                com.shilapi.xcertplay.browsercast.BrowserCastHub.publishAnnexBFrame(
+                    data.copyOfRange(offset, offset + length),
+                    videoWidth,
+                    videoHeight,
+                )
+            }
         }
 
         override fun onVideoFrame(data: ByteArray, offset: Int, length: Int, presentationTimeUs: Long) {
             videoWatchdog.onFrameReceived()
             decoder?.queue(data, offset, length, presentationTimeUs)
+            if (length > 0) {
+                com.shilapi.xcertplay.browsercast.BrowserCastHub.publishAnnexBFrame(
+                    data.copyOfRange(offset, offset + length),
+                    videoWidth,
+                    videoHeight,
+                )
+            }
         }
 
         override fun onAudioConfigChanged(config: HiCarAudioConfig) {
             audioRouter.configureChannel(config)
+            hiCarAudioRates[config.channel] = config.sampleRateHz to config.channelCount
             log("audio stream active: ${config.channel} ${config.sampleRateHz}Hz/${config.channelCount}ch stream=${config.streamType}")
         }
 
         override fun onAudioPcm(channel: HiCarAudioChannel, pcm: ByteArray, offset: Int, length: Int) {
             audioRouter.onPcmPacket(channel, pcm, offset, length)
+            val (sr, ch) = hiCarAudioRates[channel] ?: (if (channel == HiCarAudioChannel.NAVIGATION) 16000 to 1 else 48000 to 2)
+            com.shilapi.xcertplay.browsercast.BrowserCastHub.publishPcmAudio(sr, ch, pcm, offset, length)
         }
 
         override fun onError(error: HiCarError) {
@@ -376,8 +395,70 @@ class HiCarActivity : Activity() {
         }
     }
 
+    private val hiCarAudioRates = java.util.concurrent.ConcurrentHashMap<HiCarAudioChannel, Pair<Int, Int>>()
+
+    private fun registerBrowserCastTarget() {
+        val target = object : com.shilapi.xcertplay.browsercast.BrowserCastTarget {
+            override val protocolId: String = "hicar"
+            override val protocolLabel: String = "华为 HiCar"
+            override val platform = com.shilapi.xcertplay.browsercast.BrowserCastPlatform.ANDROID
+            override val videoSupported: Boolean = true
+            override val audioAvailable: Boolean = true
+
+            override fun onTouch(event: com.shilapi.xcertplay.browsercast.BrowserCastTouchEvent) {
+                val targetW = if (videoWidth > 0) videoWidth else surfaceView.width
+                val targetH = if (videoHeight > 0) videoHeight else surfaceView.height
+                if (targetW <= 0 || targetH <= 0 || event.pointers.isEmpty()) return
+                val action = when (event.action) {
+                    com.shilapi.xcertplay.browsercast.BrowserCastTouchAction.DOWN -> HiCarTouchAction.DOWN
+                    com.shilapi.xcertplay.browsercast.BrowserCastTouchAction.MOVE -> HiCarTouchAction.MOVE
+                    com.shilapi.xcertplay.browsercast.BrowserCastTouchAction.UP -> HiCarTouchAction.UP
+                    com.shilapi.xcertplay.browsercast.BrowserCastTouchAction.CANCEL -> HiCarTouchAction.CANCEL
+                }
+                val pointers = event.pointers.map { ptr ->
+                    HiCarTouchPointer(
+                        id = ptr.id,
+                        x = (ptr.x * targetW).toInt().coerceIn(0, targetW - 1),
+                        y = (ptr.y * targetH).toInt().coerceIn(0, targetH - 1),
+                    )
+                }
+                facade.dispatchTouch(
+                    HiCarTouchEvent(
+                        action = action,
+                        actionIndex = 0,
+                        pointers = pointers,
+                        timestampMs = System.currentTimeMillis(),
+                    ),
+                )
+            }
+
+            override fun onKey(key: com.shilapi.xcertplay.browsercast.BrowserCastKey) {
+                val mapped = when (key) {
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.HOME -> com.shilapi.xcertplay.hicarreceiver.HiCarWheelKey.HOME
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.BACK -> com.shilapi.xcertplay.hicarreceiver.HiCarWheelKey.BACK
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.VOICE -> com.shilapi.xcertplay.hicarreceiver.HiCarWheelKey.VOICE_ASSISTANT
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.PLAY_PAUSE -> com.shilapi.xcertplay.hicarreceiver.HiCarWheelKey.PLAY_PAUSE
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.NEXT -> com.shilapi.xcertplay.hicarreceiver.HiCarWheelKey.NEXT
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.PREV -> com.shilapi.xcertplay.hicarreceiver.HiCarWheelKey.PREVIOUS
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.NAV,
+                    com.shilapi.xcertplay.browsercast.BrowserCastKey.MUSIC -> com.shilapi.xcertplay.hicarreceiver.HiCarWheelKey.HOME
+                }
+                facade.sendWheelKey(mapped)
+            }
+
+            override fun onRequestKeyframe() {
+                facade.requestKeyFrame()
+            }
+        }
+        browserCastTarget?.let { com.shilapi.xcertplay.browsercast.BrowserCastHub.unregisterTarget(it) }
+        browserCastTarget = target
+        com.shilapi.xcertplay.browsercast.BrowserCastHub.registerTarget(target)
+    }
+
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
+        browserCastTarget?.let { com.shilapi.xcertplay.browsercast.BrowserCastHub.unregisterTarget(it) }
+        browserCastTarget = null
         facade.removeListener(sessionListener)
         facade.stop()
         videoWatchdog.reset()

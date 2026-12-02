@@ -24,6 +24,9 @@ import java.util.concurrent.Executors
  */
 open class CarLifeSession(
     private val transport: CarLifeTransport,
+    private val profile: CarLifeProfile = CarLifeProfile.STANDARD_CARLIFE,
+    private val independentTcpAudio: Boolean = false,
+    private val preferV2Encryption: Boolean = false,
     private val log: (String) -> Unit = {},
 ) : Closeable {
 
@@ -33,6 +36,7 @@ open class CarLifeSession(
     private var mediaStream: CarLifeStream? = null
     private var ttsStream: CarLifeStream? = null
     private var vrStream: CarLifeStream? = null
+    private var dataStream: CarLifeStream? = null
 
     private var cmdWriter: CarLifeFrameWriter? = null
     private var cmdReader: CarLifeFrameReader? = null
@@ -41,6 +45,37 @@ open class CarLifeSession(
     private var ctrlWriter: CarLifeFrameWriter? = null
     private var mediaReader: CarLifeFrameReader? = null
     private var ttsReader: CarLifeFrameReader? = null
+    private val cmdWriteLock = Any()
+    private val ctrlWriteLock = Any()
+
+    // CarLife 2.0 challenge + RSA/AES content-encryption state (OPPO Car+ 8.6.8+ / loopback)
+    @Volatile
+    private var v2ChallengeHex: String = ""
+    @Volatile
+    private var v2ChallengeIssued = false
+    @Volatile
+    private var v2MdBrand: String = ""
+    @Volatile
+    private var v2MdModel: String = ""
+    @Volatile
+    private var v2MdSdk: String = ""
+    @Volatile
+    private var v2MdInfoSeen = false
+    @Volatile
+    private var v2PhoneVerified = false
+    @Volatile
+    private var v2EncryptionAsked = false
+    @Volatile
+    private var v2AesAckSent = false
+    @Volatile
+    private var v2EncryptReady = false
+    private var v2RsaKeyPair: java.security.KeyPair? = null
+    @Volatile
+    private var aesKey: ByteArray? = null
+    @Volatile
+    var isEncryptionActive: Boolean = false
+        private set
+    private var decryptFallbacks = 0
 
     @Volatile
     private var requestedWidth = 1280
@@ -103,6 +138,31 @@ open class CarLifeSession(
     @Volatile
     private var tcpAudioActivated = false
 
+    /** Decoded peer metadata when `MD_INFO` arrives (used to identify Samsung One UI devices). */
+    @Volatile
+    var peerDeviceInfo: CarLifeDeviceInfo? = null
+        private set
+
+    val isSamsungPeer: Boolean
+        get() = profile == CarLifeProfile.SAMSUNG_CARLINK || peerDeviceInfo?.isSamsungDevice() == true
+
+    /** Invoked when `MD_INFO` identifies the connected phone. */
+    @Volatile
+    var onPeerIdentified: ((CarLifeDeviceInfo) -> Unit)? = null
+
+    /** Optional PCM tap `(sampleRateHz, channels, pcm, offset, length)` for Browser Cast forwarding. */
+    @Volatile
+    var onAudioPcm: ((Int, Int, ByteArray, Int, Int) -> Unit)? = null
+
+    @Volatile
+    private var mediaSampleRate = 44100
+    @Volatile
+    private var mediaChannels = 2
+    @Volatile
+    private var ttsSampleRate = 16000
+    @Volatile
+    private var ttsChannels = 1
+
     /** True once the phone answered the version exchange with "match". */
     @Volatile
     var versionMatched = false
@@ -144,21 +204,28 @@ open class CarLifeSession(
         openDataChannels(timeoutMillis)
 
         // Version first: the phone drops every other message until the pair has been agreed.
-        writer.write(CarLifeMessage.HU_PROTOCOL_VERSION, CarLifeProto.encodeProtocolVersion(1, 0))
-        if (!awaitVersionMatch(timeoutMillis, writer)) {
+        val protoMajor = if (preferV2Encryption) 4 else 1
+        sendCmd(CarLifeMessage.HU_PROTOCOL_VERSION, CarLifeProto.encodeProtocolVersion(protoMajor, 0))
+        if (!awaitVersionMatch(timeoutMillis, protoMajor)) {
             cmd.setReadTimeout(0)
             return false
         }
 
-        // Proactively provide statistics info with authorized vehicle channel (prevents unauthorized dialog)
-        writer.write(CarLifeMessage.HU_STATISTICAL_INFO, CarLifeProto.encodeStatisticsInfo())
-        writer.write(CarLifeMessage.HU_INFO, CarLifeProto.encodeDeviceInfo(deviceInfo))
-        writer.write(
-            CarLifeMessage.VIDEO_ENCODER_INIT,
-            CarLifeProto.encodeVideoEncoderInfo(width, height, frameRate),
-        )
+        if (!preferV2Encryption) {
+            // Classic CarLife 1.x: proactively send stats, device info and encoder init.
+            sendCmd(CarLifeMessage.HU_STATISTICAL_INFO, CarLifeProto.encodeStatisticsInfo())
+            sendCmd(CarLifeMessage.HU_INFO, CarLifeProto.encodeDeviceInfo(deviceInfo))
+            sendCmd(
+                CarLifeMessage.VIDEO_ENCODER_INIT,
+                CarLifeProto.encodeVideoEncoderInfo(width, height, frameRate),
+            )
+        } else {
+            // CarLife 2.0 (OPPO Car+ 8.6.8+ / local loopback): wait for MD_INFO to issue challenge,
+            // complete RSA/AES negotiation, and then send encrypted VIDEO_ENCODER_INIT.
+            maybeIssueV2Challenge()
+        }
 
-        val encoderWaitMs = minOf(timeoutMillis, ENCODER_READY_WAIT_MS)
+        val encoderWaitMs = if (preferV2Encryption) maxOf(timeoutMillis, V2_ENCODER_READY_WAIT_MS) else minOf(timeoutMillis, ENCODER_READY_WAIT_MS)
         val deadline = System.currentTimeMillis() + encoderWaitMs
         var encoderReady = false
         while (System.currentTimeMillis() < deadline && !encoderReady && !closed) {
@@ -167,42 +234,154 @@ open class CarLifeSession(
             } catch (_: SocketTimeoutException) {
                 continue
             } ?: break
-            log("carlife rx ${hex(frame.type)} (payload=${frame.payload.size}b)")
+            val payload = decryptIncoming(frame.payload, "CMD ${hex(frame.type)}")
+            log("carlife rx ${hex(frame.type)} (payload=${payload.size}b enc=$isEncryptionActive)")
             when (frame.type) {
                 CarLifeMessage.MD_INFO -> {
-                    writer.write(CarLifeMessage.HU_STATISTICAL_INFO, CarLifeProto.encodeStatisticsInfo())
-                    writer.write(CarLifeMessage.HU_INFO, CarLifeProto.encodeDeviceInfo(deviceInfo))
+                    val peer = runCatching { CarLifeProto.decodeDeviceInfo(payload) }.getOrNull()
+                    if (peer != null) {
+                        peerDeviceInfo = peer
+                        log("carlife peer: brand=${peer.brand} mfr=${peer.manufacturer} model=${peer.model} os=${peer.release} samsung=${peer.isSamsungDevice()}")
+                        onPeerIdentified?.invoke(peer)
+                    }
+                    val summary = CarLifeCrypto.decodeMdInfoSummary(payload)
+                    if (!v2MdInfoSeen) {
+                        v2MdInfoSeen = true
+                        v2MdBrand = summary.brand
+                        v2MdModel = summary.model
+                        v2MdSdk = summary.sdk
+                    }
+                    if (preferV2Encryption) {
+                        maybeIssueV2Challenge()
+                    } else {
+                        sendCmd(CarLifeMessage.HU_STATISTICAL_INFO, CarLifeProto.encodeStatisticsInfo())
+                        sendCmd(CarLifeMessage.HU_INFO, CarLifeProto.encodeDeviceInfo(deviceInfo))
+                    }
                 }
-                CarLifeMessage.MD_AUTHEN_RESULT, CarLifeMessage.MD_AUTHEN_RESPONSE -> {
-                    writer.write(CarLifeMessage.HU_AUTHEN_RESULT, byteArrayOf())
-                    writer.write(
-                        CarLifeMessage.VIDEO_ENCODER_INIT,
-                        CarLifeProto.encodeVideoEncoderInfo(width, height, frameRate),
-                    )
+                CarLifeMessage.MD_BT_PAIR_INFO -> {
+                    log("carlife: replying HU_BT_PAIR_INFO for wireless/Samsung CarLink handshake")
+                    sendCmd(CarLifeMessage.HU_BT_PAIR_INFO, CarLifeProto.encodeBtPairInfo())
+                }
+                CarLifeMessage.MD_AUTHEN_RESPONSE -> {
+                    if (v2ChallengeIssued) {
+                        val proof = CarLifeCrypto.decodeSingleString(payload).orEmpty()
+                        val expected = CarLifeCrypto.expectedProof(v2MdBrand, v2MdModel, v2MdSdk, v2ChallengeHex)
+                        val ok = proof.isNotEmpty() && expected.equals(proof, ignoreCase = true)
+                        v2PhoneVerified = ok
+                        log("carlife v2 proof verified=$ok (brand=$v2MdBrand model=$v2MdModel sdk=$v2MdSdk)")
+                        sendCmd(CarLifeMessage.HU_AUTHEN_RESULT, CarLifeCrypto.encodeSingleBool(ok))
+                        if (!ok) {
+                            cmd.setReadTimeout(0)
+                            return false
+                        }
+                        sendCmd(CarLifeMessage.HU_INFO, CarLifeProto.encodeDeviceInfo(deviceInfo))
+                        sendCmd(CarLifeMessage.HU_STATISTICAL_INFO, CarLifeProto.encodeStatisticsInfo())
+                        sendCmd(
+                            CarLifeMessage.HU_FEATURE_CONFIG_RESPONSE_V2,
+                            CarLifeCrypto.encodeContentEncryptionFeature(
+                                CarLifeProto.featureConfigFor(profile, independentTcpAudio),
+                            ),
+                        )
+                    } else {
+                        sendCmd(CarLifeMessage.HU_AUTHEN_RESULT, byteArrayOf())
+                        sendCmd(
+                            CarLifeMessage.VIDEO_ENCODER_INIT,
+                            CarLifeProto.encodeVideoEncoderInfo(width, height, frameRate),
+                        )
+                    }
+                }
+                CarLifeMessage.MD_AUTHEN_RESULT -> {
+                    if (preferV2Encryption) {
+                        val eligible = CarLifeCrypto.decodeSingleBool(payload, defaultValue = true)
+                        log("carlife v2 phone eligible=$eligible")
+                        if (!eligible) {
+                            cmd.setReadTimeout(0)
+                            return false
+                        }
+                    } else {
+                        sendCmd(CarLifeMessage.HU_AUTHEN_RESULT, byteArrayOf())
+                        sendCmd(
+                            CarLifeMessage.VIDEO_ENCODER_INIT,
+                            CarLifeProto.encodeVideoEncoderInfo(width, height, frameRate),
+                        )
+                    }
+                }
+                CarLifeMessage.MD_RSA_PUBLIC_KEY_REQUEST -> {
+                    if (!v2EncryptionAsked && v2RsaKeyPair == null && !v2EncryptReady) {
+                        v2EncryptionAsked = true
+                        val kp = CarLifeCrypto.generateRsaKeyPair()
+                        v2RsaKeyPair = kp
+                        val pubB64 = CarLifeCrypto.encodeBase64(kp.public.encoded)
+                        sendCmd(CarLifeMessage.HU_RSA_PUBLIC_KEY, CarLifeCrypto.encodeSingleString(pubB64))
+                        log("carlife v2: sent RSA-2048 public key")
+                    }
+                }
+                CarLifeMessage.MD_AES_KEY -> {
+                    val wrapped = CarLifeCrypto.decodeSingleString(payload)
+                    val kp = v2RsaKeyPair
+                    if (kp != null && !wrapped.isNullOrBlank()) {
+                        val unwrapped = CarLifeCrypto.unwrapAesKey(kp.private, wrapped)
+                        aesKey = unwrapped
+                        isEncryptionActive = true
+                        v2RsaKeyPair = null
+                        sendCmd(CarLifeMessage.HU_AES_KEY_RECEIVED_ACK, byteArrayOf())
+                        v2AesAckSent = true
+                        log("carlife v2: AES-${unwrapped.size * 8} negotiated and active")
+                    }
+                }
+                CarLifeMessage.MD_ENCRYPT_READY -> {
+                    if (v2AesAckSent && !v2EncryptReady) {
+                        v2EncryptReady = true
+                        sendCmd(
+                            CarLifeMessage.VIDEO_ENCODER_INIT,
+                            CarLifeProto.encodeVideoEncoderInfo(width, height, frameRate),
+                        )
+                        log("carlife v2: encryption ready, requested ${width}x${height}@$frameRate")
+                    }
                 }
                 CarLifeMessage.MD_FEATURE_CONFIG_REQUEST -> {
-                    log("carlife: replying HU_FEATURE_CONFIG_RESPONSE (0x00018019) AUDIO_TRANSMISSION_MODE=1")
-                    writer.write(CarLifeMessage.HU_FEATURE_CONFIG_RESPONSE, CarLifeProto.encodeFeatureConfigList())
+                    val mode = if (independentTcpAudio) 1 else 0
+                    log("carlife: replying HU_FEATURE_CONFIG_RESPONSE (0x00018019) profile=${profile.id} AUDIO_TRANSMISSION_MODE=$mode")
+                    sendCmd(
+                        CarLifeMessage.HU_FEATURE_CONFIG_RESPONSE,
+                        CarLifeProto.encodeFeatureConfigList(
+                            CarLifeProto.featureConfigFor(profile, independentTcpAudio),
+                        ),
+                    )
                 }
                 CarLifeMessage.MD_FEATURE_CONFIG_LIST -> {
-                    log("carlife: replying HU_FEATURE_CONFIG_RESPONSE_V2 (0x00018052) AUDIO_TRANSMISSION_MODE=1")
-                    writer.write(CarLifeMessage.HU_FEATURE_CONFIG_RESPONSE_V2, CarLifeProto.encodeFeatureConfigList())
+                    val mode = if (independentTcpAudio) 1 else 0
+                    log("carlife: replying HU_FEATURE_CONFIG_RESPONSE_V2 (0x00018052) profile=${profile.id} AUDIO_TRANSMISSION_MODE=$mode")
+                    sendCmd(
+                        CarLifeMessage.HU_FEATURE_CONFIG_RESPONSE_V2,
+                        if (preferV2Encryption) {
+                            CarLifeCrypto.encodeContentEncryptionFeature(
+                                CarLifeProto.featureConfigFor(profile, independentTcpAudio),
+                            )
+                        } else {
+                            CarLifeProto.encodeFeatureConfigList(
+                                CarLifeProto.featureConfigFor(profile, independentTcpAudio),
+                            )
+                        },
+                    )
                 }
                 CarLifeMessage.MD_FOREGROUND -> {
-                    writer.write(CarLifeMessage.VEHICLE_FOREGROUND)
-                    writer.write(CarLifeMessage.GO_TO_FOREGROUND)
+                    sendCmd(CarLifeMessage.VEHICLE_FOREGROUND)
+                    sendCmd(CarLifeMessage.GO_TO_FOREGROUND)
                 }
                 CarLifeMessage.VIDEO_ENCODER_INIT_DONE, CarLifeMessage.VIDEO_ENCODER_READY -> {
-                    if (frame.payload.isNotEmpty()) {
-                        val info = CarLifeProto.decodeVideoEncoderInfo(frame.payload)
+                    if (payload.isNotEmpty()) {
+                        val info = CarLifeProto.decodeVideoEncoderInfo(payload)
                         if (info.width > 0) videoWidth = info.width
                         if (info.height > 0) videoHeight = info.height
                         log("carlife encoder confirmed: ${videoWidth}x${videoHeight} @${info.frameRate}")
                     }
-                    writer.write(CarLifeMessage.VIDEO_ENCODER_START)
-                    writer.write(CarLifeMessage.GO_TO_FOREGROUND)
-                    writer.write(CarLifeMessage.LAUNCH_MODE_NORMAL)
-                    writer.write(CarLifeMessage.VEHICLE_FOREGROUND)
+                    sendCmd(CarLifeMessage.VIDEO_ENCODER_START)
+                    if (!preferV2Encryption) {
+                        sendCmd(CarLifeMessage.GO_TO_FOREGROUND)
+                        sendCmd(CarLifeMessage.LAUNCH_MODE_NORMAL)
+                        sendCmd(CarLifeMessage.VEHICLE_FOREGROUND)
+                    }
                     encoderReady = true
                 }
                 CarLifeMessage.CONNECT_EXCEPTION, CarLifeMessage.MD_EXIT -> {
@@ -218,10 +397,10 @@ open class CarLifeSession(
 
         if (!encoderReady) {
             log("carlife: proceeding to start stream (fallback)")
-            writer.write(CarLifeMessage.VIDEO_ENCODER_START)
-            writer.write(CarLifeMessage.GO_TO_FOREGROUND)
-            writer.write(CarLifeMessage.LAUNCH_MODE_NORMAL)
-            writer.write(CarLifeMessage.VEHICLE_FOREGROUND)
+            sendCmd(CarLifeMessage.VIDEO_ENCODER_START)
+            sendCmd(CarLifeMessage.GO_TO_FOREGROUND)
+            sendCmd(CarLifeMessage.LAUNCH_MODE_NORMAL)
+            sendCmd(CarLifeMessage.VEHICLE_FOREGROUND)
         }
 
         cmd.setReadTimeout(0)
@@ -229,7 +408,15 @@ open class CarLifeSession(
         return true
     }
 
-    private fun awaitVersionMatch(timeoutMillis: Int, writer: CarLifeFrameWriter): Boolean {
+    private fun maybeIssueV2Challenge() {
+        if (v2ChallengeIssued || !versionMatched || !v2MdInfoSeen) return
+        v2ChallengeHex = CarLifeCrypto.generateChallengeHex()
+        v2ChallengeIssued = true
+        sendCmd(CarLifeMessage.HU_AUTHEN_REQUEST, CarLifeCrypto.encodeSingleString("2.0;$v2ChallengeHex"))
+        log("carlife v2: issued phone challenge")
+    }
+
+    private fun awaitVersionMatch(timeoutMillis: Int, protoMajor: Int): Boolean {
         val startedAt = System.currentTimeMillis()
         val deadline = startedAt + timeoutMillis
         var retried = false
@@ -239,9 +426,9 @@ open class CarLifeSession(
             } catch (_: SocketTimeoutException) {
                 if (!retried && System.currentTimeMillis() - startedAt >= VERSION_RETRY_DELAY_MS) {
                     retried = true
-                    log("carlife: no version reply yet; re-sending HU_PROTOCOL_VERSION")
+                    log("carlife: no version reply yet; re-sending HU_PROTOCOL_VERSION($protoMajor.0)")
                     runCatching {
-                        writer.write(CarLifeMessage.HU_PROTOCOL_VERSION, CarLifeProto.encodeProtocolVersion(1, 0))
+                        sendCmd(CarLifeMessage.HU_PROTOCOL_VERSION, CarLifeProto.encodeProtocolVersion(protoMajor, 0))
                     }
                 }
                 continue
@@ -251,6 +438,21 @@ open class CarLifeSession(
                 versionMatched = status == CarLifeMessage.VERSION_MATCH_OK || status == 1 || status == 0
                 log("carlife version match status=$status (accepted=$versionMatched)")
                 return versionMatched
+            }
+            if (frame.type == CarLifeMessage.MD_INFO) {
+                val summary = CarLifeCrypto.decodeMdInfoSummary(frame.payload)
+                if (!v2MdInfoSeen) {
+                    v2MdInfoSeen = true
+                    v2MdBrand = summary.brand
+                    v2MdModel = summary.model
+                    v2MdSdk = summary.sdk
+                }
+                runCatching { CarLifeProto.decodeDeviceInfo(frame.payload) }.getOrNull()?.let { peer ->
+                    peerDeviceInfo = peer
+                    onPeerIdentified?.invoke(peer)
+                }
+                log("carlife: cached early MD_INFO before version match (brand=$v2MdBrand model=$v2MdModel)")
+                continue
             }
             log("carlife cmd ${hex(frame.type)} before the version match, ignored")
         }
@@ -309,6 +511,16 @@ open class CarLifeSession(
             } catch (e: Exception) {
                 if (!closed) log("carlife vr channel setup error: ${e.message}")
             }
+            if (preferV2Encryption) {
+                try {
+                    (transport as? CarLifeSocketTransport)?.openAuxiliaryPort(CARLIFE_DATA_PORT, 1500)?.let { stream ->
+                        dataStream = stream
+                        log("carlife: v2 data channel (9440) connected")
+                    }
+                } catch (e: Exception) {
+                    if (!closed) log("carlife data channel setup error: ${e.message}")
+                }
+            }
         }, "carlife-aux-setup").apply { isDaemon = true; start() }
     }
 
@@ -322,28 +534,59 @@ open class CarLifeSession(
                     if (!closed) log("carlife cmd ended: ${e.message}")
                     break
                 } ?: break
+                val payload = decryptIncoming(frame.payload, "CMD ${hex(frame.type)}")
                 when (frame.type) {
+                    CarLifeMessage.MD_INFO -> {
+                        val peer = runCatching { CarLifeProto.decodeDeviceInfo(payload) }.getOrNull()
+                        if (peer != null) {
+                            peerDeviceInfo = peer
+                            log("carlife cmd peer: brand=${peer.brand} model=${peer.model} samsung=${peer.isSamsungDevice()}")
+                            onPeerIdentified?.invoke(peer)
+                        }
+                    }
+                    CarLifeMessage.MD_BT_PAIR_INFO -> {
+                        log("carlife cmd rx: MD_BT_PAIR_INFO -> HU_BT_PAIR_INFO")
+                        sendCmd(CarLifeMessage.HU_BT_PAIR_INFO, CarLifeProto.encodeBtPairInfo())
+                    }
                     CarLifeMessage.MD_FEATURE_CONFIG_REQUEST -> {
-                        log("carlife cmd rx: MD_FEATURE_CONFIG_REQUEST (legacy)")
-                        cmdWriter?.write(CarLifeMessage.HU_FEATURE_CONFIG_RESPONSE, CarLifeProto.encodeFeatureConfigList())
+                        val mode = if (independentTcpAudio) 1 else 0
+                        log("carlife cmd rx: MD_FEATURE_CONFIG_REQUEST (legacy) AUDIO_TRANSMISSION_MODE=$mode")
+                        sendCmd(
+                            CarLifeMessage.HU_FEATURE_CONFIG_RESPONSE,
+                            CarLifeProto.encodeFeatureConfigList(
+                                CarLifeProto.featureConfigFor(profile, independentTcpAudio),
+                            ),
+                        )
                     }
                     CarLifeMessage.MD_FEATURE_CONFIG_LIST -> {
-                        log("carlife cmd rx: MD_FEATURE_CONFIG_LIST (0x00010051)")
-                        cmdWriter?.write(CarLifeMessage.HU_FEATURE_CONFIG_RESPONSE_V2, CarLifeProto.encodeFeatureConfigList())
+                        val mode = if (independentTcpAudio) 1 else 0
+                        log("carlife cmd rx: MD_FEATURE_CONFIG_LIST (0x00010051) AUDIO_TRANSMISSION_MODE=$mode")
+                        sendCmd(
+                            CarLifeMessage.HU_FEATURE_CONFIG_RESPONSE_V2,
+                            if (preferV2Encryption) {
+                                CarLifeCrypto.encodeContentEncryptionFeature(
+                                    CarLifeProto.featureConfigFor(profile, independentTcpAudio),
+                                )
+                            } else {
+                                CarLifeProto.encodeFeatureConfigList(
+                                    CarLifeProto.featureConfigFor(profile, independentTcpAudio),
+                                )
+                            },
+                        )
                     }
                     CarLifeMessage.MD_FOREGROUND -> {
-                        cmdWriter?.write(CarLifeMessage.VEHICLE_FOREGROUND)
-                        cmdWriter?.write(CarLifeMessage.GO_TO_FOREGROUND)
-                        cmdWriter?.write(CarLifeMessage.VIDEO_ENCODER_START)
+                        sendCmd(CarLifeMessage.VEHICLE_FOREGROUND)
+                        sendCmd(CarLifeMessage.GO_TO_FOREGROUND)
+                        sendCmd(CarLifeMessage.VIDEO_ENCODER_START)
                     }
                     CarLifeMessage.MD_AUTHEN_RESULT, CarLifeMessage.MD_AUTHEN_RESPONSE -> {
-                        cmdWriter?.write(CarLifeMessage.HU_AUTHEN_RESULT, byteArrayOf())
-                        cmdWriter?.write(CarLifeMessage.VIDEO_ENCODER_START)
-                        cmdWriter?.write(CarLifeMessage.GO_TO_FOREGROUND)
+                        sendCmd(CarLifeMessage.HU_AUTHEN_RESULT, byteArrayOf())
+                        sendCmd(CarLifeMessage.VIDEO_ENCODER_START)
+                        sendCmd(CarLifeMessage.GO_TO_FOREGROUND)
                     }
                     CarLifeMessage.VIDEO_ENCODER_INIT_DONE, CarLifeMessage.VIDEO_ENCODER_READY -> {
-                        if (frame.payload.isNotEmpty()) {
-                            val info = CarLifeProto.decodeVideoEncoderInfo(frame.payload)
+                        if (payload.isNotEmpty()) {
+                            val info = CarLifeProto.decodeVideoEncoderInfo(payload)
                             val changed = (info.width > 0 && info.width != videoWidth) ||
                                 (info.height > 0 && info.height != videoHeight)
                             if (info.width > 0) videoWidth = info.width
@@ -353,15 +596,17 @@ open class CarLifeSession(
                                 onVideoSizeChanged?.invoke(videoWidth, videoHeight)
                             }
                         }
-                        cmdWriter?.write(CarLifeMessage.VIDEO_ENCODER_START)
-                        cmdWriter?.write(CarLifeMessage.GO_TO_FOREGROUND)
-                        cmdWriter?.write(CarLifeMessage.VEHICLE_FOREGROUND)
+                        sendCmd(CarLifeMessage.VIDEO_ENCODER_START)
+                        if (!preferV2Encryption) {
+                            sendCmd(CarLifeMessage.GO_TO_FOREGROUND)
+                            sendCmd(CarLifeMessage.VEHICLE_FOREGROUND)
+                        }
                     }
                     CarLifeMessage.CARLIFE_MODULE_STATUS -> {
                         // ignore background status ticks
                     }
                     else -> {
-                        log("carlife cmd rx: ${hex(frame.type)} (payload=${frame.payload.size}b)")
+                        log("carlife cmd rx: ${hex(frame.type)} (payload=${payload.size}b)")
                     }
                 }
             }
@@ -373,7 +618,9 @@ open class CarLifeSession(
                 try {
                     Thread.sleep(2000)
                     if (closed) break
-                    cmdWriter?.write(CarLifeMessage.VEHICLE_FOREGROUND)
+                    if (!preferV2Encryption) {
+                        sendCmd(CarLifeMessage.VEHICLE_FOREGROUND)
+                    }
                     // If the phone only sent the initial splash logo frame (<= 1 frame) and stopped,
                     // re-trigger VIDEO_ENCODER_INIT / VIDEO_ENCODER_START so the phone binds its
                     // live screen encoder to the connected VIDEO socket.
@@ -381,13 +628,15 @@ open class CarLifeSession(
                         logoStallNudges++
                         log("carlife: video stalled at $receivedVideoDataFrames frame(s) (hb=$receivedVideoHeartbeats); nudge #$logoStallNudges")
                         if (logoStallNudges >= 2) {
-                            cmdWriter?.write(
+                            sendCmd(
                                 CarLifeMessage.VIDEO_ENCODER_INIT,
                                 CarLifeProto.encodeVideoEncoderInfo(requestedWidth, requestedHeight, requestedFrameRate),
                             )
                         }
-                        cmdWriter?.write(CarLifeMessage.VIDEO_ENCODER_START)
-                        cmdWriter?.write(CarLifeMessage.GO_TO_FOREGROUND)
+                        sendCmd(CarLifeMessage.VIDEO_ENCODER_START)
+                        if (!preferV2Encryption) {
+                            sendCmd(CarLifeMessage.GO_TO_FOREGROUND)
+                        }
                     }
                 } catch (e: InterruptedException) {
                     break
@@ -407,25 +656,29 @@ open class CarLifeSession(
             } catch (e: Exception) {
                 break
             } ?: break
+            val payload = decryptIncoming(frame.payload, "MEDIA ${hex(frame.type)}")
             when (frame.type) {
                 CarLifeMessage.MEDIA_INIT -> {
-                    val info = decodeAudioInitInfo(frame.payload, defaultRate = 44100, defaultChannels = 2, defaultBits = 16)
+                    val info = decodeAudioInitInfo(payload, defaultRate = 44100, defaultChannels = 2, defaultBits = 16)
+                    mediaSampleRate = info.sampleRate
+                    mediaChannels = info.channel
                     log("carlife media audio init: ${info.sampleRate}Hz, ${info.channel}ch, ${info.sampleBits}bit")
                     mediaPlayer?.start(info.sampleRate, info.channel, info.sampleBits)
                 }
                 CarLifeMessage.MEDIA_DATA -> {
                     if (mediaPlayer?.isRunning != true) {
-                        mediaPlayer?.start(44100, 2, 16)
+                        mediaPlayer?.start(mediaSampleRate, mediaChannels, 16)
                     }
-                    if (frame.payload.isNotEmpty()) {
+                    if (payload.isNotEmpty()) {
                         if (++mediaChunks == 1L) {
-                            log("carlife media audio first chunk: ${frame.payload.size}B")
+                            log("carlife media audio first chunk: ${payload.size}B")
                             if (!tcpAudioActivated) {
                                 tcpAudioActivated = true
                                 onTcpAudioActive?.invoke()
                             }
                         }
-                        mediaPlayer?.write(frame.payload, 0, frame.payload.size)
+                        mediaPlayer?.write(payload, 0, payload.size)
+                        onAudioPcm?.invoke(mediaSampleRate, mediaChannels, payload, 0, payload.size)
                     }
                 }
                 CarLifeMessage.MEDIA_STOP, CarLifeMessage.MEDIA_PAUSE -> {
@@ -443,9 +696,12 @@ open class CarLifeSession(
             } catch (e: Exception) {
                 break
             } ?: break
+            val payload = decryptIncoming(frame.payload, "TTS ${hex(frame.type)}")
             when (frame.type) {
                 CarLifeMessage.TTS_INIT -> {
-                    val info = decodeAudioInitInfo(frame.payload, defaultRate = 16000, defaultChannels = 1, defaultBits = 16)
+                    val info = decodeAudioInitInfo(payload, defaultRate = 16000, defaultChannels = 1, defaultBits = 16)
+                    ttsSampleRate = info.sampleRate
+                    ttsChannels = info.channel
                     log("carlife tts audio init: ${info.sampleRate}Hz, ${info.channel}ch, ${info.sampleBits}bit")
                     ttsActive = true
                     mediaPlayer?.setDucking(true)
@@ -457,17 +713,18 @@ open class CarLifeSession(
                         mediaPlayer?.setDucking(true)
                     }
                     if (ttsPlayer?.isRunning != true) {
-                        ttsPlayer?.start(16000, 1, 16)
+                        ttsPlayer?.start(ttsSampleRate, ttsChannels, 16)
                     }
-                    if (frame.payload.isNotEmpty()) {
+                    if (payload.isNotEmpty()) {
                         if (++ttsChunks == 1L) {
-                            log("carlife tts audio first chunk: ${frame.payload.size}B")
+                            log("carlife tts audio first chunk: ${payload.size}B")
                             if (!tcpAudioActivated) {
                                 tcpAudioActivated = true
                                 onTcpAudioActive?.invoke()
                             }
                         }
-                        ttsPlayer?.write(frame.payload, 0, frame.payload.size)
+                        ttsPlayer?.write(payload, 0, payload.size)
+                        onAudioPcm?.invoke(ttsSampleRate, ttsChannels, payload, 0, payload.size)
                     }
                 }
                 CarLifeMessage.TTS_STOP -> {
@@ -516,7 +773,7 @@ open class CarLifeSession(
                 }
                 continue
             }
-            val payload = frame.payload
+            val payload = decryptIncoming(frame.payload, "VIDEO")
             if (payload.isEmpty()) continue
             receivedVideoDataFrames++
             if (startsWithAnnexBStartCode(payload)) {
@@ -537,13 +794,12 @@ open class CarLifeSession(
     /** Sends one touch gesture, already mapped onto the encoded frame. Safe to call from the UI thread. */
     fun sendTouch(gesture: CarLifeTouchGesture, xInFrame: Int, yInFrame: Int) {
         if (closed) return
-        val writer = ctrlWriter ?: return
         val type = CarLifeMessage.TOUCH_BY_GESTURE.getValue(gesture)
         val payload = CarLifeTouch.encode(xInFrame, yInFrame)
         ctrlExecutor.execute {
             if (!closed) {
                 try {
-                    writer.write(type, payload)
+                    sendCtrl(type, payload)
                 } catch (e: Exception) {
                     if (!closed) log("carlife touch send error: ${e.message}")
                 }
@@ -557,12 +813,11 @@ open class CarLifeSession(
      */
     fun sendTouchAction(action: Int, xInFrame: Int, yInFrame: Int) {
         if (closed) return
-        val writer = ctrlWriter ?: return
         val payload = CarLifeTouch.encodeAction(action, xInFrame, yInFrame)
         ctrlExecutor.execute {
             if (!closed) {
                 try {
-                    writer.write(CarLifeMessage.TOUCH_ACTION, payload)
+                    sendCtrl(CarLifeMessage.TOUCH_ACTION, payload)
                 } catch (e: Exception) {
                     if (!closed) log("carlife multi-touch send error: ${e.message}")
                 }
@@ -576,18 +831,17 @@ open class CarLifeSession(
      */
     fun sendDoubleTap(xInFrame: Int, yInFrame: Int) {
         if (closed) return
-        val writer = ctrlWriter ?: return
         val payload = CarLifeTouch.encode(xInFrame, yInFrame)
         ctrlExecutor.execute {
             if (!closed) {
                 try {
-                    writer.write(CarLifeMessage.TOUCH_ACTION_DOWN, payload)
+                    sendCtrl(CarLifeMessage.TOUCH_ACTION_DOWN, payload)
                     Thread.sleep(25)
-                    writer.write(CarLifeMessage.TOUCH_ACTION_UP, payload)
+                    sendCtrl(CarLifeMessage.TOUCH_ACTION_UP, payload)
                     Thread.sleep(45)
-                    writer.write(CarLifeMessage.TOUCH_ACTION_DOWN, payload)
+                    sendCtrl(CarLifeMessage.TOUCH_ACTION_DOWN, payload)
                     Thread.sleep(25)
-                    writer.write(CarLifeMessage.TOUCH_ACTION_UP, payload)
+                    sendCtrl(CarLifeMessage.TOUCH_ACTION_UP, payload)
                 } catch (e: Exception) {
                     if (!closed) log("carlife double-tap send error: ${e.message}")
                 }
@@ -602,7 +856,6 @@ open class CarLifeSession(
      */
     fun sendDoubleTapDragZoomOut(xInFrame: Int, yInFrame: Int, frameHeight: Int) {
         if (closed) return
-        val writer = ctrlWriter ?: return
         val dragDistance = (frameHeight * 0.22f).toInt().coerceIn(120, 260)
         val startY = yInFrame.coerceIn(dragDistance + 16, (frameHeight - 16).coerceAtLeast(dragDistance + 16))
         val endY = (startY - dragDistance).coerceAtLeast(8)
@@ -611,21 +864,21 @@ open class CarLifeSession(
                 try {
                     val startPayload = CarLifeTouch.encode(xInFrame, startY)
                     // First tap
-                    writer.write(CarLifeMessage.TOUCH_ACTION_DOWN, startPayload)
+                    sendCtrl(CarLifeMessage.TOUCH_ACTION_DOWN, startPayload)
                     Thread.sleep(25)
-                    writer.write(CarLifeMessage.TOUCH_ACTION_UP, startPayload)
+                    sendCtrl(CarLifeMessage.TOUCH_ACTION_UP, startPayload)
                     Thread.sleep(50)
                     // Second tap + smooth drag upward to zoom out
-                    writer.write(CarLifeMessage.TOUCH_ACTION_DOWN, startPayload)
+                    sendCtrl(CarLifeMessage.TOUCH_ACTION_DOWN, startPayload)
                     Thread.sleep(25)
                     val steps = 8
                     for (step in 1..steps) {
                         if (closed) return@execute
                         val curY = startY - ((startY - endY) * step) / steps
-                        writer.write(CarLifeMessage.TOUCH_ACTION_MOVE, CarLifeTouch.encode(xInFrame, curY))
+                        sendCtrl(CarLifeMessage.TOUCH_ACTION_MOVE, CarLifeTouch.encode(xInFrame, curY))
                         Thread.sleep(20)
                     }
-                    writer.write(CarLifeMessage.TOUCH_ACTION_UP, CarLifeTouch.encode(xInFrame, endY))
+                    sendCtrl(CarLifeMessage.TOUCH_ACTION_UP, CarLifeTouch.encode(xInFrame, endY))
                 } catch (e: Exception) {
                     if (!closed) log("carlife double-tap-drag zoom-out error: ${e.message}")
                 }
@@ -636,12 +889,11 @@ open class CarLifeSession(
     /** Sends a hard key, e.g. HOME or BACK, when the driver uses the dash buttons. */
     fun sendHardKey(keyCode: Int) {
         if (closed) return
-        val writer = ctrlWriter ?: return
         val payload = CarLifeProto.encodeHardKeyCode(keyCode)
         ctrlExecutor.execute {
             if (!closed) {
                 try {
-                    writer.write(CarLifeMessage.TOUCH_CAR_HARD_KEY_CODE, payload)
+                    sendCtrl(CarLifeMessage.TOUCH_CAR_HARD_KEY_CODE, payload)
                 } catch (e: Exception) {
                     if (!closed) log("carlife hardkey send error: ${e.message}")
                 }
@@ -651,7 +903,7 @@ open class CarLifeSession(
 
     /** Asks the phone to pause its encoder; used when the head unit loses the foreground. */
     fun pauseVideo() {
-        cmdWriter?.write(CarLifeMessage.VIDEO_ENCODER_PAUSE)
+        runCatching { sendCmd(CarLifeMessage.VIDEO_ENCODER_PAUSE) }
     }
 
     /** Asks the phone to reset and restart its video encoder to produce fresh SPS/PPS + IDR. */
@@ -661,14 +913,50 @@ open class CarLifeSession(
             if (!closed) {
                 try {
                     log("carlife: requesting video encoder reset + start")
-                    cmdWriter?.write(CarLifeMessage.VIDEO_ENCODER_RESET)
-                    cmdWriter?.write(CarLifeMessage.VIDEO_ENCODER_START)
-                    cmdWriter?.write(CarLifeMessage.GO_TO_FOREGROUND)
-                    cmdWriter?.write(CarLifeMessage.VEHICLE_FOREGROUND)
+                    if (!preferV2Encryption) {
+                        sendCmd(CarLifeMessage.VIDEO_ENCODER_RESET)
+                    }
+                    sendCmd(CarLifeMessage.VIDEO_ENCODER_START)
+                    if (!preferV2Encryption) {
+                        sendCmd(CarLifeMessage.GO_TO_FOREGROUND)
+                        sendCmd(CarLifeMessage.VEHICLE_FOREGROUND)
+                    }
                 } catch (e: Exception) {
                     if (!closed) log("carlife video reset error: ${e.message}")
                 }
             }
+        }
+    }
+
+    private fun sendCmd(type: Int, payload: ByteArray = EMPTY_BYTES) {
+        val writer = cmdWriter ?: return
+        val key = if (isEncryptionActive) aesKey else null
+        val wire = if (key != null) CarLifeCrypto.aesEncrypt(key, payload) else payload
+        synchronized(cmdWriteLock) {
+            writer.write(type, wire)
+        }
+    }
+
+    private fun sendCtrl(type: Int, payload: ByteArray = EMPTY_BYTES) {
+        val writer = ctrlWriter ?: return
+        val key = if (isEncryptionActive) aesKey else null
+        val wire = if (key != null) CarLifeCrypto.aesEncrypt(key, payload) else payload
+        synchronized(ctrlWriteLock) {
+            writer.write(type, wire)
+        }
+    }
+
+    private fun decryptIncoming(payload: ByteArray, what: String): ByteArray {
+        val key = if (isEncryptionActive) aesKey else null
+        if (key == null || payload.isEmpty()) return payload
+        return try {
+            CarLifeCrypto.aesDecrypt(key, payload)
+        } catch (e: Exception) {
+            if (decryptFallbacks < 5) {
+                decryptFallbacks++
+                log("carlife: decrypt fallback to plaintext on $what (len=${payload.size}): ${e.message}")
+            }
+            payload
         }
     }
 
@@ -696,12 +984,14 @@ open class CarLifeSession(
         runCatching { mediaStream?.close() }
         runCatching { ttsStream?.close() }
         runCatching { vrStream?.close() }
+        runCatching { dataStream?.close() }
         cmdStream = null
         videoStream = null
         ctrlStream = null
         mediaStream = null
         ttsStream = null
         vrStream = null
+        dataStream = null
         runCatching { transport.close() }
     }
 
@@ -712,6 +1002,9 @@ open class CarLifeSession(
         const val HANDSHAKE_READ_SLICE_MS = 1_000
         const val VERSION_RETRY_DELAY_MS = 2_500L
         const val ENCODER_READY_WAIT_MS = 3_500
+        const val V2_ENCODER_READY_WAIT_MS = 12_000
         const val MAX_LOGO_STALL_NUDGES = 5
+        const val CARLIFE_DATA_PORT = 9440
+        val EMPTY_BYTES = ByteArray(0)
     }
 }

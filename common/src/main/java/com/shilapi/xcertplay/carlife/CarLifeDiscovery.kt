@@ -154,7 +154,11 @@ object CarLifeDiscovery {
                         val senderIp = packet.address?.hostAddress
                         val content = String(packet.data, 0, packet.length)
                         if (senderIp != null && !senderIp.startsWith("127.")) {
-                            if (content.contains("Carlife", ignoreCase = true) || content.isNotEmpty()) {
+                            if (content.contains("Carlife", ignoreCase = true) ||
+                                content.contains("Samsung", ignoreCase = true) ||
+                                content.contains("CarLink", ignoreCase = true) ||
+                                content.isNotEmpty()
+                            ) {
                                 onBeaconFound(senderIp)
                                 break
                             }
@@ -227,9 +231,11 @@ object CarLifeDiscovery {
                     if (lip.contains(".")) subnets.add(lip.substringBeforeLast("."))
                 }
 
-                // Default hotspot subnets if nothing discovered
+                // Default hotspot subnets if nothing discovered (covers Android/Samsung SoftAP, Wi-Fi Direct)
                 subnets.add("192.168.43")
+                subnets.add("192.168.49")
                 subnets.add("192.168.50")
+                subnets.add("192.168.137")
 
                 for (prefix in subnets) {
                     if (stopped.get()) break

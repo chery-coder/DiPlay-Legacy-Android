@@ -299,6 +299,21 @@ internal object DiPlayPreferences {
 
     fun isOnboardingCompleted(context: Context): Boolean =
         prefs(context).contains("primary_platform")
+
+    fun browserCastPort(context: Context): Int =
+        prefs(context).getInt("browser_cast_port", com.shilapi.xcertplay.browsercast.BrowserCastProtocol.DEFAULT_PORT)
+            .coerceIn(1024, 65535)
+
+    fun saveBrowserCastPort(context: Context, port: Int) {
+        prefs(context).edit().putInt("browser_cast_port", port.coerceIn(1024, 65535)).apply()
+    }
+
+    fun browserCastAudioEnabled(context: Context): Boolean =
+        prefs(context).getBoolean("browser_cast_audio_enabled", true)
+
+    fun saveBrowserCastAudioEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean("browser_cast_audio_enabled", enabled).apply()
+    }
 }
 
 /**

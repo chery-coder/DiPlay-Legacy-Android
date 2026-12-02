@@ -586,6 +586,20 @@ class AndroidMediaSink(
     private val videoRecoveryHandlers = ConcurrentHashMap<Int, () -> Unit>()
     private val videoDiagnosticHandlers = ConcurrentHashMap<Int, (String) -> Unit>()
     private val recoveryPending = AtomicBoolean(false)
+
+    /** Optional raw H.264/H.265 tap for Browser Cast mirroring (main screen only). */
+    interface RawVideoTap {
+        fun onVideoConfig(type: Int, codec: VideoCodec, codecData: ByteArray)
+        fun onVideoFrame(type: Int, naluBytes: ByteArray)
+        fun onScreenStreamActive(type: Int, active: Boolean)
+    }
+
+    @Volatile
+    var rawVideoTap: RawVideoTap? = null
+
+    /** Optional raw PCM16LE tap `(sampleRateHz, channels, pcm, offset, length)` for Browser Cast. */
+    @Volatile
+    var rawAudioTap: ((Int, Int, ByteArray, Int, Int) -> Unit)? = null
     // Extra decoders draw the same stream on other surfaces, such as the centre card.
     private val mirrorLock = Any()
     private val mirrorSurfaces = HashMap<Pair<Int, String>, Surface>()
@@ -781,29 +795,35 @@ class AndroidMediaSink(
     }
 
     override fun onVideoConfig(type: Int, codecData: ByteArray) {
+        val tap = rawVideoTap
         synchronized(videoOwnershipLock) {
             if (videoClosed) return
             val codec = pendingVideoCodec[type] ?: VideoCodec.H264
             lastVideoConfig[type] = codec to codecData
             videoDecoder(type).configure(codec, codecData)
             mirrorDecoders(type).forEach { it.configure(codec, codecData) }
+            tap?.onVideoConfig(type, codec, codecData)
         }
     }
 
     override fun onVideoFrame(type: Int, naluBytes: ByteArray) {
+        val tap = rawVideoTap
         synchronized(videoOwnershipLock) {
             if (videoClosed) return
             videoDecoder(type).submit(naluBytes)
             mirrorDecoders(type).forEach { it.submit(naluBytes) }
         }
+        tap?.onVideoFrame(type, naluBytes)
     }
 
     override fun onVideoFrame(type: Int, naluBytes: ByteArray, senderNanos: Long, arrivalNanos: Long) {
+        val tap = rawVideoTap
         synchronized(videoOwnershipLock) {
             if (videoClosed) return
             videoDecoder(type).submit(naluBytes, senderNanos, arrivalNanos)
             mirrorDecoders(type).forEach { it.submit(naluBytes) }
         }
+        tap?.onVideoFrame(type, naluBytes)
     }
 
     override fun onVideoFrameDropped(type: Int) {
@@ -831,6 +851,7 @@ class AndroidMediaSink(
             if (active) activeScreenTypes.add(type) else activeScreenTypes.remove(type)
             screenStreamActiveChanged?.invoke(type, active)
         }
+        rawVideoTap?.onScreenStreamActive(type, active)
     }
 
     override fun onAudioStarted(id: AudioStreamId, format: AudioFormat, firstSample: Int) {
@@ -1142,6 +1163,9 @@ class AndroidMediaSink(
                 else -> 100
             },
             onStalled = { reason -> reopenAudioRenderer(id, reason) },
+            onPcmOutput = { rate, ch, buf, off, len ->
+                rawAudioTap?.invoke(rate, ch, buf, off, len)
+            },
         ).also {
             // Port of upstream #797: if the call lands on the earpiece, move it to the loudspeaker.
             if (format.audioType == TELEPHONY_AUDIO_TYPE) it.onRoutedToEarpiece = { moveCallToLoudspeaker(id) }
@@ -2139,6 +2163,7 @@ private class AudioRenderer(
     /** Issues #253/#263: this stream's PCM volume in percent (100 = unchanged). */
     private val volumePercent: Int = 100,
     private val onStalled: ((String) -> Unit)? = null,
+    private val onPcmOutput: ((Int, Int, ByteArray, Int, Int) -> Unit)? = null,
 ) : Closeable {
     private data class AudioPacket(val rtp: ByteArray, val sample: Int)
 
@@ -3116,6 +3141,9 @@ private class AudioRenderer(
             fadeApplied = true
         }
         applyStreamGain(data, offset, length)
+        if (length > 0 && format.sampleRate > 0) {
+            onPcmOutput?.invoke(format.sampleRate, pcmChannels, data, offset, length)
+        }
         var written = 0
         while (written < length && running) {
             val writeLength = if (playbackStarted) {
