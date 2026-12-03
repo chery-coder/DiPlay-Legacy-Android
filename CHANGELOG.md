@@ -1,3 +1,10 @@
+# DiPlay 0.4.9 — 2026-12-03
+
+- Fix silent wireless CarPlay media audio on Android 4.2.2 (API 17, e.g. AutoChips AC8317) by adding `aacAudioOutput` to `AirPlayConfig` / `AirPlayInfoPlist` and disabling type-102 AAC-LC negotiation on API <= 17 so iPhone negotiates uncompressed `type=100 media LPCM` directly without touching broken API 17 AAC `MediaCodec` decoders (IKYVZE).
+- Fix USB Bluetooth dongle (e.g. UGREEN CM591) failing to auto-reconnect after ignition/restart due to HCI `status=0x4 (Page Timeout)` continuous paging starvation: record `lastLateAttemptMillis` when an attempt finishes rather than before `openRfcommStream()`, and use a 5-second quiet Page-Scan backoff window after `status=0x4` or busy errors so the iPhone can connect inbound (IKZXH8).
+
+See [v0.4.9 release notes](docs/RELEASE-NOTES-0.4.9.md) for details.
+
 # DiPlay 0.4.7 — 2026-12-02
 
 - Fix HEVC video corruption / slow rendering on AutoChips AC83xx head units (`OMX.atc.video.decoder.hevc`) by extending `isKnownBrokenHardwareDecoder` to cover `video/hevc` so AC83xx automatically prioritizes `OMX.google.hevc.decoder` (IKU53B).
