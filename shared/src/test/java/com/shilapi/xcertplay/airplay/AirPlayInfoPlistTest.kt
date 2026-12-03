@@ -277,6 +277,22 @@ class AirPlayInfoPlistTest {
     }
 
     @Test
+    fun disabledAacAudioOutputOmitsType102AndKeepsMediaPcm() {
+        val base = AirPlayConfig(
+            deviceName = "test",
+            deviceId = "02:00:00:00:00:02",
+            btMac = "02:00:00:00:00:02",
+            sourceVersion = "1",
+            main = AirPlayDisplayConfig(widthPixels = 800, heightPixels = 480),
+        )
+        val withoutAac = AirPlayInfoPlist.build(base.copy(aacAudioOutput = false, mainBufferedAudio = true))
+        val formats = (withoutAac["audioFormats"] as List<*>).map { it as Map<*, *> }
+        assertTrue(formats.none { it["type"] == 102 })
+        assertTrue(formats.any { it["type"] == 100 && it["audioType"] == "media" })
+        assertFalse(withoutAac.containsKey("mainBufferedInfo"))
+    }
+
+    @Test
     fun mainAltAndHighAudioStreamsAreDeclared() {
         val info = AirPlayInfoPlist.build(
             AirPlayConfig(

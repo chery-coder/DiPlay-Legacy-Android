@@ -1932,8 +1932,16 @@ class CarPlayController(
                                 lateRetryBackoffMillis = 3500L
                                 debugLog("late Bluetooth bootstrap completed successfully for ${targetDev.address}")
                             } catch (e: Throwable) {
-                                val isBusy = e.message?.contains("busy", ignoreCase = true) == true
-                                lateRetryBackoffMillis = if (isBusy) 5000L else 3500L
+                                val msg = e.message.orEmpty()
+                                val isBusyOrPageTimeout = msg.contains("busy", ignoreCase = true) ||
+                                    msg.contains("status=0x4", ignoreCase = true)
+                                lateRetryBackoffMillis = if (isBusyOrPageTimeout) 5000L else 3500L
+                                // IKZXH8: record failure completion time rather than attempt start time.
+                                // HCI_Create_Connection Page Timeout (status=0x4) takes ~5.12s, so
+                                // timestamping before the call made the 3.5s backoff expire immediately
+                                // and locked USB Bluetooth dongles (e.g. CM591) into continuous outbound
+                                // paging with almost no Page Scan window for the iPhone to reconnect.
+                                lastLateAttemptMillis = System.currentTimeMillis()
                                 debugLog("late Bluetooth bootstrap attempt failed (backoff=${lateRetryBackoffMillis}ms)", e)
                                 runCatching { lateChannel?.close() }
                                 lateChannel = null

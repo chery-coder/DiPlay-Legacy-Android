@@ -81,6 +81,13 @@ data class AirPlayConfig(
      * Opus decoder (e.g. Android 4.4 KitKat), so the iPhone chooses PCM instead of unsupported Opus.
      */
     val opusAudioOutput: Boolean = true,
+    /**
+     * Whether to advertise AAC-LC (stream type 102) for media audio output. False on Android 4.2
+     * (API <= 17) where vendor OMX AAC decoders SIGABRT and SoftAAC2 throws IllegalStateException
+     * across all ADTS/raw-AAC MediaCodec modes (IKYVZE), so the iPhone negotiates LPCM (type 100
+     * media) instead and bypasses MediaCodec completely.
+     */
+    val aacAudioOutput: Boolean = true,
     val manufacturer: String = "xcertplay",
     val model: String = "xcertplay",
     val oemLabel: String = "xcertplay",
@@ -96,4 +103,4 @@ data class AirPlayConfig(
 
 /** The offer, SETUP and controls must all honor the user's audio-output setting. */
 internal val AirPlayConfig.bufferedAudioOutputEnabled: Boolean
-    get() = mainBufferedAudio && !disableAudioOutput
+    get() = mainBufferedAudio && aacAudioOutput && !disableAudioOutput

@@ -56,6 +56,7 @@ object AirPlayInfoPlist {
                 config.mainBufferedAudio,
                 config.microphoneOpus,
                 config.opusAudioOutput,
+                config.aacAudioOutput,
             )
         }
         info["extendedFeatures"] = listOf("vocoderInfo", "enhancedRequestCarUI")
@@ -130,6 +131,7 @@ object AirPlayInfoPlist {
         mainBuffered: Boolean = false,
         microphoneOpus: Boolean = true,
         opusAudioOutput: Boolean = true,
+        aacAudioOutput: Boolean = true,
     ): List<Map<String, Any?>> {
         fun format(type: Int, audioType: String, outputFormats: Int, inputFormats: Int? = null): Map<String, Any?> {
             val entry = linkedMapOf<String, Any?>(
@@ -169,11 +171,11 @@ object AirPlayInfoPlist {
             format(100, "telephony", pcmMono or opus, voiceInput),
             format(100, "speechRecognition", pcmMono or opus, voiceInput),
             format(101, "default", pcm or opus),
-            format(102, "media", aacLc),
-        ) + if (mainBuffered) {
-            // The buffered music stream; the iPhone (iOS 27) opened it only with AAC-LC, not PCM or ALAC.
-            listOf(format(BufferedAudioStream.STREAM_TYPE, "media", aacLc))
-        } else emptyList()
+        ) + (if (aacAudioOutput) listOf(format(102, "media", aacLc)) else emptyList()) +
+            if (mainBuffered && aacAudioOutput) {
+                // The buffered music stream; the iPhone (iOS 27) opened it only with AAC-LC, not PCM or ALAC.
+                listOf(format(BufferedAudioStream.STREAM_TYPE, "media", aacLc))
+            } else emptyList()
     }
 
     /**

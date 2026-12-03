@@ -4704,6 +4704,7 @@ class CarPlayHostActivity : ComponentActivity() {
             microphone = microphoneAvailable,
             microphoneOpus = com.shilapi.xcertplay.media.OpusEncoderSupport.isAvailable(),
             opusAudioOutput = true,
+            aacAudioOutput = Build.VERSION.SDK_INT > Build.VERSION_CODES.JELLY_BEAN_MR1,
             manufacturer = normalizedManufacturer(),
             model = normalizedModel(),
             oemLabel = oemLabel,
