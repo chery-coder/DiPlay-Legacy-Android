@@ -4704,7 +4704,9 @@ class CarPlayHostActivity : ComponentActivity() {
             microphone = microphoneAvailable,
             microphoneOpus = com.shilapi.xcertplay.media.OpusEncoderSupport.isAvailable(),
             opusAudioOutput = true,
-            aacAudioOutput = Build.VERSION.SDK_INT > Build.VERSION_CODES.JELLY_BEAN_MR1,
+            // IKYVZE v0.4.9 field finding: iOS Wireless CarPlay mandates type-102 AAC-LC in /info;
+            // omitting it causes iOS Control Center to hide CarPlay audio output entirely.
+            aacAudioOutput = true,
             manufacturer = normalizedManufacturer(),
             model = normalizedModel(),
             oemLabel = oemLabel,
