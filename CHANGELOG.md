@@ -1,3 +1,9 @@
+# DiPlay 0.4.10 — 2026-12-07
+
+- Restore `aacAudioOutput = true` on Android 4.2 (API 17) in `CarPlayHostActivity` after field testing on v0.4.9 proved iOS Wireless CarPlay mandates `type=102 AAC_LC` in `/info` and otherwise hides CarPlay as an audio output in iOS Control Center (IKYVZE).
+
+See [v0.4.10 release notes](docs/RELEASE-NOTES-0.4.10.md) for details.
+
 # DiPlay 0.4.9 — 2026-12-03
 
 - Fix silent wireless CarPlay media audio on Android 4.2.2 (API 17, e.g. AutoChips AC8317) by adding `aacAudioOutput` to `AirPlayConfig` / `AirPlayInfoPlist` and disabling type-102 AAC-LC negotiation on API <= 17 so iPhone negotiates uncompressed `type=100 media LPCM` directly without touching broken API 17 AAC `MediaCodec` decoders (IKYVZE).
