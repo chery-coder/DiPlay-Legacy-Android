@@ -492,9 +492,11 @@ class AndroidMediaSink(
     private val mediaFocusExclusive: Boolean = false,
     private val mediaChannel: Int = 0,
     private val navigationChannel: Int = 0,
-    /** Issues #253/#263: per-stream PCM volume in percent (100 = unchanged). */
+    /** Issues #253/#263 & IL0HDR: per-stream PCM volume in percent (100 = unchanged). */
     private val mediaVolumePercent: Int = 100,
     private val navigationVolumePercent: Int = 100,
+    private val callVolumePercent: Int = 100,
+    private val siriVolumePercent: Int = 100,
     context: Context? = null,
     private val navigationStreamType: Int = AudioChannelMapper.DEFAULT_NAVIGATION_STREAM_TYPE,
     onScreenStreamActiveChanged: ((Int, Boolean) -> Unit)? = null,
@@ -518,6 +520,11 @@ class AndroidMediaSink(
 ) : MediaSink {
     // Each downlink publishes its own reference; a mic must match that stream and sample rate.
     private val callEchoReferences = ConcurrentHashMap<AudioStreamId, EchoReference>()
+    @Volatile private var currentMediaVolumePercent: Int = mediaVolumePercent
+    @Volatile private var currentNavigationVolumePercent: Int = navigationVolumePercent
+    @Volatile private var currentCallVolumePercent: Int = callVolumePercent
+    @Volatile private var currentSiriVolumePercent: Int = siriVolumePercent
+    @Volatile private var currentDuckGain: Double = 1.0
     private val appContext = context?.applicationContext
     private val audioManager = if (realSdkInt() >= Build.VERSION_CODES.M) {
         appContext?.getSystemService(AudioManager::class.java)
@@ -1157,11 +1164,7 @@ class AndroidMediaSink(
             onAudioDiagnostic,
             echoReference,
             callVoiceFilter && format.audioType == TELEPHONY_AUDIO_TYPE,
-            volumePercent = when (format.audioType) {
-                "media" -> mediaVolumePercent
-                "navigation" -> navigationVolumePercent
-                else -> 100
-            },
+            volumePercent = volumePercentFor(format),
             onStalled = { reason -> reopenAudioRenderer(id, reason) },
             onPcmOutput = { rate, ch, buf, off, len ->
                 rawAudioTap?.invoke(rate, ch, buf, off, len)
@@ -1170,12 +1173,93 @@ class AndroidMediaSink(
             // Port of upstream #797: if the call lands on the earpiece, move it to the loudspeaker.
             if (format.audioType == TELEPHONY_AUDIO_TYPE) it.onRoutedToEarpiece = { moveCallToLoudspeaker(id) }
             audioRenderers[id] = it
+            if (format.audioType.equals("media", ignoreCase = true) && currentDuckGain < 1.0) {
+                it.setDuckGain(currentDuckGain, 0)
+            }
+            registerActiveSink(this)
         }
     }
 
-    internal companion object {
-        const val TAG = "xcertplay-usb"
-        const val TELEPHONY_AUDIO_TYPE = "telephony"
+    override fun onAudioDuck(ducked: Boolean, volume: Float, durationMs: Int) {
+        val target = if (ducked) volume.toDouble().coerceIn(0.0, 1.0) else 1.0
+        val rampMs = durationMs.coerceIn(PcmGainRamper.MIN_DUCK_RAMP_MS, PcmGainRamper.MAX_RAMP_MS)
+        currentDuckGain = target
+        audioRenderers.values.forEach { renderer ->
+            if (renderer.format.audioType.equals("media", ignoreCase = true)) {
+                renderer.setDuckGain(target, rampMs)
+            }
+        }
+    }
+
+    internal fun volumePercentFor(format: AudioFormat): Int = resolveVolumePercent(
+        format = format,
+        mediaPercent = currentMediaVolumePercent,
+        navigationPercent = currentNavigationVolumePercent,
+        callPercent = currentCallVolumePercent,
+        siriPercent = currentSiriVolumePercent,
+    )
+
+    /** Updates per-stream PCM gains immediately for all active audio renderers without reconnecting. */
+    fun updateStreamVolumes(
+        mediaPercent: Int,
+        navigationPercent: Int,
+        callPercent: Int,
+        siriPercent: Int,
+    ) {
+        currentMediaVolumePercent = mediaPercent.coerceIn(0, 150)
+        currentNavigationVolumePercent = navigationPercent.coerceIn(0, 150)
+        currentCallVolumePercent = callPercent.coerceIn(0, 150)
+        currentSiriVolumePercent = siriPercent.coerceIn(0, 150)
+        audioRenderers.values.forEach { renderer ->
+            renderer.updateVolumePercent(volumePercentFor(renderer.format))
+        }
+    }
+
+    companion object {
+        internal const val TAG = "xcertplay-usb"
+        internal const val TELEPHONY_AUDIO_TYPE = "telephony"
+        private val activeInstances = java.util.concurrent.CopyOnWriteArrayList<java.lang.ref.WeakReference<AndroidMediaSink>>()
+
+        internal fun resolveVolumePercent(
+            format: AudioFormat,
+            mediaPercent: Int,
+            navigationPercent: Int,
+            callPercent: Int,
+            siriPercent: Int,
+        ): Int = when {
+            format.audioType.equals("media", ignoreCase = true) -> mediaPercent
+            format.audioType.equals(TELEPHONY_AUDIO_TYPE, ignoreCase = true) -> callPercent
+            format.audioType.equals("speechrecognition", ignoreCase = true) ||
+                format.audioType.equals("assistant", ignoreCase = true) -> siriPercent
+            format.audioType.equals("navigation", ignoreCase = true) ||
+                format.audioType.equals("alert", ignoreCase = true) ||
+                (format.payloadType == 101 && format.audioType.equals("default", ignoreCase = true)) -> navigationPercent
+            else -> 100
+        }
+
+        private fun registerActiveSink(sink: AndroidMediaSink) {
+            if (activeInstances.any { it.get() === sink }) return
+            activeInstances.add(java.lang.ref.WeakReference(sink))
+        }
+
+        /** Broadcasts live stream volume changes from Settings to any active CarPlay audio sink. */
+        fun updateActiveStreamVolumes(
+            mediaPercent: Int,
+            navigationPercent: Int,
+            callPercent: Int,
+            siriPercent: Int,
+        ) {
+            val stale = mutableListOf<java.lang.ref.WeakReference<AndroidMediaSink>>()
+            for (ref in activeInstances) {
+                val sink = ref.get()
+                if (sink == null) {
+                    stale.add(ref)
+                } else {
+                    sink.updateStreamVolumes(mediaPercent, navigationPercent, callPercent, siriPercent)
+                }
+            }
+            if (stale.isNotEmpty()) activeInstances.removeAll(stale)
+        }
     }
 }
 
@@ -2160,8 +2244,8 @@ private class AudioRenderer(
     /** Called when this call's track is routed to the earpiece; the sink moves the call to the loudspeaker. */
     var onRoutedToEarpiece: (() -> Unit)? = null,
     private var routingListener: Any? = null,
-    /** Issues #253/#263: this stream's PCM volume in percent (100 = unchanged). */
-    private val volumePercent: Int = 100,
+    /** Issues #253/#263 & IL0HDR: this stream's PCM volume in percent (100 = unchanged). */
+    @Volatile private var volumePercent: Int = 100,
     private val onStalled: ((String) -> Unit)? = null,
     private val onPcmOutput: ((Int, Int, ByteArray, Int, Int) -> Unit)? = null,
 ) : Closeable {
@@ -2172,6 +2256,16 @@ private class AudioRenderer(
 
     private val pcmChannels = if (format.channels >= 2) 2 else 1
     private val voiceFilter = if (voiceFilter && format.sampleRate > 0) VoiceFilter(format.sampleRate, pcmChannels) else null
+    private val gainRamper = PcmGainRamper(initialVolumePercent = volumePercent)
+
+    fun updateVolumePercent(percent: Int) {
+        volumePercent = percent
+        gainRamper.setUserVolumePercent(percent)
+    }
+
+    fun setDuckGain(duckGain: Double, rampMs: Int) {
+        gainRamper.setDuckGain(duckGain, rampMs)
+    }
 
     // Keep absent framework types out of Dalvik's erased lambda/field casts on KitKat.
     private var trackAttributes: Any? = null
@@ -3112,17 +3206,13 @@ private class AudioRenderer(
      * single volume. Runs once per writePcm call, before the chunked track writes.
      */
     private fun applyStreamGain(data: ByteArray, offset: Int, length: Int) {
-        if (volumePercent == 100 || length < 2) return
-        val factor = volumePercent / 100.0
-        val end = offset + length - 1
-        var i = offset
-        while (i < end) {
-            val sample = (data[i].toInt() and 0xff) or (data[i + 1].toInt() shl 8)
-            val scaled = (sample * factor).toInt().coerceIn(-32768, 32767)
-            data[i] = (scaled and 0xff).toByte()
-            data[i + 1] = ((scaled shr 8) and 0xff).toByte()
-            i += 2
-        }
+        gainRamper.processPcm16(
+            data = data,
+            offset = offset,
+            length = length,
+            sampleRate = format.sampleRate.coerceAtLeast(8000),
+            channels = pcmChannels,
+        )
     }
 
     private fun writePcm(data: ByteArray, offset: Int = 0, length: Int = data.size) {

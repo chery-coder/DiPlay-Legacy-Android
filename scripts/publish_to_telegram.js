@@ -39,22 +39,22 @@ function getVersion() {
 function getCurlProxyArgs() {
   // 测试代理是否可用
   try {
-    const test = spawnSync('curl.exe', ['--proxy', PROXY, '-s', '--connect-timeout', '3', `https://api.telegram.org/bot${BOT_TOKEN}/getMe`]);
+    const test = spawnSync('curl.exe', ['--ssl-no-revoke', '--proxy', PROXY, '-s', '--connect-timeout', '3', `https://api.telegram.org/bot${BOT_TOKEN}/getMe`]);
     if (test.status === 0 && test.stdout.toString().includes('"ok":true')) {
-      return ['--proxy', PROXY];
+      return ['--ssl-no-revoke', '--proxy', PROXY];
     }
   } catch (e) {}
 
   // 尝试直接连接
   try {
-    const directTest = spawnSync('curl.exe', ['-s', '--connect-timeout', '3', `https://api.telegram.org/bot${BOT_TOKEN}/getMe`]);
+    const directTest = spawnSync('curl.exe', ['--ssl-no-revoke', '-s', '--connect-timeout', '3', `https://api.telegram.org/bot${BOT_TOKEN}/getMe`]);
     if (directTest.status === 0 && directTest.stdout.toString().includes('"ok":true')) {
-      return [];
+      return ['--ssl-no-revoke'];
     }
   } catch (e) {}
 
   // 默认返回配置的代理
-  return ['--proxy', PROXY];
+  return ['--ssl-no-revoke', '--proxy', PROXY];
 }
 
 function escapeHtml(text) {
@@ -95,11 +95,11 @@ function buildReleaseMessage(version) {
     const bodyLines = [];
     let inSection = false;
     for (const line of lines) {
-      if (line.startsWith('## 更新内容')) {
+      if (line.startsWith('## 更新内容') || line.startsWith('## 主要修复')) {
         inSection = true;
         continue;
       }
-      if (line.startsWith('## 验证')) {
+      if (line.startsWith('## 验证') || line.startsWith('## 下载与校验')) {
         break;
       }
       if (inSection && line.trim()) {

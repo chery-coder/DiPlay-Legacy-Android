@@ -39,6 +39,8 @@ interface MediaSink {
     fun onAudioStopped(id: AudioStreamId) {}
     fun onMicrophoneStarted(id: AudioStreamId, config: MicrophoneConfig) {}
     fun onMicrophoneStopped(id: AudioStreamId) {}
+    /** CarPlay duckAudio / unduckAudio command forwarded to smoothly ramp media PCM gain. */
+    fun onAudioDuck(ducked: Boolean, volume: Float, durationMs: Int) {}
     fun onIapMessage(bytes: ByteArray) {}
 }
 
@@ -682,6 +684,10 @@ class CarPlayMediaEngine(
                     this["streamConnectionID"] = unsignedPlistInteger(connectionId)
                 }
             }
+    }
+
+    override fun onAudioDuck(session: AirPlaySession, ducked: Boolean, volume: Float, durationMs: Int) {
+        sink.onAudioDuck(ducked, volume, durationMs)
     }
 
     override fun onSetupResponseSent(session: AirPlaySession) {

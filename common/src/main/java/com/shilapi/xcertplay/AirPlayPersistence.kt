@@ -59,8 +59,18 @@ object AirPlayPersistence {
     private const val KEY_MEDIA_AUDIO_CHANNEL = "media_audio_channel"
     private const val KEY_MEDIA_VOLUME_PERCENT = "media_volume_percent"
     private const val KEY_NAVIGATION_VOLUME_PERCENT = "navigation_volume_percent"
-    /** Issues #253/#263: selectable per-stream volume steps, in percent. */
+    private const val KEY_CALL_VOLUME_PERCENT = "call_volume_percent"
+    private const val KEY_SIRI_VOLUME_PERCENT = "siri_volume_percent"
+    /** Issues #253/#263: selectable per-stream volume presets, in percent. */
     val STREAM_VOLUME_PERCENTS = listOf(25, 50, 75, 100, 125, 150)
+    const val STREAM_VOLUME_MIN_PERCENT = 0
+    const val STREAM_VOLUME_MAX_PERCENT = 150
+    const val STREAM_VOLUME_STEP_PERCENT = 5
+
+    fun sanitizeStreamVolumePercent(percent: Int): Int =
+        ((percent.coerceIn(STREAM_VOLUME_MIN_PERCENT, STREAM_VOLUME_MAX_PERCENT) + STREAM_VOLUME_STEP_PERCENT / 2) /
+            STREAM_VOLUME_STEP_PERCENT * STREAM_VOLUME_STEP_PERCENT)
+            .coerceIn(STREAM_VOLUME_MIN_PERCENT, STREAM_VOLUME_MAX_PERCENT)
     private const val KEY_NAVIGATION_AUDIO_CHANNEL = "navigation_audio_channel"
     private const val KEY_NAVIGATION_STREAM_TYPE = "navigation_stream_type"
     private const val KEY_WIRELESS_ENABLED = "wireless_enabled"
@@ -103,6 +113,11 @@ object AirPlayPersistence {
     private const val KEY_AMBIENT_LUX_THRESHOLD = "ambient_lux_threshold"
     private const val KEY_FPS = "display_fps"
     private const val KEY_MEDIA_BUFFER_MS = "media_buffer_ms"
+    private const val KEY_AUDIO_SAMPLE_RATE = "audio_sample_rate"
+    private const val KEY_SAFE_AREA_INSET_TOP = "safe_area_inset_top"
+    private const val KEY_SAFE_AREA_INSET_BOTTOM = "safe_area_inset_bottom"
+    private const val KEY_SAFE_AREA_INSET_LEFT = "safe_area_inset_left"
+    private const val KEY_SAFE_AREA_INSET_RIGHT = "safe_area_inset_right"
     private const val KEY_MAIN_BUFFERED_AUDIO = "main_buffered_audio"
     private const val KEY_CALL_ECHO_CANCELLATION = "call_echo_cancellation"
     private const val KEY_CALL_VOICE_FILTER = "call_voice_filter"
@@ -347,28 +362,54 @@ object AirPlayPersistence {
             .getInt(KEY_MEDIA_AUDIO_CHANNEL, 0)
             .takeIf { it in AUDIO_CHANNELS } ?: 0
 
-    // Issues #253/#263: per-stream volume. Head units that merge every stream into
-    // one system volume leave drivers unable to balance navigation prompts against
-    // music; the renderer scales each stream's PCM by these percents instead.
+    // Issues #253/#263 & IL0HDR: per-stream volume (0..150% in 5% steps). Head units that merge
+    // every stream into one system volume leave drivers unable to balance music, navigation,
+    // phone calls, and Siri; the renderer scales each stream's PCM by these percents live.
     fun loadMediaVolumePercent(context: Context): Int =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getInt(KEY_MEDIA_VOLUME_PERCENT, 100)
-            .takeIf { it in STREAM_VOLUME_PERCENTS } ?: 100
+        sanitizeStreamVolumePercent(
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getInt(KEY_MEDIA_VOLUME_PERCENT, 100),
+        )
 
     fun saveMediaVolumePercent(context: Context, percent: Int) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putInt(KEY_MEDIA_VOLUME_PERCENT, percent.takeIf { it in STREAM_VOLUME_PERCENTS } ?: 100)
+            .putInt(KEY_MEDIA_VOLUME_PERCENT, sanitizeStreamVolumePercent(percent))
             .apply()
     }
 
     fun loadNavigationVolumePercent(context: Context): Int =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getInt(KEY_NAVIGATION_VOLUME_PERCENT, 100)
-            .takeIf { it in STREAM_VOLUME_PERCENTS } ?: 100
+        sanitizeStreamVolumePercent(
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getInt(KEY_NAVIGATION_VOLUME_PERCENT, 100),
+        )
 
     fun saveNavigationVolumePercent(context: Context, percent: Int) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putInt(KEY_NAVIGATION_VOLUME_PERCENT, percent.takeIf { it in STREAM_VOLUME_PERCENTS } ?: 100)
+            .putInt(KEY_NAVIGATION_VOLUME_PERCENT, sanitizeStreamVolumePercent(percent))
+            .apply()
+    }
+
+    fun loadCallVolumePercent(context: Context): Int =
+        sanitizeStreamVolumePercent(
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getInt(KEY_CALL_VOLUME_PERCENT, 100),
+        )
+
+    fun saveCallVolumePercent(context: Context, percent: Int) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putInt(KEY_CALL_VOLUME_PERCENT, sanitizeStreamVolumePercent(percent))
+            .apply()
+    }
+
+    fun loadSiriVolumePercent(context: Context): Int =
+        sanitizeStreamVolumePercent(
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getInt(KEY_SIRI_VOLUME_PERCENT, 100),
+        )
+
+    fun saveSiriVolumePercent(context: Context, percent: Int) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putInt(KEY_SIRI_VOLUME_PERCENT, sanitizeStreamVolumePercent(percent))
             .apply()
     }
 
@@ -1312,6 +1353,51 @@ object AirPlayPersistence {
     fun saveSafeAreaDrawOutside(context: Context, drawOutside: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean(KEY_SAFE_AREA_DRAW_OUTSIDE, drawOutside)
+            .apply()
+    }
+
+    const val AUDIO_SAMPLE_RATE_48000 = 48000
+    const val AUDIO_SAMPLE_RATE_44100 = 44100
+    val AUDIO_SAMPLE_RATES = listOf(AUDIO_SAMPLE_RATE_48000, AUDIO_SAMPLE_RATE_44100)
+
+    fun sanitizeAudioSampleRate(rate: Int): Int =
+        if (rate == AUDIO_SAMPLE_RATE_44100) AUDIO_SAMPLE_RATE_44100 else AUDIO_SAMPLE_RATE_48000
+
+    fun loadAudioSampleRate(context: Context): Int = sanitizeAudioSampleRate(
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getInt(KEY_AUDIO_SAMPLE_RATE, AUDIO_SAMPLE_RATE_48000),
+    )
+
+    fun saveAudioSampleRate(context: Context, rate: Int) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putInt(KEY_AUDIO_SAMPLE_RATE, sanitizeAudioSampleRate(rate))
+            .apply()
+    }
+
+    const val SAFE_AREA_INSET_MAX_PX = 400
+    const val SAFE_AREA_INSET_STEP_PX = 2
+
+    fun sanitizeSafeAreaInsetPx(px: Int): Int {
+        val clamped = px.coerceIn(0, SAFE_AREA_INSET_MAX_PX)
+        return (clamped / SAFE_AREA_INSET_STEP_PX) * SAFE_AREA_INSET_STEP_PX
+    }
+
+    fun loadCustomSafeAreaInsets(context: Context): com.shilapi.xcertplay.airplay.AirPlayInsets {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return com.shilapi.xcertplay.airplay.AirPlayInsets(
+            top = sanitizeSafeAreaInsetPx(prefs.getInt(KEY_SAFE_AREA_INSET_TOP, 0)),
+            bottom = sanitizeSafeAreaInsetPx(prefs.getInt(KEY_SAFE_AREA_INSET_BOTTOM, 0)),
+            left = sanitizeSafeAreaInsetPx(prefs.getInt(KEY_SAFE_AREA_INSET_LEFT, 0)),
+            right = sanitizeSafeAreaInsetPx(prefs.getInt(KEY_SAFE_AREA_INSET_RIGHT, 0)),
+        )
+    }
+
+    fun saveCustomSafeAreaInsets(context: Context, insets: com.shilapi.xcertplay.airplay.AirPlayInsets) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putInt(KEY_SAFE_AREA_INSET_TOP, sanitizeSafeAreaInsetPx(insets.top))
+            .putInt(KEY_SAFE_AREA_INSET_BOTTOM, sanitizeSafeAreaInsetPx(insets.bottom))
+            .putInt(KEY_SAFE_AREA_INSET_LEFT, sanitizeSafeAreaInsetPx(insets.left))
+            .putInt(KEY_SAFE_AREA_INSET_RIGHT, sanitizeSafeAreaInsetPx(insets.right))
             .apply()
     }
 

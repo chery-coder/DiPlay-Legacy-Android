@@ -69,6 +69,8 @@ interface AirPlayMediaHandler {
     fun onSessionClosed(session: AirPlaySession) {}
     fun setIapTunnelHandler(handler: ((BlockingDuplexByteStream) -> Boolean)?) {}
     fun onSetupResponseSent(session: AirPlaySession) {}
+    /** CarPlay duckAudio / unduckAudio command: smoothly ramp media gain over [durationMs]. */
+    fun onAudioDuck(session: AirPlaySession, ducked: Boolean, volume: Float, durationMs: Int) {}
 }
 
 /**
@@ -823,7 +825,12 @@ class AirPlaySession(
             // volume values were never logged, so a duck that never restores
             // its volume is invisible in the report (playback still shows
             // playing=true). Log the values so the next report can prove it.
+            val ducked = type == "duckAudio"
+            val duckVolume = (params["volume"] as? Number)?.toFloat() ?: if (ducked) 0.2f else 1.0f
+            val durationMs = (params["durationMs"] as? Number)?.toInt()
+                ?: com.shilapi.xcertplay.media.PcmGainRamper.DEFAULT_DUCK_RAMP_MS
             debugLog("airplay command type=$type volume=${params["volume"]} durationMs=${params["durationMs"]}")
+            media.onAudioDuck(this, ducked = ducked, volume = duckVolume, durationMs = durationMs)
         }
         val streamId = request.headers["x-apple-streamid"]?.toLongOrNull()
         val data = params["data"] as? ByteArray
