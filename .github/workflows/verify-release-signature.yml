@@ -25,7 +25,11 @@ jobs:
           # action still requests the removed "tools" SDK package and fails
           # before the release certificate can be verified.
           if [[ ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" ]]; then
-            sdkmanager "build-tools;35.0.0"
+            SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+            if [[ ! -x "$SDKMANAGER" ]]; then
+              SDKMANAGER="$(find "$ANDROID_HOME" -name sdkmanager -type f | head -1)"
+            fi
+            "$SDKMANAGER" "build-tools;35.0.0"
           fi
           test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
       - name: Download release APK
@@ -33,10 +37,26 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.event.release.tag_name }}
+        shell: bash
         run: |
-          mkdir -p release-apk
-          gh release download "$TAG" --repo "$REPOSITORY" --pattern "DiPlay-v*.apk" --dir release-apk
-          count=$(find release-apk -maxdepth 1 -type f -name '*.apk' | wc -l)
+          set -euo pipefail
+          # Release events can fire before APK upload finishes; wait briefly for the asset.
+          count=0
+          for attempt in $(seq 1 24); do
+            rm -rf release-apk
+            mkdir -p release-apk
+            gh release download "$TAG" --repo "$REPOSITORY" --pattern "DiPlay-v*.apk" --dir release-apk || true
+            count=$(find release-apk -maxdepth 1 -type f -name '*.apk' | wc -l)
+            if [ "$count" -eq 1 ]; then
+              break
+            fi
+            if [ "$count" -gt 1 ]; then
+              echo "::error::Expected exactly one release APK, got $count"
+              exit 1
+            fi
+            echo "Waiting for release APK asset on $TAG (attempt $attempt/24)..."
+            sleep 5
+          done
           if [ "$count" -ne 1 ]; then
             echo "::error::Expected exactly one release APK, got $count"
             exit 1

@@ -17,7 +17,7 @@ jobs:
   verify-apk-version:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Ensure Android build tools
@@ -25,7 +25,11 @@ jobs:
         run: |
           set -euo pipefail
           if [[ ! -x "$ANDROID_HOME/build-tools/35.0.0/aapt" ]]; then
-            sdkmanager "build-tools;35.0.0"
+            SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+            if [[ ! -x "$SDKMANAGER" ]]; then
+              SDKMANAGER="$(find "$ANDROID_HOME" -name sdkmanager -type f | head -1)"
+            fi
+            "$SDKMANAGER" "build-tools;35.0.0"
           fi
           test -x "$ANDROID_HOME/build-tools/35.0.0/aapt"
       - name: Download release APK and checksum
@@ -36,16 +40,32 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p release-apk
-          gh release download "$TAG" --repo "$REPOSITORY" --pattern "DiPlay-v*.apk" --dir release-apk
-          gh release download "$TAG" --repo "$REPOSITORY" --pattern "DiPlay-v*.apk.sha256" --dir release-apk
-          test "$(find release-apk -maxdepth 1 -type f -name '*.apk' | wc -l)" -eq 1
-          test "$(find release-apk -maxdepth 1 -type f -name '*.sha256' | wc -l)" -eq 1
+          # Release events can fire before APK and checksum uploads finish; wait briefly.
+          apk_count=0
+          sha_count=0
+          for attempt in $(seq 1 24); do
+            rm -rf release-apk
+            mkdir -p release-apk
+            gh release download "$TAG" --repo "$REPOSITORY" --pattern "DiPlay-v*.apk" --dir release-apk || true
+            gh release download "$TAG" --repo "$REPOSITORY" --pattern "DiPlay-v*.apk.sha256" --dir release-apk || true
+            apk_count=$(find release-apk -maxdepth 1 -type f -name '*.apk' | wc -l)
+            sha_count=$(find release-apk -maxdepth 1 -type f -name '*.sha256' | wc -l)
+            if [ "$apk_count" -eq 1 ] && [ "$sha_count" -eq 1 ]; then
+              break
+            fi
+            if [ "$apk_count" -gt 1 ] || [ "$sha_count" -gt 1 ]; then
+              echo "::error::Expected 1 APK and 1 sha256 asset, got apk=$apk_count sha256=$sha_count"
+              exit 1
+            fi
+            echo "Waiting for release assets on $TAG (attempt $attempt/24, apk=$apk_count sha256=$sha_count)..."
+            sleep 5
+          done
+          test "$apk_count" -eq 1
+          test "$sha_count" -eq 1
           cd release-apk
-          # Checksum files generated on Windows may start with a UTF-8 BOM,
-          # which GNU sha256sum rejects ("no properly formatted checksum
-          # lines found"). Strip a leading BOM if present; a no-op otherwise.
-          sed -i '1s/^\xEF\xBB\xBF//' *.sha256
+          # Checksum files generated on Windows may start with a UTF-8 BOM or end
+          # with CRLF, which GNU sha256sum rejects. Normalize both; a no-op otherwise.
+          sed -i '1s/^\xEF\xBB\xBF//; s/\r$//' *.sha256
           sha256sum --check *.sha256
       - name: Verify APK version and commit revision match release
         env:
