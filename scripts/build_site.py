@@ -6,8 +6,8 @@ from html import escape as e
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / 'site'
 data = json.loads((SITE / 'content.json').read_text(encoding='utf-8'))
-BASE = 'https://CheryMark.github.io/DiPlay-Legacy-Android/'
-REPO = 'https://github.com/CheryMark/DiPlay-Legacy-Android'
+BASE = 'https://chery-coder.github.io/DiPlay-Legacy-Android/'
+REPO = 'https://github.com/chery-coder/DiPlay-Legacy-Android'
 VERSION = '0.4.11'
 RELEASE = REPO + f'/releases/tag/v{VERSION}'
 DOWNLOAD = REPO + f'/releases/download/v{VERSION}/DiPlay-v{VERSION}-legacy-release.apk'

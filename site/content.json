@@ -45,7 +45,7 @@
     "footer": "Independent project based on xcertplay, with interface design from DiAuto. Not affiliated with Apple or BYD. CarPlay and its icon belong to Apple Inc.",
     "supportScope": "Focused on compatibility with older Android head units (Allwinner T3, MediaTek MT3561, Rockchip, Qualcomm, Intel x86) across various car models.",
     "diagnosticsTitle": "Issue Reports & Diagnostics",
-    "diagnosticsText": "If you encounter issues, save a diagnostic report in Settings → Diagnostics and file an issue on GitHub: https://github.com/CheryMark/DiPlay-Legacy-Android/issues",
+    "diagnosticsText": "If you encounter issues, save a diagnostic report in Settings → Diagnostics and file an issue on GitHub: https://github.com/chery-coder/DiPlay-Legacy-Android/issues",
     "newIssue": "Create a new issue"
   },
   "ar": {
@@ -94,7 +94,7 @@
     "footer": "مشروع مستقل مبني على xcertplay وبتصميم واجهة من DiAuto. غير تابع لـ Apple أو BYD. كار بلاي وأيقونته ملك لشركة Apple.",
     "supportScope": "يركز هذان المشروعان على سيارات BYD. قد يعملان على علامات أخرى، لكنها غير مدعومة، ولا توجد خطط لإضافة دعم لها أو إصلاح مشكلات التوافق الخاصة بها.",
     "diagnosticsTitle": "نحتاج تقارير جديدة من 0.2.14",
-    "diagnosticsText": "1. حدّث إلى 0.2.14، أعد إظهار المشكلة وسجّل وقتها. 2. افتح الإعدادات → التشخيص → حفظ تقرير التشخيص. يحفظ أندرويد 10 فأحدث عادةً في Downloads/DiPlay؛ يستخدم أندرويد 9 منتقي الملفات. إذا تعذر الحفظ أو غاب المنتقي، اتبع رسالة تأكيد الحفظ البديل واستخدم عرض/مشاركة. 3. راجع ملف TXT واحذف كلمات المرور والتفاصيل الخاصة. لا تُرفع التقارير تلقائياً. 4. أرفقه بالمشكلة الحالية: https://github.com/shihabal3amri/DiPlay/issues أو افتح مشكلة جديدة: https://github.com/shihabal3amri/DiPlay/issues/new/choose اذكر طراز السيارة والشاشة، وDiLink/أندرويد/البرنامج الثابت، والآيفون/iOS، ونوع الاتصال، وطريقة المصادقة (Local أو USB/CH341)، والإعدادات ذات الصلة، وخطوات الإعادة، والنتيجة المتوقعة والفعلية، ووقت العطل.",
+    "diagnosticsText": "1. حدّث إلى 0.2.14، أعد إظهار المشكلة وسجّل وقتها. 2. افتح الإعدادات → التشخيص → حفظ تقرير التشخيص. يحفظ أندرويد 10 فأحدث عادةً في Downloads/DiPlay؛ يستخدم أندرويد 9 منتقي الملفات. إذا تعذر الحفظ أو غاب المنتقي، اتبع رسالة تأكيد الحفظ البديل واستخدم عرض/مشاركة. 3. راجع ملف TXT واحذف كلمات المرور والتفاصيل الخاصة. لا تُرفع التقارير تلقائياً. 4. أرفقه بالمشكلة الحالية: https://github.com/chery-coder/DiPlay-Legacy-Android/issues أو افتح مشكلة جديدة: https://github.com/chery-coder/DiPlay-Legacy-Android/issues/new/choose اذكر طراز السيارة والشاشة، وDiLink/أندرويد/البرنامج الثابت، والآيفون/iOS، ونوع الاتصال، وطريقة المصادقة (Local أو USB/CH341)، والإعدادات ذات الصلة، وخطوات الإعادة، والنتيجة المتوقعة والفعلية، ووقت العطل.",
     "newIssue": "فتح مشكلة جديدة"
   },
   "ru": {
@@ -143,7 +143,7 @@
     "footer": "Независимый проект на базе xcertplay с дизайном интерфейса DiAuto. Не связан с Apple или BYD. CarPlay и его значок принадлежат Apple Inc.",
     "supportScope": "Эти проекты ориентированы на автомобили BYD. На других марках они могут работать, но другие марки не поддерживаются; добавление поддержки и исправление несовместимости с ними не планируются.",
     "diagnosticsTitle": "Нужны свежие отчёты из 0.2.14",
-    "diagnosticsText": "1. Обновитесь до 0.2.14, воспроизведите проблему и запишите время сбоя. 2. Настройки → Диагностика → Сохранить диагностический отчёт. Android 10+ обычно сохраняет в Downloads/DiPlay; Android 9 открывает выбор файла. Если хранилище или выбор файла недоступны, следуйте подтверждению резервного сохранения и используйте Просмотр/Поделиться. 3. Проверьте TXT, удалите пароли и личные данные. Автоматической отправки нет. 4. Добавьте файл к своей проблеме: https://github.com/shihabal3amri/DiPlay/issues Или создайте новую: https://github.com/shihabal3amri/DiPlay/issues/new/choose Укажите модель автомобиля/устройства, DiLink/Android/прошивку, iPhone/iOS, тип подключения, способ аутентификации (Local или USB/CH341), настройки, шаги, ожидаемый/фактический результат и время сбоя.",
+    "diagnosticsText": "1. Обновитесь до 0.2.14, воспроизведите проблему и запишите время сбоя. 2. Настройки → Диагностика → Сохранить диагностический отчёт. Android 10+ обычно сохраняет в Downloads/DiPlay; Android 9 открывает выбор файла. Если хранилище или выбор файла недоступны, следуйте подтверждению резервного сохранения и используйте Просмотр/Поделиться. 3. Проверьте TXT, удалите пароли и личные данные. Автоматической отправки нет. 4. Добавьте файл к своей проблеме: https://github.com/chery-coder/DiPlay-Legacy-Android/issues Или создайте новую: https://github.com/chery-coder/DiPlay-Legacy-Android/issues/new/choose Укажите модель автомобиля/устройства, DiLink/Android/прошивку, iPhone/iOS, тип подключения, способ аутентификации (Local или USB/CH341), настройки, шаги, ожидаемый/фактический результат и время сбоя.",
     "newIssue": "Создать новую задачу"
   },
   "uk": {
@@ -192,7 +192,7 @@
     "footer": "Незалежний проєкт на основі xcertplay з дизайном інтерфейсу від DiAuto. Не пов’язаний з Apple чи BYD. CarPlay і його значок належать Apple Inc.",
     "supportScope": "Ці проєкти зосереджені на автомобілях BYD. Вони можуть працювати й з іншими марками, але інші марки не підтримуються, і планів додавати їхню підтримку чи виправляти несумісності з ними немає.",
     "diagnosticsTitle": "Потрібні свіжі звіти з 0.2.14",
-    "diagnosticsText": "1. Оновіться до 0.2.14, відтворіть проблему й запишіть час збою. 2. Налаштування → Діагностика → Зберегти діагностичний звіт. Android 10+ зазвичай зберігає в Downloads/DiPlay; Android 9 відкриває вибір файлу. Якщо сховище або вибір файлу недоступні, дотримуйтеся підтвердження резервного збереження й використовуйте Перегляд/Поділитися. 3. Перевірте TXT, вилучіть паролі й приватні дані. Автоматичного надсилання немає. 4. Додайте до своєї проблеми: https://github.com/shihabal3amri/DiPlay/issues Або створіть нову: https://github.com/shihabal3amri/DiPlay/issues/new/choose Укажіть модель авто/пристрою, DiLink/Android/прошивку, iPhone/iOS, тип підключення, спосіб автентифікації (Local або USB/CH341), налаштування, кроки, очікуваний/фактичний результат і час збою.",
+    "diagnosticsText": "1. Оновіться до 0.2.14, відтворіть проблему й запишіть час збою. 2. Налаштування → Діагностика → Зберегти діагностичний звіт. Android 10+ зазвичай зберігає в Downloads/DiPlay; Android 9 відкриває вибір файлу. Якщо сховище або вибір файлу недоступні, дотримуйтеся підтвердження резервного збереження й використовуйте Перегляд/Поділитися. 3. Перевірте TXT, вилучіть паролі й приватні дані. Автоматичного надсилання немає. 4. Додайте до своєї проблеми: https://github.com/chery-coder/DiPlay-Legacy-Android/issues Або створіть нову: https://github.com/chery-coder/DiPlay-Legacy-Android/issues/new/choose Укажіть модель авто/пристрою, DiLink/Android/прошивку, iPhone/iOS, тип підключення, спосіб автентифікації (Local або USB/CH341), налаштування, кроки, очікуваний/фактичний результат і час збою.",
     "newIssue": "Створити нову проблему"
   },
   "es": {
@@ -241,7 +241,7 @@
     "footer": "Proyecto independiente basado en xcertplay, con diseño de interfaz de DiAuto. Sin afiliación a Apple ni BYD. CarPlay y su icono pertenecen a Apple Inc.",
     "supportScope": "Estos proyectos se centran en coches BYD. Pueden funcionar en otras marcas, pero no se ofrece soporte para ellas ni hay planes de añadirlo o corregir incompatibilidades específicas.",
     "diagnosticsTitle": "Necesitamos informes nuevos de 0.2.14",
-    "diagnosticsText": "1. Actualiza a 0.2.14, reproduce el problema y anota la hora del fallo. 2. Ajustes → Diagnóstico → Guardar informe de diagnóstico. Android 10+ normalmente guarda en Downloads/DiPlay; Android 9 usa un selector de archivos. Si el almacenamiento o selector no está disponible, sigue la confirmación del guardado alternativo y usa Ver/Compartir. 3. Revisa el TXT y elimina contraseñas y datos privados. No se envía automáticamente. 4. Añádelo a tu incidencia: https://github.com/shihabal3amri/DiPlay/issues O crea otra: https://github.com/shihabal3amri/DiPlay/issues/new/choose Incluye modelo de coche/equipo, DiLink/Android/firmware, iPhone/iOS, tipo de conexión, autenticación (Local o USB/CH341), ajustes, pasos, resultado esperado/real y hora del fallo.",
+    "diagnosticsText": "1. Actualiza a 0.2.14, reproduce el problema y anota la hora del fallo. 2. Ajustes → Diagnóstico → Guardar informe de diagnóstico. Android 10+ normalmente guarda en Downloads/DiPlay; Android 9 usa un selector de archivos. Si el almacenamiento o selector no está disponible, sigue la confirmación del guardado alternativo y usa Ver/Compartir. 3. Revisa el TXT y elimina contraseñas y datos privados. No se envía automáticamente. 4. Añádelo a tu incidencia: https://github.com/chery-coder/DiPlay-Legacy-Android/issues O crea otra: https://github.com/chery-coder/DiPlay-Legacy-Android/issues/new/choose Incluye modelo de coche/equipo, DiLink/Android/firmware, iPhone/iOS, tipo de conexión, autenticación (Local o USB/CH341), ajustes, pasos, resultado esperado/real y hora del fallo.",
     "newIssue": "Crear una incidencia"
   },
   "zh-Hans": {
@@ -290,7 +290,7 @@
     "footer": "基于 xcertplay 的独立项目，界面设计源自 DiAuto。与 Apple 或比亚迪无隶属关系。CarPlay 及其图标归 Apple Inc. 所有。",
     "supportScope": "重点优化老款 Android 车机（包括全志 T3、联发科 MT3561、高通、瑞芯微、展讯、Intel x86 车机等），支持比亚迪、日产奇骏等各类车型有线与无线连接。",
     "diagnosticsTitle": "问题反馈与日志收集",
-    "diagnosticsText": "如遇到连接异常，请在“设置 → 诊断”中保存诊断报告，并在 GitHub Issues 中提交反馈：https://github.com/CheryMark/DiPlay-Legacy-Android/issues",
+    "diagnosticsText": "如遇到连接异常，请在“设置 → 诊断”中保存诊断报告，并在 GitHub Issues 中提交反馈：https://github.com/chery-coder/DiPlay-Legacy-Android/issues",
     "newIssue": "新建问题"
   },
   "zh-Hant": {
@@ -340,6 +340,6 @@
       "包含 v0.4.0 安卓手機互聯中心（百度 CarLife+ 無線 Socket 直連與 Android Auto 車載桌面），支援與 iOS CarPlay 隨時切換。"
     ],
     "diagnosticsTitle": "問題回報與日誌收集",
-    "diagnosticsText": "如遇到連線異常，請在「設定 → 診斷」中儲存診斷報告，並在 GitHub Issues 中提交回報：https://github.com/CheryMark/DiPlay-Legacy-Android/issues"
+    "diagnosticsText": "如遇到連線異常，請在「設定 → 診斷」中儲存診斷報告，並在 GitHub Issues 中提交回報：https://github.com/chery-coder/DiPlay-Legacy-Android/issues"
   }
 }
