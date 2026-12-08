@@ -1,3 +1,13 @@
+# DiPlay 0.4.11 — 2026-12-08
+
+- Add independent Call and Siri stream volume percentages (0%–150%, 5% steps) alongside Media and Navigation, and upgrade Audio Settings to inline sliders with `−/+` (±10%) quick-step controls that apply live without reconnecting CarPlay (#IL0HDR).
+- Fix CarPlay `payloadType=101 default` navigation prompts bypassing the configured navigation volume percentage.
+- Add per-frame linear PCM gain ramping (`PcmGainRamper`) for live volume slider adjustments and CarPlay `duckAudio` / `unduckAudio` commands to eliminate clicks/pops during transitions.
+- Add custom CarPlay safe-area pixel margin controls (Top / Bottom / Left / Right in 2 px steps, 0–400 px) in Display Settings.
+- Add manual CarPlay media audio sample rate selection (`48 kHz` / `44.1 kHz`) in Audio Settings.
+
+See [v0.4.11 release notes](docs/RELEASE-NOTES-0.4.11.md) for details.
+
 # DiPlay 0.4.10 — 2026-12-07
 
 - Restore `aacAudioOutput = true` on Android 4.2 (API 17) in `CarPlayHostActivity` after field testing on v0.4.9 proved iOS Wireless CarPlay mandates `type=102 AAC_LC` in `/info` and otherwise hides CarPlay as an audio output in iOS Control Center (IKYVZE).
