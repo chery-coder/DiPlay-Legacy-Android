@@ -31,4 +31,9 @@ class AndroidTvInputModeTest {
         context.resources.configuration.touchscreen = Configuration.TOUCHSCREEN_NOTOUCH
         assertTrue(AndroidTvInputMode.shouldUseKnobAsPrimaryInput(context))
     }
+
+    @Test fun legacyHeadUnitWithNoTouchConfigButTouchInputDeviceKeepsTouchPrimary() {
+        context.resources.configuration.touchscreen = Configuration.TOUCHSCREEN_NOTOUCH
+        assertFalse(AndroidTvInputMode.shouldUseKnobAsPrimaryInput(context, hasTouchInputDevice = true))
+    }
 }

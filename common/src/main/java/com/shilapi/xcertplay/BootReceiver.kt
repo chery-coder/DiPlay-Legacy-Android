@@ -44,9 +44,11 @@ class BootReceiver : BroadcastReceiver() {
             try {
                 context.startActivity(launch)
                 StartupDiagnosticSnapshot.launchResult(context)
+                appendBootLog(context, "BootReceiver startActivity ok elapsedSinceBootMs=${android.os.SystemClock.elapsedRealtime()}")
                 startBootFrontingWatchdog(context.applicationContext)
             } catch (error: RuntimeException) {
                 StartupDiagnosticSnapshot.launchResult(context, error)
+                appendBootLog(context, "BootReceiver startActivity failed=${error.javaClass.simpleName}:${error.message}")
                 Log.w(TAG, "Boot auto-start could not launch DiPlayActivity", error)
             }
             // With the Bluetooth-music switch on, open the car's Bluetooth
@@ -157,7 +159,9 @@ class BootReceiver : BroadcastReceiver() {
                 val decision = BootFrontingPolicy.decide(foreground, appContext.packageName, homePackages, windowFocused)
                 val fgLabel = foreground ?: "unknown"
                 val focusLabel = windowFocused?.toString() ?: "unknown"
-                Log.i(TAG, "Boot fronting watchdog: foreground=$fgLabel windowFocused=$focusLabel decision=$decision")
+                val line = "Boot fronting watchdog: foreground=$fgLabel windowFocused=$focusLabel home=$homePackages decision=$decision elapsedSinceBootMs=${android.os.SystemClock.elapsedRealtime()}"
+                Log.i(TAG, line)
+                appendBootLog(appContext, line)
                 when (decision) {
                     BootFrontingPolicy.Decision.STOP -> {
                         outcome = "already-front(fg=$fgLabel,focus=$focusLabel)"
@@ -174,6 +178,16 @@ class BootReceiver : BroadcastReceiver() {
             }
             StartupDiagnosticSnapshot.bootWatchdog(appContext, outcome)
         }, "boot-fronting-watchdog").apply { isDaemon = true; start() }
+    }
+
+    private fun appendBootLog(context: Context, message: String) {
+        runCatching {
+            val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", java.util.Locale.US)
+                .format(java.util.Date())
+            val logFile = java.io.File(java.io.File(context.filesDir, "logs"), "diplay.log")
+            logFile.parentFile?.mkdirs()
+            SessionLogFile(logFile).append("$stamp  $message")
+        }
     }
 
     private companion object {

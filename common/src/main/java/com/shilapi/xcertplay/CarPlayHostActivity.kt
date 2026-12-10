@@ -4541,7 +4541,8 @@ class CarPlayHostActivity : ComponentActivity() {
         appendLog(
             "CarPlay primary input=${if (knobPrimary) "knob" else "touch"} " +
                 "tv=${AndroidTvInputMode.isTelevision(this)} " +
-                "touchscreen=${resources.configuration.touchscreen}",
+                "touchscreen=${resources.configuration.touchscreen} " +
+                "touchDevice=${AndroidTvInputMode.hasTouchscreenInputDevice()}",
         )
         val requestedResolutionPercent = displayScalePercent
         val requestedResolutionDisplay = CarPlayDisplayScale.applyPercent(baseDisplay, requestedResolutionPercent)
@@ -7200,9 +7201,9 @@ class CarPlayHostActivity : ComponentActivity() {
         @Suppress("DEPRECATION")
         var flags = window.decorView.systemUiVisibility
         if (hideTop) {
-            flags = flags or View.SYSTEM_UI_FLAG_FULLSCREEN
+            flags = flags or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
         } else {
-            flags = flags and View.SYSTEM_UI_FLAG_FULLSCREEN.inv()
+            flags = flags and View.SYSTEM_UI_FLAG_FULLSCREEN.inv() and View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN.inv()
         }
         if (hideBottom) {
             flags = flags or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
@@ -7210,7 +7211,14 @@ class CarPlayHostActivity : ComponentActivity() {
             flags = flags and View.SYSTEM_UI_FLAG_HIDE_NAVIGATION.inv()
         }
         if (hideTop || hideBottom) {
-            flags = flags or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            // IL1C0F: SYSTEM_UI_FLAG_IMMERSIVE_STICKY was added in API 19 (KitKat). Setting
+            // unknown visibility bits on Android 4.2/4.3 (API 17-18) can be ignored by OEM
+            // PhoneWindowManager; use LOW_PROFILE on Jelly Bean instead.
+            flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
+                flags or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            } else {
+                flags or View.SYSTEM_UI_FLAG_LOW_PROFILE
+            }
         }
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = flags

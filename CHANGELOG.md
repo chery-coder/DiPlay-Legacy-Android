@@ -1,3 +1,12 @@
+# DiPlay 0.4.12 — 2026-12-10
+
+- Fix legacy Android 4.2/4.4 head units (e.g. FlyAudio ATC AC822X) whose ROM leaves `Configuration.touchscreen = TOUCHSCREEN_NOTOUCH` being misclassified as knob-primary (`primaryInputDevice = 3`), which caused CarPlay to draw a black focus box and broke direct touch taps: verify live `InputDevice.SOURCE_TOUCHSCREEN` devices before falling back to knob mode (#IL1C0F).
+- Guard `SYSTEM_UI_FLAG_IMMERSIVE_STICKY` to API 19+ and apply `SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN` + `SYSTEM_UI_FLAG_LOW_PROFILE` on Android 4.2/4.3 (API 17–18) so Jelly Bean status-bar hiding uses valid system UI flags (#IL1C0F).
+- Fix wired HiCar `error[2001]: 无法分配有线 HiCar 控制监听端口` on Android 4.2 (API 17) by probing an ephemeral port off the main thread on explicit IPv4 `0.0.0.0` with a safe fallback port (#IL1EUS).
+- Persist `BootReceiver` `startActivity` outcome and every boot-fronting watchdog tick (`foreground`, `windowFocused`, `homePackages`, `decision`, `elapsedSinceBootMs`) into `diplay.log` for clearer auto-start diagnosis (#IKTCRS).
+
+See [v0.4.12 release notes](docs/RELEASE-NOTES-0.4.12.md) for details.
+
 # DiPlay 0.4.11 — 2026-12-08
 
 - Add independent Call and Siri stream volume percentages (0%–150%, 5% steps) alongside Media and Navigation, and upgrade Audio Settings to inline sliders with `−/+` (±10%) quick-step controls that apply live without reconnecting CarPlay (#IL0HDR).

@@ -847,9 +847,26 @@ class OpenHcTransportBridge(
         return DisplaySettings(width = w, height = h, fps = fps, dpi = dpi, density = density)
     }
 
-    private fun allocateEphemeralPort(): Int = runCatching {
-        ServerSocket(0).use { it.localPort }
-    }.getOrDefault(0)
+    private fun allocateEphemeralPort(): Int {
+        // IL1EUS: bind explicitly on IPv4 0.0.0.0 off the main thread so Android 4.2 (API 17)
+        // never trips StrictMode NetworkOnMainThreadException or IPv6 dual-stack bind errors.
+        val probe = {
+            val ipv4Any = java.net.InetAddress.getByAddress(byteArrayOf(0, 0, 0, 0))
+            ServerSocket(0, 1, ipv4Any).use { it.localPort }
+        }
+        val direct = runCatching {
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                var result = 0
+                val t = Thread { result = runCatching(probe).getOrDefault(0) }
+                t.start()
+                t.join(1_500L)
+                result
+            } else {
+                probe()
+            }
+        }.getOrDefault(0)
+        return if (direct > 0) direct else 45001
+    }
 
     @SuppressLint("HardwareIds", "MissingPermission")
     private fun readHeadUnitBluetoothMac(context: Context, identityMac: String?): String? {
