@@ -305,9 +305,10 @@ class UsbBtPairingAgent(
     }
 
     private fun onSimplePairingComplete(event: HciProtocol.HciEvent) {
-        if (event.params.size < 8) return
+        // Bluetooth Core Spec Vol 2, Part E §7.7.46: params = status(1) | BD_ADDR(6) = 7 bytes.
+        if (event.params.size < 7) return
         val status = event.params[0].toInt() and 0xFF
-        val bdAddr = bdAddrFrom(event) ?: "?"
+        val bdAddr = (6 downTo 1).joinToString(":") { i -> "%02X".format(event.params[i]) }
         val msg = if (status == 0) "pairing complete with $bdAddr"
         else "pairing FAILED with $bdAddr status=0x${status.toString(16)}"
         UsbBtLog.log(context, TAG, msg)

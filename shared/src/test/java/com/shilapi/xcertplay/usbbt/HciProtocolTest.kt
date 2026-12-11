@@ -181,4 +181,25 @@ class HciProtocolTest {
         assertEquals(5, HciProtocol.rfcommDlci(2, initiator = false))
         assertEquals(HciProtocol.RFCOMM_DLCI_CONTROL, 0)
     }
+
+    @Test
+    fun defaultEventMaskEnablesSspWithoutReservedBits() {
+        // IL00PK: CSR8510 rejects Set_Event_Mask(-1L) with 0x12 because reserved bits are set.
+        // Verify default mask enables bits 0..44 and SSP bits 48..53 while clearing reserved bits.
+        val bytes = HciProtocol.encodeSetEventMask()
+        assertEquals(8, bytes.size)
+        var mask = 0L
+        for (i in 0..7) {
+            mask = mask or ((bytes[i].toLong() and 0xFFL) shl (i * 8))
+        }
+        assertEquals(0x003F_1FFF_FFFF_FFFFL, mask)
+        // SSP bits 48..53 must all be 1
+        for (bit in 48..53) {
+            assertEquals("SSP bit $bit should be enabled", 1L, (mask ushr bit) and 1L)
+        }
+        // Reserved bits (45..47, 54, 57, 62..63) must all be 0
+        for (bit in listOf(45, 46, 47, 54, 57, 62, 63)) {
+            assertEquals("Reserved bit $bit must be 0", 0L, (mask ushr bit) and 1L)
+        }
+    }
 }

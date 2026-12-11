@@ -215,6 +215,10 @@ class UsbBtBluetoothAdapter(
                     val advName = init.value.advertisingName.ifEmpty { "DiPlay-${localBdAddr?.takeLast(5)?.replace(":", "") ?: "BT"}" }
                     val enableMsg = "USB Bluetooth enabled: bdAddr=$localBdAddr vendor=${dongle.vendorLabel} advertising=$advName"
                     UsbBtLog.log(appContext, TAG, enableMsg)
+                    val failedSteps = init.value.steps.filter { it.contains("FAIL") }
+                    if (failedSteps.isNotEmpty()) {
+                        UsbBtLog.warn(appContext, TAG, "HCI init non-fatal failures: ${failedSteps.joinToString("; ")}")
+                    }
                     return true
                 }
             }
@@ -741,7 +745,16 @@ class UsbBtBluetoothAdapter(
             UsbBtLog.log(appContext, TAG, "Authentication_Requested for handle=0x${handle.toString(16)}: $authRes")
             if (authRes is UsbBtHci.HciResult.Ok) {
                 if (!authLatch.await(timeoutMs, TimeUnit.MILLISECONDS)) throw IOException("Bluetooth pairing confirmation timed out")
-                if (authenticationStatus[handle] != 0) throw IOException("Bluetooth authentication failed: ${authenticationStatus[handle]}")
+                val authStatus = authenticationStatus[handle]
+                if (authStatus != 0) {
+                    if (authStatus == 0x17) {
+                        // IL00PK: HCI 0x17 = Repeated Attempts controller lockout. Pause briefly so
+                        // immediate retries do not keep resetting CSR8510's exponential penalty timer.
+                        UsbBtLog.warn(appContext, TAG, "HCI status=0x17 (Repeated Attempts) on handle=0x${handle.toString(16)}; cooling down 3000ms")
+                        try { Thread.sleep(3_000L) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+                    }
+                    throw IOException("Bluetooth authentication failed: $authStatus")
+                }
             } else {
                 throw IOException("Bluetooth authentication request failed: $authRes")
             }

@@ -215,8 +215,24 @@ object HciProtocol {
         ((policy ushr 8) and 0xFF).toByte(),
     )
 
+    /**
+     * IL00PK: Bluetooth Core Spec Vol 2, Part E §7.3.1 BR/EDR + SSP event mask.
+     *
+     * Passing 0xFFFFFFFFFFFFFFFF (-1L) sets reserved bits (45..47, 54, 57, 62..63), which
+     * CSR8510 (0x0a12:0x0001) firmware strictly rejects with 0x12 (Invalid HCI Command Parameters),
+     * leaving the controller on its power-on default mask (0x00001FFFFFFFFFFF, bits 0..44 only).
+     * With SSP event bits 48..53 masked off, CSR8510 cannot deliver IO_Capability_Request and
+     * aborts pairing in ~2ms with status=0x5 (Authentication Failure).
+     *
+     * 0x003F_1FFF_FFFF_FFFF enables all BT 1.1–2.0 default events (bits 0..44) plus all six
+     * SSP events (bits 48..53: IO_Capability_Request/Response, User_Confirmation_Request,
+     * User_Passkey_Request, Remote_OOB_Data_Request, Simple_Pairing_Complete) with zero
+     * reserved or LE-only bits set.
+     */
+    const val DEFAULT_EVENT_MASK: Long = 0x003F_1FFF_FFFF_FFFFL
+
     /** Encode Set_Event_Mask: 8 bytes LE. */
-    fun encodeSetEventMask(mask: Long = -1L): ByteArray {
+    fun encodeSetEventMask(mask: Long = DEFAULT_EVENT_MASK): ByteArray {
         val out = ByteArray(8)
         for (i in 0..7) {
             out[i] = ((mask ushr (i * 8)) and 0xFF).toByte()

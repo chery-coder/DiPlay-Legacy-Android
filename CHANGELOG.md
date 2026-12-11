@@ -1,3 +1,10 @@
+# DiPlay 0.4.14 — 2026-12-11
+
+- Fix CSR8510 (`0x0a12:0x0001`) external USB Bluetooth dongle pairing failing in ~2ms with `status=0x5 (Authentication Failure)` and escalating into `status=0x17 (Repeated Attempts)` lockout: replace `Set_Event_Mask(0xFFFFFFFFFFFFFFFF)` (which sets reserved bits that CSR8510 rejects with `0x12`, leaving SSP events 48–53 masked off) with spec-compliant `0x003F_1FFF_FFFF_FFFF` (#IL00PK).
+- Fix `UsbBtPairingAgent.onSimplePairingComplete` parsing (7-byte event payload, `BD_ADDR` at offset 1..6), log any non-fatal HCI init failures into `bluetooth-diagnostic.log`, and add a 3-second cooldown backoff on HCI `status=0x17 (Repeated Attempts)` (#IL00PK).
+
+See [v0.4.14 release notes](docs/RELEASE-NOTES-0.4.14.md) for details.
+
 # DiPlay 0.4.13 — 2026-12-11
 
 - Fix CarPlay horizontal touch offset (~one sidebar width) on legacy `SurfaceView` head units (e.g. FlyAudio Android 4.2.2) when "Auto-hide dock" is enabled: keep negative-margin dock pan/zoom restricted to `TextureView` so `SurfaceView` video and touch coordinates stay 1:1 aligned (#IL1C0F).
