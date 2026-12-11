@@ -28,6 +28,9 @@ Before publishing any Release:
      gh release create vX.Y.Z DiPlay-vX.Y.Z-legacy-release.apk checksums/DiPlay-vX.Y.Z-legacy-release.apk.sha256 \
        -t "DiPlay vX.Y.Z — [中文亮点概述]" -F docs/RELEASE-NOTES-X.Y.Z.md
      ```
+5. **Telegram 频道推送规范（强制）**：
+   - 每次发布新的 Release（Gitee / GitHub）时，**必须**同步向 Telegram 频道发送版本公告卡片（需同时包含 Gitee 与 GitHub 的 Release 页面及 APK 直接下载链接）与 Release APK 附件，并核对返回的公告卡片与附件 Message ID 确认双送达。
+   - 若 Git post-commit Hook 未自动触发或执行失败，必须手动执行 `node scripts/publish_to_telegram.js` 补发，确认成功后再汇报发版完成。
 
 ## Adding or moving a setting
 

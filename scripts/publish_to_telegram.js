@@ -95,7 +95,7 @@ function buildReleaseMessage(version) {
     const bodyLines = [];
     let inSection = false;
     for (const line of lines) {
-      if (line.startsWith('## 更新内容') || line.startsWith('## 主要修复')) {
+      if (line.startsWith('## 更新内容') || line.startsWith('## 主要修复') || line.startsWith('## 主要新增与优化')) {
         inSection = true;
         continue;
       }
@@ -128,7 +128,9 @@ function buildReleaseMessage(version) {
     `• SHA-256：<code>${escapeHtml(sha256)}</code>\n\n` +
     `🔗 <b>下载链接</b>：\n` +
     `• <a href="https://gitee.com/JingRuirui/DiPlay-Legacy-Android/releases/tag/v${version}">Gitee Release 页面</a>\n` +
-    `• <a href="https://gitee.com/JingRuirui/DiPlay-Legacy-Android/releases/download/v${version}/DiPlay-v${version}-legacy-release.apk">APK 直接下载</a>\n`;
+    `• <a href="https://gitee.com/JingRuirui/DiPlay-Legacy-Android/releases/download/v${version}/DiPlay-v${version}-legacy-release.apk">Gitee APK 直接下载</a>\n` +
+    `• <a href="https://github.com/chery-coder/DiPlay-Legacy-Android/releases/tag/v${version}">GitHub Release 页面</a>\n` +
+    `• <a href="https://github.com/chery-coder/DiPlay-Legacy-Android/releases/download/v${version}/DiPlay-v${version}-legacy-release.apk">GitHub APK 直接下载</a>\n`;
 
   return text;
 }
