@@ -324,6 +324,7 @@
     <string name="s_1_open_car_hotspot_settings_turn_the_hotspot_on_and_sele">1. 打开车机热点设置，开启热点，如有 5 GHz 请选择。\n2. 在下方准确复制热点名称和密码。\n3. 连接时保持车机热点开启。DiPlay 通过蓝牙发送热点信息，iPhone 会自动加入。</string>
     <string name="s_2_4_ghz">2.4 GHz</string>
     <string name="s_2_pair_your_iphone">2 · 配对你的 iPhone</string>
+    <string name="settings_music_buffer_100_ms">100 毫秒 · 低延迟</string>
     <string name="s_300_ms_default">300 毫秒 · 默认</string>
     <string name="s_15_fps_lightest_load">15 帧/秒 · 负载最小</string>
     <string name="s_30_fps_lighter_load">30 帧/秒 · 减轻负载</string>

@@ -6,14 +6,21 @@ package com.shilapi.xcertplay.media
  * outlasts them. Calls, Siri and navigation prompts keep the small low-latency buffer.
  */
 object MediaAudioBuffer {
+    const val LOW_LATENCY_MILLIS = 100
     const val DEFAULT_MILLIS = 300
-    val presets = listOf(DEFAULT_MILLIS, 500, 1000)
+    val presets = listOf(LOW_LATENCY_MILLIS, DEFAULT_MILLIS, 500, 1000)
 
     private const val HEADROOM_MILLIS = 200 // room above the start level so bursts after a gap fit
     private const val MIN_TRACK_BUFFER_BYTES = 16 * 1024
     private const val MIN_START_BUFFER_BYTES = 4 * 1024
+    const val DEFAULT_SYNC_BACKLOG_MS = 600L
+    const val LOW_LATENCY_SYNC_BACKLOG_MS = 250L
 
     fun sanitize(millis: Int): Int = millis.takeIf { it in presets } ?: DEFAULT_MILLIS
+
+    /** Pre-decode backlog ceiling; tighter when the driver selects the low-latency music buffer. */
+    fun syncBacklogLimitMillis(mediaMillis: Int): Long =
+        if (sanitize(mediaMillis) <= LOW_LATENCY_MILLIS) LOW_LATENCY_SYNC_BACKLOG_MS else DEFAULT_SYNC_BACKLOG_MS
 
     data class Plan(val trackBufferBytes: Int, val startBytes: Int)
 

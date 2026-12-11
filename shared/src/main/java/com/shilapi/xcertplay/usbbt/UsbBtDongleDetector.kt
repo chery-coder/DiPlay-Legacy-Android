@@ -28,12 +28,6 @@ import com.shilapi.xcertplay.usbbt.HciProtocol.USB_SUBCLASS_RF
  * public hardware IDs only.
  */
 class UsbBtDongleDetector(private val appContext: Context) {
-    /** Issue #281: last logged candidate signature, for log dedupe. */
-    @Volatile private var lastCandidateInfo: String? = null
-
-    /** Last logged empty-scan signature, for log dedupe (IKUZ2R). */
-    @Volatile private var lastEmptyScanInfo: String? = null
-
     /** A USB device identified as a Bluetooth dongle. */
     data class Dongle(
         val device: UsbDevice,
@@ -53,6 +47,19 @@ class UsbBtDongleDetector(private val appContext: Context) {
 
     companion object {
         private const val TAG = "UsbBtDongleDetector"
+
+        /**
+         * Process-wide log dedupe across short-lived detector instances
+         * (LegacyConnectionProbe, CarPlayHostActivity, DiPlayActivity, etc.)
+         * so repeated empty USB scans do not flood bluetooth-diagnostic.log.
+         */
+        @Volatile private var lastCandidateInfo: String? = null
+        @Volatile private var lastEmptyScanInfo: String? = null
+
+        internal fun resetLogDedupeForTests() {
+            lastCandidateInfo = null
+            lastEmptyScanInfo = null
+        }
 
         /**
          * Well-known Bluetooth controller vendor IDs. Public hardware identifiers;
@@ -231,6 +238,7 @@ class UsbBtDongleDetector(private val appContext: Context) {
                     .thenByDescending { it.viaClassCode },
             )
         if (found.isEmpty()) {
+            lastCandidateInfo = null
             // IKUZ2R: a dongle invisible to Android and one visible but
             // unrecognized look identical from the outside (both yield zero
             // dongles and no candidate lines). Log the raw bus contents,

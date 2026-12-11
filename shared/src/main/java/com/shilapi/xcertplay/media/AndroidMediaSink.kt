@@ -2382,13 +2382,14 @@ private class AudioRenderer(
         // backlog in stream time via RTP timestamps and drop the head while
         // it spans more than MAX_SYNC_BACKLOG_MS. Short bursts after a Wi-Fi
         // gap stay under the budget and are still kept whole.
+        val backlogLimitMs = MediaAudioBuffer.syncBacklogLimitMillis(mediaBufferMillis)
         var trimmedBacklog = false
         if (format.sampleRate > 0) {
             var guard = 0
             while (guard++ < MAX_QUEUED_PACKETS) {
                 val head = queue.peek() ?: break
                 val backlogMs = (sample - head.sample).toLong() * 1_000L / format.sampleRate
-                if (backlogMs <= MAX_SYNC_BACKLOG_MS) break
+                if (backlogMs <= backlogLimitMs) break
                 if (queue.poll() == null) break
                 packetsDropped.incrementAndGet()
                 trimmedBacklog = true
@@ -2405,8 +2406,8 @@ private class AudioRenderer(
         }
         if (trimmedBacklog && !droppedPacketsLogged) {
             droppedPacketsLogged = true
-            Log.w(TAG, "audio backlog over ${MAX_SYNC_BACKLOG_MS}ms; dropping oldest packets to bound latency")
-            report("Audio: backlog trimmed audioType=${format.audioType}")
+            Log.w(TAG, "audio backlog over ${backlogLimitMs}ms; dropping oldest packets to bound latency")
+            report("Audio: backlog trimmed audioType=${format.audioType} limitMs=$backlogLimitMs")
         }
     }
 
@@ -3524,11 +3525,6 @@ private class AudioRenderer(
         const val BUFFER_TAIL_WAIT_NS = 500_000_000L
         // Holds a burst after a Wi-Fi gap (~4 s of AAC) instead of dropping it.
         const val MAX_QUEUED_PACKETS = 192
-        // IKT54J: latency budget for the pre-decode backlog, in stream time.
-        // Bursts shorter than this are kept whole (the Wi-Fi-gap case above);
-        // a backlog older than this is stale audio that only drifts A/V sync,
-        // so submit() drops it from the oldest end.
-        const val MAX_SYNC_BACKLOG_MS = 600L
         const val PREBUFFER_WRITE_CHUNK_BYTES = 2 * 1024
         const val STATS_TAG = "DiPlay-AudioStats"
         const val STATS_WINDOW_NS = 5_000_000_000L

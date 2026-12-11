@@ -313,6 +313,7 @@
     <string name="s_1_connect_a_computer_with_adb_installed_to_the_car_using">1. Conecta un ordenador con ADB instalado al coche mediante tu conexión USB o de depuración inalámbrica existente. Aprueba la depuración en el coche si se te pide.\n\n2. Ejecuta este comando en la terminal del ordenador:</string>
     <string name="s_1_open_car_hotspot_settings_turn_the_hotspot_on_and_sele">1. Abre los ajustes del punto de acceso del coche, actívalo y selecciona 5 GHz si está disponible.\n2. Copia abajo su nombre y contraseña exactamente.\n3. Deja el punto de acceso del coche activado al conectarte. DiPlay envía los datos por Bluetooth; tu iPhone se une automáticamente.</string>
     <string name="s_2_pair_your_iphone">2 · Empareja tu iPhone</string>
+    <string name="settings_music_buffer_100_ms">100 ms · baja latencia</string>
     <string name="s_300_ms_default">300 ms · predeterminado</string>
     <string name="s_15_fps_lightest_load">15 img/s · carga mínima</string>
     <string name="s_30_fps_lighter_load">30 img/s · carga más ligera</string>

@@ -2358,6 +2358,7 @@ class CarPlayController(
                 }
                 wirelessDiagnostic("AirPlay session ended activeSessionPresent=${activeSession != null}")
                 if (activeSession == null) {
+                    session.lastCloseSummary?.let { uiListener?.onPreActiveControlClosed(it) }
                     watchdog.onTcpClosedBeforeEstablished()
                 }
                 wirelessConnectionProof.end(generation, session)

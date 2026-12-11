@@ -15,7 +15,11 @@ object AirPlayInfoPlist {
     private const val DISPLAY_FEATURE_KNOBS = 0x02
     private const val DISPLAY_FEATURE_HIGH_FIDELITY_TOUCH = 0x08
     private const val CARPLAY_FEATURES = 0x615653aee2L
-    private const val CARPLAY_AUDIO_FEATURES = 0x10004540a00L
+    // Clear only audio-stream feature bits (bit 9 Audio, bit 11 AudioRedundant,
+    // bit 18 AudioFormat1, bit 22, bit 40 BufferedAudio). Keep bit 20 (AudioFormat3,
+    // required by AirPlay 2) and bit 26 (HasUnifiedAdvertiserInfo / MFi discovery)
+    // intact so iOS does not reject session negotiation when audio output is disabled.
+    private const val CARPLAY_AUDIO_FEATURES = 0x10000440a00L
     private val CARPLAY_FEATURES_NO_AUDIO = CARPLAY_FEATURES and CARPLAY_AUDIO_FEATURES.inv()
 
     private const val RESOURCE_SCREEN = 1
@@ -46,7 +50,7 @@ object AirPlayInfoPlist {
             "rightHandDrive" to config.rightHandDrive,
             "keepAliveLowPower" to false,
             "keepAliveSendStatsAsBody" to false,
-            "modes" to modes(),
+            "modes" to modes(config.disableAudioOutput),
         )
         if (!config.disableAudioOutput) {
             info["audioLatencies"] = audioLatencies()
@@ -99,8 +103,12 @@ object AirPlayInfoPlist {
         "unborrowConstraint" to CONSTRAINT_ANYTIME,
     )
 
-    private fun modes(): Map<String, Any?> = linkedMapOf(
-        "resources" to listOf(resource(RESOURCE_SCREEN), resource(RESOURCE_AUDIO)),
+    private fun modes(disableAudioOutput: Boolean): Map<String, Any?> = linkedMapOf(
+        "resources" to if (disableAudioOutput) {
+            listOf(resource(RESOURCE_SCREEN))
+        } else {
+            listOf(resource(RESOURCE_SCREEN), resource(RESOURCE_AUDIO))
+        },
         "appStates" to listOf(
             linkedMapOf("appStateID" to 2, "state" to false),
             linkedMapOf("appStateID" to 1, "speechMode" to -1),

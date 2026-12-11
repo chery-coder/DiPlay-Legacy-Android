@@ -31,6 +31,8 @@ interface AirPlaySessionListener {
     fun onControlRequestCompleted(method: String, path: String, cseq: String, elapsedMillis: Long) {}
     fun onSessionActive(session: AirPlaySession) {}
     fun onSessionEnded(session: AirPlaySession) {}
+    /** Compact diagnostic summary when AirPlay control TCP closes before RECORD activates the session. */
+    fun onPreActiveControlClosed(summary: String) {}
     fun onVideoFrameRendered(session: AirPlaySession) {}
     fun onTransportError(message: String) {}
     fun onDeviceInfo(session: AirPlaySession, info: AirPlayDeviceInfo) {}
@@ -186,6 +188,9 @@ class AirPlaySession(
         teardown()
         if (notified.compareAndSet(false, true)) listener.onSessionEnded(this)
     }
+
+    @Volatile var lastCloseSummary: String? = null
+        private set
 
     /** Stable identity of the usable primary screen; replaced on SETUP, absent after teardown/close. */
     internal fun mainScreenSessionToken(): Any? = if (closed.get()) null else mainScreenToken
@@ -494,6 +499,11 @@ class AirPlaySession(
         var accumulated = ByteArray(0)
         val buffer = ByteArray(READ_CHUNK_BYTES)
         var closeReason = "session closed"
+        val controlStartedNanos = System.nanoTime()
+        var lastMethod: String? = null
+        var lastPath: String? = null
+        var lastStatus: Int? = null
+        var sessionActivated = false
         try {
             while (!closed.get()) {
                 val count = input.read(buffer)
@@ -540,6 +550,7 @@ class AirPlaySession(
                             "bodyHex=${request.body.toHex()}",
                     )
                     val response = try {
+                        if (request.method == "RECORD") sessionActivated = true
                         handle(request)
                     } catch (error: Exception) {
                         Log.e(
@@ -560,6 +571,9 @@ class AirPlaySession(
                         val elapsed = ((System.nanoTime() - handlerStartedNanos) / 1_000_000L).coerceAtLeast(0)
                         listener.onControlRequestCompleted(request.method, request.path, cseq, elapsed)
                     }
+                    lastMethod = request.method
+                    lastPath = request.path.substringBefore('?')
+                    lastStatus = response.status ?: 200
                     debugLog(
                         "airplay tx status=${response.status ?: 200} cseq=$cseq body=${response.body.size}",
                         showInDebugOverlay,
@@ -584,6 +598,11 @@ class AirPlaySession(
             closeReason = "control I/O failed: ${error.message ?: error.javaClass.simpleName}"
             if (!closed.get()) Log.e(TAG, "airplay $closeReason", error)
         } finally {
+            val elapsedMs = ((System.nanoTime() - controlStartedNanos) / 1_000_000L).coerceAtLeast(0)
+            lastCloseSummary = "reason=$closeReason active=$sessionActivated " +
+                "lastRequest=${lastMethod ?: "none"} ${lastPath ?: "-"} " +
+                "status=${lastStatus ?: -1} activeStreams=$activeStreams " +
+                "elapsedMs=$elapsedMs disableAudio=${config.disableAudioOutput}"
             debugLog("airplay control closing reason=$closeReason activeStreams=$activeStreams")
             close()
         }

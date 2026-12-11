@@ -248,6 +248,24 @@ class UsbBtDongleDetectorTest {
         assertEquals("Unpermitted dongle must be ranked second", unpermittedDongle, dongles[1].device)
     }
 
+    @Test
+    fun emptyUsbScanLogsOnceAcrossDistinctDetectorInstances() {
+        UsbBtDongleDetector.resetLogDedupeForTests()
+        val btLog = java.io.File(context.filesDir, "logs/bluetooth-diagnostic.log")
+        btLog.delete()
+
+        val mgr = Shadow.newInstanceOf(UsbManager::class.java)
+        val shadowMgr = Shadow.extract<ShadowManager>(mgr)
+        shadowMgr.devices = emptyMap()
+
+        assertTrue(UsbBtDongleDetector(context).findDongles(mgr).isEmpty())
+        assertTrue(UsbBtDongleDetector(context).findDongles(mgr).isEmpty())
+        assertTrue(UsbBtDongleDetector(context).findDongles(mgr).isEmpty())
+
+        val lines = btLog.readLines().filter { it.contains("USB scan: 0 device(s), no Bluetooth dongle:") }
+        assertEquals("Empty USB scan must dedupe across fresh detector instances", 1, lines.size)
+    }
+
     private fun createDevice(
         vid: Int,
         pid: Int,

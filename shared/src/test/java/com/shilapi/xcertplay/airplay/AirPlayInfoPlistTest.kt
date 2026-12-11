@@ -310,6 +310,30 @@ class AirPlayInfoPlistTest {
         assertEquals(setOf(100, 101, 102), types)
     }
 
+    @Test
+    fun disabledAudioOutputPreservesCoreDiscoveryBitsAndOmitsAudioResource() {
+        val base = AirPlayConfig(
+            deviceName = "test",
+            deviceId = "02:00:00:00:00:02",
+            btMac = "02:00:00:00:00:02",
+            sourceVersion = "366.0",
+            main = AirPlayDisplayConfig(widthPixels = 1280, heightPixels = 720),
+        )
+        val info = AirPlayInfoPlist.build(base.copy(disableAudioOutput = true))
+        val features = info["features"] as Long
+        // Bit 20 (AudioFormat3) and bit 26 (HasUnifiedAdvertiserInfo) must remain set for iOS handshake.
+        assertTrue((features and 0x100000L) != 0L)
+        assertTrue((features and 0x4000000L) != 0L)
+        // Pure audio-output flags must be cleared.
+        assertEquals(0L, features and 0x200L)
+        assertEquals(0L, features and 0x800L)
+        assertFalse(info.containsKey("audioFormats"))
+        assertFalse(info.containsKey("audioLatencies"))
+        val modes = info["modes"] as Map<*, *>
+        val resourceIds = (modes["resources"] as List<*>).map { (it as Map<*, *>)["resourceID"] }
+        assertEquals(listOf(1), resourceIds)
+    }
+
     private fun mainDisplay(areas: List<AirPlayViewArea>?, initial: Int = 0, safeArea: AirPlayInsets? = null): Map<*, *> {
         val info = AirPlayInfoPlist.build(
             AirPlayConfig(

@@ -39,6 +39,16 @@ class MediaAudioBufferTest {
     }
 
     @Test
+    fun `low latency preset shrinks start buffer and backlog cap`() {
+        val plan = MediaAudioBuffer.plan(true, 48_000, 2, minBufferBytes = 7_680, mediaMillis = 100)
+        assertEquals(19_200, plan.startBytes)
+        assertEquals(57_600, plan.trackBufferBytes)
+        assertEquals(MediaAudioBuffer.LOW_LATENCY_SYNC_BACKLOG_MS, MediaAudioBuffer.syncBacklogLimitMillis(100))
+        assertEquals(MediaAudioBuffer.DEFAULT_SYNC_BACKLOG_MS, MediaAudioBuffer.syncBacklogLimitMillis(300))
+        assertEquals(MediaAudioBuffer.DEFAULT_SYNC_BACKLOG_MS, MediaAudioBuffer.syncBacklogLimitMillis(1000))
+    }
+
+    @Test
     fun `start level stays below a smaller granted buffer`() {
         assertEquals(98_000, MediaAudioBuffer.startBytesFor(192_000, 100_000, 2_048 - 48))
         assertEquals(57_600, MediaAudioBuffer.startBytesFor(57_600, 134_400, 2_048))

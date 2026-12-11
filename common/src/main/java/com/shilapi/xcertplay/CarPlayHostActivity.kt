@@ -5157,8 +5157,16 @@ class CarPlayHostActivity : ComponentActivity() {
                         return@runOnUiThread
                     }
                     setConnectionStage(getString(R.string.carplay_session_ended_reconnecting))
-                    appendLog("AirPlay session ended; reconnecting from scratch")
+                    val closeSummary = session.lastCloseSummary?.let { " ($it)" } ?: ""
+                    appendLog("AirPlay session ended$closeSummary; reconnecting from scratch")
                     reconnectAfterLoss("AirPlay session ended")
+                }
+            }
+
+            override fun onPreActiveControlClosed(summary: String) {
+                runOnUiThread {
+                    if (controllerGeneration != restartGeneration) return@runOnUiThread
+                    appendLog("AirPlay control closed before session active ($summary)")
                 }
             }
 

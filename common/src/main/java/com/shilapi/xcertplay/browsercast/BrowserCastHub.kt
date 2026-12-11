@@ -150,8 +150,11 @@ object BrowserCastHub {
     }
 
     fun registerTarget(target: BrowserCastTarget) {
+        val changed: Boolean
+        val overrideChanged: Boolean
         synchronized(lock) {
-            val changed = activeTarget !== target
+            changed = activeTarget !== target
+            overrideChanged = videoSupportedOverride != null || customHint != null
             activeTarget = target
             videoSupportedOverride = null
             customHint = null
@@ -161,10 +164,16 @@ object BrowserCastHub {
                 lastAvccConfig = null
                 server?.resetVideoStream()
             }
-            server?.updateStatus(buildStatusLocked())
+            if (changed || overrideChanged) {
+                server?.updateStatus(buildStatusLocked())
+            }
         }
-        AapDiagnostics.log("browsercast", "target registered: ${target.protocolId} (${target.platform.id})")
-        notifyListeners()
+        if (changed) {
+            AapDiagnostics.log("browsercast", "target registered: ${target.protocolId} (${target.platform.id})")
+        }
+        if (changed || overrideChanged) {
+            notifyListeners()
+        }
     }
 
     fun unregisterTarget(target: BrowserCastTarget) {

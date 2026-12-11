@@ -68,4 +68,14 @@ class CarPlayConnectionDiagnosticLogTest {
         assertTrue(log.contains("WIRELESS-CHAIN [3/12]"))
         assertTrue(log.contains("WIRELESS-CHAIN [12/12]"))
     }
+
+    @Test fun preActiveControlCloseSummaryIsRecordedInSessionLog() {
+        val currentListener = activity.javaClass.getDeclaredMethod("createSessionListener", Int::class.javaPrimitiveType)
+            .apply { isAccessible = true }.invoke(activity, 2) as AirPlaySessionListener
+        currentListener.onPreActiveControlClosed("reason=peer EOF active=false lastRequest=GET /info status=200 activeStreams=[] elapsedMs=82 disableAudio=true")
+        org.robolectric.shadows.ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertTrue(log.contains("AirPlay control closed before session active"))
+        assertTrue(log.contains("lastRequest=GET /info"))
+        assertTrue(log.contains("disableAudio=true"))
+    }
 }

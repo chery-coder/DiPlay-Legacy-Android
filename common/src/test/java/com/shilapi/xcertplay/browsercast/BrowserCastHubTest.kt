@@ -70,4 +70,26 @@ class BrowserCastHubTest {
         assertFalse(snapIdle.status.active)
         assertEquals(BrowserCastPlatform.IDLE, snapIdle.status.platform)
     }
+
+    @Test
+    fun repeatedRegisterTargetForSameInstanceDoesNotSpamDiagnosticLog() {
+        val target = object : BrowserCastTarget {
+            override val protocolId = "carplay-dedupe-test"
+            override val protocolLabel = "Apple CarPlay"
+            override val platform = BrowserCastPlatform.IOS
+            override val videoSupported = true
+            override val audioAvailable = true
+            override fun onTouch(event: BrowserCastTouchEvent) = Unit
+            override fun onKey(key: BrowserCastKey) = Unit
+            override fun onRequestKeyframe() = Unit
+        }
+        try {
+            repeat(5) { BrowserCastHub.registerTarget(target) }
+            val report = com.shilapi.xcertplay.AapDiagnostics.diagnosticReport()
+            val matches = report.lines().count { it.contains("target registered: carplay-dedupe-test (ios)") }
+            assertEquals("Same target must only log registration once", 1, matches)
+        } finally {
+            BrowserCastHub.unregisterTarget(target)
+        }
+    }
 }
