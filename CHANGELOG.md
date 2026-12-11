@@ -1,3 +1,10 @@
+# DiPlay 0.4.13 — 2026-12-11
+
+- Fix CarPlay horizontal touch offset (~one sidebar width) on legacy `SurfaceView` head units (e.g. FlyAudio Android 4.2.2) when "Auto-hide dock" is enabled: keep negative-margin dock pan/zoom restricted to `TextureView` so `SurfaceView` video and touch coordinates stay 1:1 aligned (#IL1C0F).
+- Enable direct no-ADB car hotspot auto-start on Android 6.0 (API 23, e.g. MT3561) non-BYD head units, prompt for `WRITE_SETTINGS` when toggled on, and pass the saved `getWifiApConfiguration()` into `WifiManager.setWifiApEnabled` for MediaTek 6.0 compatibility (#IL2357).
+
+See [v0.4.13 release notes](docs/RELEASE-NOTES-0.4.13.md) for details.
+
 # DiPlay 0.4.12 — 2026-12-10
 
 - Fix legacy Android 4.2/4.4 head units (e.g. FlyAudio ATC AC822X) whose ROM leaves `Configuration.touchscreen = TOUCHSCREEN_NOTOUCH` being misclassified as knob-primary (`primaryInputDevice = 3`), which caused CarPlay to draw a black focus box and broke direct touch taps: verify live `InputDevice.SOURCE_TOUCHSCREEN` devices before falling back to knob mode (#IL1C0F).

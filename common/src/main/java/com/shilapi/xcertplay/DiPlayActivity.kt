@@ -2824,9 +2824,19 @@ class DiPlayActivity : ComponentActivity() {
                 setPadding(0, dp(8), 0, dp(6))
             })
             val bufferPresets = com.shilapi.xcertplay.media.MediaAudioBuffer.presets
-            choice(card, getString(R.string.music_buffer), listOf(getString(R.string.s_300_ms_default), getString(R.string.s_500_ms), getString(R.string.s_1000_ms_most_stable)),
-                bufferPresets.indexOf(AirPlayPersistence.loadMediaBufferMillis(this)).coerceAtLeast(0)) {
+            choice(
+                card,
+                getString(R.string.music_buffer),
+                listOf(
+                    getString(R.string.settings_music_buffer_100_ms),
+                    getString(R.string.s_300_ms_default),
+                    getString(R.string.s_500_ms),
+                    getString(R.string.s_1000_ms_most_stable),
+                ),
+                bufferPresets.indexOf(AirPlayPersistence.loadMediaBufferMillis(this)).coerceAtLeast(0),
+            ) {
                 AirPlayPersistence.saveMediaBufferMillis(this, bufferPresets[it])
+                markReconnectNeeded()
             }
             val sampleRates = AirPlayPersistence.AUDIO_SAMPLE_RATES
             choice(
@@ -3184,7 +3194,15 @@ class DiPlayActivity : ComponentActivity() {
             filteredSection(parent, SettingsSection.BYD_ADB, title, R.drawable.ic_dp_permissions) { card ->
                 toggle(card, getString(R.string.auto_car_hotspot_title), desc, CarHotspotSettings.enabled(this)) {
                     CarHotspotSettings.setEnabled(this, it)
-                    if (!it) startupHotspotCancelled = true
+                    if (!it) {
+                        startupHotspotCancelled = true
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !CarHotspotTethering.permitted(this)) {
+                        runCatching {
+                            startActivity(
+                                Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName")),
+                            )
+                        }
+                    }
                     markReconnectNeeded()
                 }
             }
@@ -6304,10 +6322,33 @@ class DiPlayActivity : ComponentActivity() {
         names.forEach { name ->
             val file = File(filesDir, "logs/$name")
             if (file.isFile) {
-                appendLine("--- $name ---")
-                runCatching {
-                    file.useLines { lines -> lines.forEach { line -> DiagnosticRedactor.redact(line)?.let { appendLine(it) } } }
+                appendDiagnosticLogFile(this, name, file)
+            }
+        }
+    }
+
+    private fun appendDiagnosticLogFile(out: StringBuilder, name: String, file: File) {
+        out.appendLine("--- $name ---")
+        runCatching {
+            if (name == "bluetooth-diagnostic.log") {
+                val tail = java.util.ArrayDeque<String>(BLUETOOTH_DIAGNOSTIC_REPORT_MAX_LINES)
+                var omitted = 0
+                file.useLines { lines ->
+                    lines.forEach { raw ->
+                        val redacted = DiagnosticRedactor.redact(raw) ?: return@forEach
+                        if (tail.size >= BLUETOOTH_DIAGNOSTIC_REPORT_MAX_LINES) {
+                            tail.removeFirst()
+                            omitted++
+                        }
+                        tail.addLast(redacted)
+                    }
                 }
+                if (omitted > 0) {
+                    out.appendLine("... ($omitted earlier bluetooth-diagnostic.log line(s) omitted; showing tail $BLUETOOTH_DIAGNOSTIC_REPORT_MAX_LINES)")
+                }
+                tail.forEach { out.appendLine(it) }
+            } else {
+                file.useLines { lines -> lines.forEach { line -> DiagnosticRedactor.redact(line)?.let { out.appendLine(it) } } }
             }
         }
     }
@@ -6387,8 +6428,7 @@ class DiPlayActivity : ComponentActivity() {
         for (name in logFiles) {
             val file = File(appContext.filesDir, "logs/$name")
             if (file.isFile) {
-                appendLine("--- $name ---")
-                file.useLines { lines -> lines.forEach { line -> DiagnosticRedactor.redact(line)?.let { appendLine(it) } } }
+                appendDiagnosticLogFile(this, name, file)
             }
         }
         }
@@ -6907,6 +6947,8 @@ class DiPlayActivity : ComponentActivity() {
         private const val ADB_KEY_SAVE_WAIT_MILLIS = 500L
         /** In-app report preview cap: weak head units cannot lay out a huge TextView. */
         private const val REPORT_PREVIEW_CHARS = 100 * 1024
+        /** Bound multi-day USB BT scan history so it never buries diplay.log in exported reports. */
+        private const val BLUETOOTH_DIAGNOSTIC_REPORT_MAX_LINES = 120
         private const val RIPPLE = 0x336F9FD9
         private const val VALUE_SEPARATOR = " · "
         private const val SEARCH_HIGHLIGHT_MILLIS = 900L

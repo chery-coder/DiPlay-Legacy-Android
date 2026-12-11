@@ -5743,7 +5743,11 @@ class CarPlayHostActivity : ComponentActivity() {
             }
         }
         val base = CarPlayVideoLayout.fit(display.width, display.height, viewWidth, viewHeight)
-        if (dockAutoHideEnabled && !dockRevealed && display.width > display.height && carPlayDock != CarPlayDock.BOTTOM) {
+        // IL1C0F: SurfaceView cannot reliably pan off-screen with a negative leftMargin on legacy
+        // SurfaceFlinger (e.g. Android 4.2/4.4 clamps the hardware overlay to X=0 while touch
+        // mapping uses -newWidth * dockRatio, shifting every tap right by one sidebar width).
+        // Keep dock auto-hide pan/zoom restricted to TextureView where Matrix transform is exact.
+        if (fallbackVideoView == null && dockAutoHideEnabled && !dockRevealed && display.width > display.height && carPlayDock != CarPlayDock.BOTTOM) {
             val dockRatio = 0.13f
             val appRatio = 1f - dockRatio
             if (base.width > 0f && appRatio > 0f) {

@@ -108,11 +108,15 @@ object CarHotspotTethering {
             @Suppress("DEPRECATION")
             context.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
         } ?: throw NoSuchMethodException("WifiManager unavailable")
+        val savedConfig = runCatching {
+            android.net.wifi.WifiManager::class.java.getMethod("getWifiApConfiguration")
+                .invoke(wifi) as? android.net.wifi.WifiConfiguration
+        }.getOrNull()
         val ok = android.net.wifi.WifiManager::class.java.getMethod(
             "setWifiApEnabled",
             android.net.wifi.WifiConfiguration::class.java,
             Boolean::class.javaPrimitiveType,
-        ).invoke(wifi, null, true) as? Boolean ?: false
+        ).invoke(wifi, savedConfig, true) as? Boolean ?: false
         if (!ok) throw NoSuchMethodException("setWifiApEnabled returned false")
         // 0 = no error; the caller polls isEnabled() until the AP comes up.
         receiver.send(0, null)

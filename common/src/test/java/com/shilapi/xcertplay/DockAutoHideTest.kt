@@ -93,6 +93,13 @@ class DockAutoHideTest {
         val rhdLayout = contentRectMethod.invoke(activity, 1024, 600) as CarPlayVideoLayout
         assertEquals(0f, rhdLayout.left, 0.01f)
         assertEquals(expectedWidth, rhdLayout.width, 0.05f)
+
+        // 5. IL1C0F: SurfaceView fallback skips negative-margin dock pan so touches never shift:
+        setField("rightHandDrive", false)
+        setField("fallbackVideoView", android.view.SurfaceView(context))
+        val surfaceLayout = contentRectMethod.invoke(activity, 1024, 600) as CarPlayVideoLayout
+        assertEquals(0f, surfaceLayout.left, 0.01f)
+        assertEquals(1024f, surfaceLayout.width, 0.01f)
         val rhdLeftEdgeNormX = (0f - rhdLayout.left) / rhdLayout.width
         val rhdRightEdgeNormX = (1024f - rhdLayout.left) / rhdLayout.width
         assertEquals(0.0, rhdLeftEdgeNormX.toDouble(), 0.001)
