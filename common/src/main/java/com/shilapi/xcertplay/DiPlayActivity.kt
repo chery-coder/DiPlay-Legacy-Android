@@ -3196,11 +3196,18 @@ class DiPlayActivity : ComponentActivity() {
                     CarHotspotSettings.setEnabled(this, it)
                     if (!it) {
                         startupHotspotCancelled = true
-                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !CarHotspotTethering.permitted(this)) {
-                        runCatching {
-                            startActivity(
-                                Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName")),
-                            )
+                    } else {
+                        startupHotspotCancelled = false
+                        if (realSdkInt() >= Build.VERSION_CODES.M && !CarHotspotTethering.permitted(this)) {
+                            runCatching {
+                                startActivity(
+                                    Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName")),
+                                )
+                            }.recoverCatching {
+                                startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS))
+                            }.onFailure { error ->
+                                Log.w("DiPlay-Hotspot", "Could not open WRITE_SETTINGS screen", error)
+                            }
                         }
                     }
                     markReconnectNeeded()

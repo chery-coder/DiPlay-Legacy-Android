@@ -148,7 +148,8 @@ class AdaptiveSettingsUiTest {
         assertFalse(index().any { it.title == title })
         AirPlayPersistence.saveWirelessHotspotMode(context, WirelessHotspotMode.MANUAL)
         shadowOf(context.packageManager).removePackage("com.byd.carsettings")
-        assertFalse(index().any { it.title == title })
+        val directResult = index().single { it.title == title }
+        assertEquals(SettingsCategory.CONNECTION, directResult.category)
         assertTrue(HotspotSearchProbe.workers.isEmpty())
     }
 

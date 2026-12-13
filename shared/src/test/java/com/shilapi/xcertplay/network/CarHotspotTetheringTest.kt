@@ -220,6 +220,31 @@ class CarHotspotTetheringTest {
         assertEquals(1, calls.get())
     }
 
+    @Test fun invokeTetheringServiceSupportsFourArgAndThreeArgSignatures() {
+        val receiver = object : ResultReceiver(null) {}
+        val fourArg = object {
+            var calledPkg: String? = null
+            @Suppress("unused")
+            fun startTethering(type: Int, r: ResultReceiver, showUi: Boolean, pkg: String) {
+                assertEquals(0, type); assertSame(receiver, r); assertFalse(showUi)
+                calledPkg = pkg
+            }
+        }
+        CarHotspotTethering.invokeTetheringService(fourArg, receiver, "com.shilapi.xcertplay")
+        assertEquals("com.shilapi.xcertplay", fourArg.calledPkg)
+
+        val threeArg = object {
+            var called = false
+            @Suppress("unused")
+            fun startTethering(type: Int, r: ResultReceiver, showUi: Boolean) {
+                assertEquals(0, type); assertSame(receiver, r); assertFalse(showUi)
+                called = true
+            }
+        }
+        CarHotspotTethering.invokeTetheringService(threeArg, receiver, "com.shilapi.xcertplay")
+        assertTrue(threeArg.called)
+    }
+
     private fun enable(
         canWrite: Boolean = true,
         state: () -> Boolean? = { false },

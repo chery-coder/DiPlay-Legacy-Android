@@ -26,13 +26,16 @@ internal object CarHotspotSetup {
             context.packageManager.getApplicationInfo("ecarx.settings", 0).flags and ApplicationInfo.FLAG_SYSTEM != 0
         }.getOrDefault(false)
 
-    // IL2357: Expose direct hotspot startup without ADB on Android <= 6.0 (API <= 23, which
-    // supports WifiManager.setWifiApEnabled directly with WRITE_SETTINGS) or verified ECARX units.
+    // IL2357: Expose direct hotspot startup without ADB on non-BYD head units up to API 36
+    // (Android 4.2-7.1 use WifiManager.setWifiApEnabled / 3-arg startTethering; Android 8-16 use
+    // ConnectivityManager.mService.startTethering with WRITE_SETTINGS and optional ADB fallback)
+    // as well as verified legacy ECARX units. BYD head units keep the dedicated BYD ADB flow.
     fun isDirectHotspotSupported(context: Context): Boolean =
-        (realSdkInt() <= 23 && !isBydHeadUnit(context)) || isLegacyEcarxHeadUnit(context)
+        (realSdkInt() < 37 && !isBydHeadUnit(context)) || isLegacyEcarxHeadUnit(context)
 
     fun bootLaunchNeedsAdb(context: Context): Boolean =
         CarHotspotSettings.shouldEnable(context, true, AirPlayPersistence.loadWirelessHotspotMode(context)) &&
+            isBydHeadUnit(context) &&
             !isDirectHotspotSupported(context)
 
     enum class Permission(val appOp: String) {

@@ -141,13 +141,28 @@ class CarHotspotSetupTest {
         assertFalse(CarHotspotSetup.isLegacyEcarxHeadUnit(context))
     }
 
-    @Test fun newerEcarxDoesNotBypassTheExistingAdbPermissionPath() {
+    @Test fun newerEcarxIsNotClassifiedAsLegacyEcarxAndBydStillNeedsAdb() {
         ShadowBuild.setDevice("xea406m")
         installPackage("ecarx.settings", system = true)
         configureHotspot()
         CarHotspotSettings.setEnabled(context, true)
         assertFalse(CarHotspotSetup.isLegacyEcarxHeadUnit(context))
+        assertTrue(CarHotspotSetup.isDirectHotspotSupported(context))
+        assertFalse(CarHotspotSetup.bootLaunchNeedsAdb(context))
+
+        installPackage("com.byd.carsettings", system = true)
+        assertTrue(CarHotspotSetup.isBydHeadUnit(context))
+        assertFalse(CarHotspotSetup.isDirectHotspotSupported(context))
         assertTrue(CarHotspotSetup.bootLaunchNeedsAdb(context))
+    }
+
+    @Test @Config(sdk = [24, 26, 28, 29, 31])
+    fun nonBydAndroid7Through12CanConfigureDirectHotspotWithoutAdb() {
+        assertFalse(CarHotspotSetup.isBydHeadUnit(context))
+        assertTrue(CarHotspotSetup.isDirectHotspotSupported(context))
+        configureHotspot()
+        CarHotspotSettings.setEnabled(context, true)
+        assertFalse(CarHotspotSetup.bootLaunchNeedsAdb(context))
     }
 
     @Test @Config(sdk = [29])

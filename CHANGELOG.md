@@ -1,3 +1,10 @@
+# DiPlay 0.4.15 — 2026-12-13
+
+- Expose direct no-ADB car hotspot auto-start ("自动开启车机热点") in Settings → Connection on all non-BYD head units up to Android 16 (API 17–36) instead of restricting it to API <= 23, with `ACTION_MANAGE_WRITE_SETTINGS` permission prompt fallback and without requiring BYD ADB on boot launch (#IL2357).
+- Add Android 7.0/7.1 (API 24–25) 3-argument `IConnectivityManager.startTethering(int, ResultReceiver, boolean)` reflection fallback and `SecurityException` fallback to `WifiManager.setWifiApEnabled` on API <= 25 in `CarHotspotTethering` (#IL2357).
+
+See [v0.4.15 release notes](docs/RELEASE-NOTES-0.4.15.md) for details.
+
 # DiPlay 0.4.14 — 2026-12-11
 
 - Fix CSR8510 (`0x0a12:0x0001`) external USB Bluetooth dongle pairing failing in ~2ms with `status=0x5 (Authentication Failure)` and escalating into `status=0x17 (Repeated Attempts)` lockout: replace `Set_Event_Mask(0xFFFFFFFFFFFFFFFF)` (which sets reserved bits that CSR8510 rejects with `0x12`, leaving SSP events 48–53 masked off) with spec-compliant `0x003F_1FFF_FFFF_FFFF` (#IL00PK).

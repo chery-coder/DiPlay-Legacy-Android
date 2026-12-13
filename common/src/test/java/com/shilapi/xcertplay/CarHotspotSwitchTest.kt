@@ -44,6 +44,13 @@ class CarHotspotSwitchTest {
         for (name in listOf("diplay_byd_outputs", "diplay_byd_vehicle_fields", "diplay_car_hotspot", "xcertplay_airplay", "diplay")) {
             app.getSharedPreferences(name, 0).edit().clear().commit()
         }
+        shadowOf(app.packageManager).installPackage(android.content.pm.PackageInfo().apply {
+            packageName = "com.byd.carsettings"
+            applicationInfo = android.content.pm.ApplicationInfo().apply {
+                packageName = "com.byd.carsettings"
+                flags = android.content.pm.ApplicationInfo.FLAG_SYSTEM
+            }
+        })
         BydVehicleFieldStore.clearMemoryForTests()
         CarPlayBackgroundSession.clear()
         CarHotspotAdbGrantTest.WritePermission.allowed = false

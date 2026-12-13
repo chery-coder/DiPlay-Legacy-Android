@@ -55,19 +55,24 @@ object CarHotspotTethering {
                     .apply { isAccessible = true }
                     .get(conn)
                     ?: throw NoSuchMethodException("Connectivity service unavailable")
-                service.javaClass.getMethod(
-                    "startTethering", Int::class.javaPrimitiveType, ResultReceiver::class.java,
-                    Boolean::class.javaPrimitiveType, String::class.java,
-                ).invoke(service, 0, receiver, false, context.packageName)
+                invokeTetheringService(service, receiver, context.packageName)
             } catch (error: Exception) {
                 // ReflectiveOperationException is API 19 and cannot appear in a catch clause
                 // on Android 4.2 (VerifyError for this whole class), so classify by name.
-                if (!error.isReflectionFailure()) throw error
-                // T3-class ROMs may lack the tethering service. Fall back to
-                // the pre-O WifiManager.setWifiApEnabled hidden API (P0-3).
-                // It exists on API 19; on newer ROMs it throws and the
-                // caller falls back to ADB as before.
-                startWifiApFallback(context, receiver)
+                val securityErrorOnLegacy = realSdkInt() <= 25 && (
+                    error is SecurityException ||
+                        (error is InvocationTargetException && error.targetException is SecurityException)
+                    )
+                if (!error.isReflectionFailure() && !securityErrorOnLegacy) throw error
+                // T3-class and Android 7.0/7.1 ROMs may lack the tethering service or require
+                // TETHER_PRIVILEGED on startTethering while still allowing WifiManager.setWifiApEnabled
+                // with WRITE_SETTINGS (P0-3 / IL2357).
+                try {
+                    startWifiApFallback(context, receiver)
+                } catch (fallbackError: Exception) {
+                    if (securityErrorOnLegacy) throw error
+                    throw fallbackError
+                }
             }
         }
         val startAdb: () -> Boolean = {
@@ -93,6 +98,30 @@ object CarHotspotTethering {
             startFallback = startAdb,
             start = startReflection,
         ).also { log("car hotspot auto-enable: ${it.diagnostic}") }
+    }
+
+    /**
+     * Invokes `IConnectivityManager.startTethering`, preferring the 4-argument API 26+ signature
+     * and falling back to the 3-argument API 24-25 signature before callers fall back to
+     * `WifiManager.setWifiApEnabled`.
+     */
+    internal fun invokeTetheringService(service: Any, receiver: ResultReceiver, packageName: String) {
+        val serviceClass = service.javaClass
+        val method4 = runCatching {
+            serviceClass.getMethod(
+                "startTethering", Int::class.javaPrimitiveType, ResultReceiver::class.java,
+                Boolean::class.javaPrimitiveType, String::class.java,
+            )
+        }.getOrNull()
+        if (method4 != null) {
+            method4.invoke(service, 0, receiver, false, packageName)
+            return
+        }
+        val method3 = serviceClass.getMethod(
+            "startTethering", Int::class.javaPrimitiveType, ResultReceiver::class.java,
+            Boolean::class.javaPrimitiveType,
+        )
+        method3.invoke(service, 0, receiver, false)
     }
 
     /**
