@@ -52,7 +52,7 @@ class UsbBtPairingAgent(
         private const val TAG = "UsbBtPairingAgent"
 
         /** How long to wait for the UI decision before falling back to auto-confirm. */
-        private const val UI_DECISION_TIMEOUT_MS = 30_000L
+        private const val UI_DECISION_TIMEOUT_MS = 5_000L
 
         /**
          * Extract the 6-digit Numeric Comparison value from a

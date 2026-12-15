@@ -35,7 +35,7 @@ class SdpClient(
 
     companion object {
         private const val TAG = "SdpClient"
-        private const val QUERY_TIMEOUT_MS = 8_000L
+        private const val QUERY_TIMEOUT_MS = 3_000L
 
         /** SDP attribute: Protocol Descriptor List. */
         private const val ATTR_PROTOCOL_DESCRIPTOR_LIST = 0x0004

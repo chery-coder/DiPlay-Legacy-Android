@@ -139,5 +139,5 @@ object UsbBtTiming {
 
     /** Configuration writes (scan enable, local name): single attempt; a
      * failure here is fatal anyway and retrying rarely helps. */
-    val WRITE_POLICY = RetryPolicy(timeoutMs = 2_000, maxAttempts = 1)
+    val WRITE_POLICY = RetryPolicy(timeoutMs = 1_000, maxAttempts = 1)
 }
