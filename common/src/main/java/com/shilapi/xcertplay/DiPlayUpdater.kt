@@ -310,7 +310,7 @@ internal class DiPlayUpdater(private val activity: DiPlayActivity) {
             DiPlayUpdateClient.isObsoleteSslv3Failure(error) ->
                 activity.getString(R.string.update_tls_unavailable)
             isTimeout ->
-                activity.getString(R.string.update_network_timeout, "https://github.com/CheryMark/DiPlay-Legacy-Android/releases")
+                activity.getString(R.string.update_network_timeout, "https://github.com/chery-coder/DiPlay-Legacy-Android/releases")
             else -> error.message ?: error.javaClass.simpleName
         }
         DiPlayUpdateDialogs.confirm(

@@ -24,7 +24,7 @@ import okhttp3.OkUrlFactory
  * Release downloads additionally prefer domestic HTTPS relays.
  */
 internal object DiPlayUpdateClient {
-    private const val REPO = "CheryMark/DiPlay-Legacy-Android"
+    private const val REPO = "chery-coder/DiPlay-Legacy-Android"
     private const val LATEST_URL = "https://api.github.com/repos/$REPO/releases/latest"
     private const val MAX_METADATA = 512 * 1024
     private const val MAX_DIGEST_FILE = 2 * 1024

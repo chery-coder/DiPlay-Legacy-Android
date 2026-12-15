@@ -9,7 +9,7 @@ import java.io.StringReader
  * Non-semver / preview tags are ignored.
  */
 internal object DiPlayAtomSource {
-    private const val REPO = "https://github.com/CheryMark/DiPlay-Legacy-Android"
+    private const val REPO = "https://github.com/chery-coder/DiPlay-Legacy-Android"
     data class Entry(val tag: String, val notes: String)
 
     fun newest(xml: String, installedVersion: String): Entry? {

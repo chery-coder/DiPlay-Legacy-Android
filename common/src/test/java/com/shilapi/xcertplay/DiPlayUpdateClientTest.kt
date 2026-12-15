@@ -13,7 +13,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [28])
 class DiPlayUpdateClientTest {
     private val name = "DiPlay-v0.2.34-legacy-release.apk"
-    private val prefix = "https://github.com/CheryMark/DiPlay-Legacy-Android/releases/download/v0.2.34/"
+    private val prefix = "https://github.com/chery-coder/DiPlay-Legacy-Android/releases/download/v0.2.34/"
 
     @Test fun legacyHttpOnlyAllowsTls12NeverSsl3() {
         val spec = DiPlayUpdateClient.legacyTlsSpec()
