@@ -1,3 +1,13 @@
+# DiPlay 0.4.16 — 2026-12-16
+
+- Cap retry gaps at 10 seconds after a stable wireless session drops and the first AirPlay TCP connection times out. Keep all five retries and the 30-second listen window (GitHub #1).
+- Let CarPlay and the DiPlay interface independently follow Amap Auto day/night broadcasts (Gitee IL31KA).
+- Record uptime, foreground state and window focus before requesting a boot launch. Clear the previous boot's Bluetooth music result (Gitee IKTCRS).
+- Distinguish a missing hostapd log from an empty file or an unknown size on older Android builds (Gitee IKVWMF).
+- Shorten USB Bluetooth service discovery, pairing confirmation and configuration timeouts. Update the GitHub repository and download links.
+
+See [v0.4.16 release notes](docs/RELEASE-NOTES-0.4.16.md) for details.
+
 # DiPlay 0.4.15 — 2026-12-13
 
 - Expose direct no-ADB car hotspot auto-start ("自动开启车机热点") in Settings → Connection on all non-BYD head units up to Android 16 (API 17–36) instead of restricting it to API <= 23, with `ACTION_MANAGE_WRITE_SETTINGS` permission prompt fallback and without requiring BYD ADB on boot launch (#IL2357).
