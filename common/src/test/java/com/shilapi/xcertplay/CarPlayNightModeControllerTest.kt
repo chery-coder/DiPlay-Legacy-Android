@@ -401,4 +401,54 @@ class CarPlayNightModeControllerTest {
         }
     }
 
+    @Test fun amapModeFollowsBroadcastsAndFallsBackToSystemBeforeFirstSignal() {
+        val amap = object : CarPlayNightModeController.ExternalNightSource {
+            override var lastKnownNight: Boolean? = null
+            var listener: ((Boolean) -> Unit)? = null
+            var starts = 0
+            var stops = 0
+            override fun start(onNight: (Boolean) -> Unit): Boolean {
+                starts++
+                listener = onNight
+                return true
+            }
+            override fun stop() {
+                stops++
+                listener = null
+            }
+            fun emit(night: Boolean) {
+                lastKnownNight = night
+                listener?.invoke(night)
+            }
+        }
+        val output = mutableListOf<Boolean>()
+        val controller = CarPlayNightModeController(Light(), Clock(), false, output::add, amap = amap)
+        controller.configure(CarPlayNightMode.AMAP, systemNight = false)
+        assertEquals(0, amap.starts)
+        controller.resume(systemNight = false)
+        assertEquals(1, amap.starts)
+        assertFalse(controller.night)
+
+        // Before first Amap broadcast, system night changes act as fallback.
+        controller.systemChanged(true)
+        assertTrue(controller.night)
+
+        // Once Amap emits day, Amap becomes authoritative and ignores system changes.
+        amap.emit(false)
+        assertFalse(controller.night)
+        controller.systemChanged(true)
+        assertFalse(controller.night)
+
+        amap.emit(true)
+        assertTrue(controller.night)
+
+        controller.pause()
+        assertEquals(1, amap.stops)
+        // Resuming with cached Amap night=true applies cached value even if system is light.
+        controller.resume(systemNight = false)
+        assertEquals(2, amap.starts)
+        assertTrue(controller.night)
+        assertEquals(listOf(true, false, true), output)
+    }
+
 }

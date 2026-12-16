@@ -8,6 +8,7 @@ class AppThemeModeTest {
         assertEquals(AppThemeMode.SYSTEM, AppThemeMode.fromKey("system"))
         assertEquals(AppThemeMode.DARK, AppThemeMode.fromKey("dark"))
         assertEquals(AppThemeMode.LIGHT, AppThemeMode.fromKey("light"))
+        assertEquals(AppThemeMode.AMAP, AppThemeMode.fromKey("amap"))
         assertEquals(AppThemeMode.SYSTEM, AppThemeMode.fromKey("bogus"))
         assertEquals(AppThemeMode.SYSTEM, AppThemeMode.fromKey(null))
     }
@@ -27,6 +28,14 @@ class AppThemeModeTest {
             assertEquals(true, resolveAppNight(AppThemeMode.DARK, systemNight, false))
             assertEquals(false, resolveAppNight(AppThemeMode.LIGHT, systemNight, true))
         }
+    }
+
+    @Test fun amapModePrefersAmapStateAndFallsBackToSystemOrPrevious() {
+        assertEquals(true, resolveAppNight(AppThemeMode.AMAP, systemNight = false, fallbackNight = false, amapNight = true))
+        assertEquals(false, resolveAppNight(AppThemeMode.AMAP, systemNight = true, fallbackNight = true, amapNight = false))
+        assertEquals(true, resolveAppNight(AppThemeMode.AMAP, systemNight = true, fallbackNight = false, amapNight = null))
+        assertEquals(false, resolveAppNight(AppThemeMode.AMAP, systemNight = false, fallbackNight = true, amapNight = null))
+        assertEquals(true, resolveAppNight(AppThemeMode.AMAP, systemNight = null, fallbackNight = true, amapNight = null))
     }
 
     @Test fun timeWindowNightRunsFrom1830To0600() {

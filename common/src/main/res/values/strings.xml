@@ -812,6 +812,7 @@
     <string name="settings_app_theme_system">Follow Android system</string>
     <string name="settings_app_theme_dark">Always dark</string>
     <string name="settings_app_theme_light">Always light</string>
+    <string name="settings_app_theme_amap">Follow Amap Auto</string>
     <string name="settings_app_theme_time_window">Use time of day</string>
     <string name="settings_app_theme_time_window_description">Only applies to Follow Android system: the theme follows the night hours set below instead of the day/night state reported by the head unit.</string>
     <string name="settings_app_theme_night_start">Night starts</string>

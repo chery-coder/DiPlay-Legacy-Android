@@ -6,6 +6,8 @@
     <string name="carplay_night_day">Всегда дневной</string>
     <string name="carplay_night_night">Всегда ночной</string>
     <string name="carplay_night_schedule">По расписанию</string>
+    <string name="carplay_night_amap">Как в Amap Auto</string>
+    <string name="carplay_night_amap_hint">Отслеживает рассылки Amap Auto о дневном/ночном режиме; до первого сигнала использует настройки Android.</string>
     <string name="carplay_night_start">Начало ночного режима</string>
     <string name="carplay_night_end">Конец ночного режима</string>
     <string name="carplay_night_schedule_hint">Используется местное время головного устройства. Время начала и конца должно различаться; период может переходить через полночь.</string>

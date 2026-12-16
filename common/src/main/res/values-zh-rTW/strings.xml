@@ -764,6 +764,7 @@
     <string name="settings_app_theme_system">依照 Android 系統</string>
     <string name="settings_app_theme_dark">固定深色</string>
     <string name="settings_app_theme_light">固定淺色</string>
+    <string name="settings_app_theme_amap">依照高德地圖車機版</string>
     <string name="settings_app_theme_time_window">依時間判斷</string>
     <string name="settings_app_theme_time_window_description">僅在「依照 Android 系統」時生效：按下方設定的夜間時段切換，不採用車機回報的日間/夜間狀態。</string>
     <string name="settings_app_theme_night_start">夜間開始</string>

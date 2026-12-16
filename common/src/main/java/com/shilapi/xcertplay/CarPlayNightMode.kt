@@ -8,7 +8,8 @@ enum class CarPlayNightMode(val key: String) {
     AMBIENT("ambient"),
     DAY("day"),
     NIGHT("night"),
-    SCHEDULE("schedule");
+    SCHEDULE("schedule"),
+    AMAP("amap");
 
     companion object {
         fun fromKey(key: String?): CarPlayNightMode = entries.firstOrNull { it.key == key } ?: SYSTEM
@@ -50,11 +51,24 @@ internal class CarPlayNightModeController(
     initialNight: Boolean,
     private val onNightChanged: (Boolean) -> Unit,
     private val timeSource: NightTimeSource = SystemNightTimeSource,
+    private val amap: ExternalNightSource = NoopExternalNightSource,
 ) {
     interface LightSource {
         val available: Boolean
         fun start(onLux: (Float) -> Unit): Boolean
         fun stop()
+    }
+
+    interface ExternalNightSource {
+        val lastKnownNight: Boolean?
+        fun start(onNight: (Boolean) -> Unit): Boolean
+        fun stop()
+    }
+
+    private object NoopExternalNightSource : ExternalNightSource {
+        override val lastKnownNight: Boolean? = null
+        override fun start(onNight: (Boolean) -> Unit): Boolean = false
+        override fun stop() = Unit
     }
 
     interface Scheduler {
@@ -71,6 +85,7 @@ internal class CarPlayNightModeController(
     private var schedule = CarPlayNightSchedule()
     private var resumed = false
     private var listening = false
+    private var amapListening = false
     private var pending: Boolean? = null
     private val transition = Runnable {
         val target = pending
@@ -117,7 +132,8 @@ internal class CarPlayNightModeController(
         systemNight = night
         val ambientFallback = mode == CarPlayNightMode.AMBIENT &&
             (!light.available || (resumed && !listening))
-        if (mode == CarPlayNightMode.SYSTEM || ambientFallback) applyNight(night)
+        val amapFallback = mode == CarPlayNightMode.AMAP && amap.lastKnownNight == null
+        if (mode == CarPlayNightMode.SYSTEM || ambientFallback || amapFallback) applyNight(night)
     }
 
     private fun applyMode() {
@@ -126,6 +142,13 @@ internal class CarPlayNightModeController(
             CarPlayNightMode.DAY -> applyNight(false)
             CarPlayNightMode.NIGHT -> applyNight(true)
             CarPlayNightMode.SCHEDULE -> applySchedule()
+            CarPlayNightMode.AMAP -> {
+                if (resumed && !amapListening) {
+                    amapListening = amap.start(::onAmapNight)
+                    if (!amapListening) amap.stop()
+                }
+                applyNight(amap.lastKnownNight ?: systemNight)
+            }
             CarPlayNightMode.AMBIENT -> {
                 if (!light.available) {
                     applyNight(systemNight)
@@ -158,9 +181,16 @@ internal class CarPlayNightModeController(
         }
     }
 
+    private fun onAmapNight(value: Boolean) {
+        if (!resumed || !amapListening || mode != CarPlayNightMode.AMAP) return
+        applyNight(value)
+    }
+
     private fun stopListening() {
         if (listening) light.stop()
         listening = false
+        if (amapListening) amap.stop()
+        amapListening = false
         cancelPending()
         scheduler.remove(scheduleTick)
     }

@@ -4,7 +4,8 @@ package com.shilapi.xcertplay
 enum class AppThemeMode(val key: String) {
     SYSTEM("system"),
     DARK("dark"),
-    LIGHT("light");
+    LIGHT("light"),
+    AMAP("amap");
 
     companion object {
         fun fromKey(key: String?): AppThemeMode = entries.firstOrNull { it.key == key } ?: SYSTEM
@@ -15,12 +16,20 @@ enum class AppThemeMode(val key: String) {
  * Resolves whether DiPlay's own UI renders dark. SYSTEM follows the head unit's reported
  * night state; when the unit reports undefined, the previously applied theme is kept
  * instead of flipping (see [nightModeOrNull]). DARK and LIGHT ignore the system state.
+ * AMAP follows the last Amap Auto day/night broadcast, falling back to system/previous state
+ * until the first broadcast arrives.
  */
-internal fun resolveAppNight(mode: AppThemeMode, systemNight: Boolean?, fallbackNight: Boolean): Boolean =
+internal fun resolveAppNight(
+    mode: AppThemeMode,
+    systemNight: Boolean?,
+    fallbackNight: Boolean,
+    amapNight: Boolean? = AmapDayNightObserver.lastKnownNight,
+): Boolean =
     when (mode) {
         AppThemeMode.SYSTEM -> systemNight ?: fallbackNight
         AppThemeMode.DARK -> true
         AppThemeMode.LIGHT -> false
+        AppThemeMode.AMAP -> amapNight ?: systemNight ?: fallbackNight
     }
 
 /** Default local-time night window for the app-theme fallback, in minutes after midnight. */

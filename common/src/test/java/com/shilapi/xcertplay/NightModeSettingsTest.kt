@@ -53,6 +53,7 @@ class NightModeSettingsTest {
             assertAmbientVisible(mode == CarPlayNightMode.AMBIENT)
             assertEquals(mode == CarPlayNightMode.SCHEDULE, button(R.string.carplay_night_start).isShown)
             assertEquals(mode == CarPlayNightMode.SCHEDULE, button(R.string.carplay_night_end).isShown)
+            assertEquals(mode == CarPlayNightMode.AMAP, label(R.string.carplay_night_amap_hint).isShown)
         }
     }
 
@@ -65,13 +66,14 @@ class NightModeSettingsTest {
         val delay = button(R.string.ambient_delay_title)
 
         for (mode in listOf(CarPlayNightMode.SYSTEM, CarPlayNightMode.DAY,
-            CarPlayNightMode.NIGHT, CarPlayNightMode.SCHEDULE, CarPlayNightMode.AMBIENT)) {
+            CarPlayNightMode.NIGHT, CarPlayNightMode.SCHEDULE, CarPlayNightMode.AMAP, CarPlayNightMode.AMBIENT)) {
             selectMode(mode).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
             shadowOf(Looper.getMainLooper()).idle()
 
             assertEquals(mode, AirPlayPersistence.loadCarPlayNightMode(activity))
             assertAmbientVisible(mode == CarPlayNightMode.AMBIENT)
             assertScheduleVisible(mode == CarPlayNightMode.SCHEDULE)
+            assertEquals(mode == CarPlayNightMode.AMAP, label(R.string.carplay_night_amap_hint).isShown)
             assertSame(threshold, button(R.string.ambient_light_threshold_title))
             assertSame(delay, button(R.string.ambient_delay_title))
             assertEquals(75, AirPlayPersistence.loadAmbientLightThreshold(activity).lux)
@@ -193,6 +195,7 @@ class NightModeSettingsTest {
         CarPlayNightMode.DAY -> R.string.carplay_night_day
         CarPlayNightMode.NIGHT -> R.string.carplay_night_night
         CarPlayNightMode.SCHEDULE -> R.string.carplay_night_schedule
+        CarPlayNightMode.AMAP -> R.string.carplay_night_amap
     }
 
     private fun appearanceSummary(mode: CarPlayNightMode) =

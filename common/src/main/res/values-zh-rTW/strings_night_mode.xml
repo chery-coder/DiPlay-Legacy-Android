@@ -7,6 +7,8 @@
     <string name="carplay_night_day">固定日間</string>
     <string name="carplay_night_night">固定夜間</string>
     <string name="carplay_night_schedule">定時切換</string>
+    <string name="carplay_night_amap">依照高德地圖車機版</string>
+    <string name="carplay_night_amap_hint">監聽高德地圖車機版晝夜廣播自動切換；收到首次高德廣播前依照 Android 系統。</string>
     <string name="carplay_night_start">夜間開始</string>
     <string name="carplay_night_end">夜間結束</string>
     <string name="carplay_night_schedule_hint">使用車機的當地時間。開始與結束時間須不同，可設定跨午夜時段。</string>

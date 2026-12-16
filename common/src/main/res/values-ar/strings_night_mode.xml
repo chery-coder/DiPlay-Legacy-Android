@@ -6,6 +6,8 @@
     <string name="carplay_night_day">نهار دائمًا</string>
     <string name="carplay_night_night">ليل دائمًا</string>
     <string name="carplay_night_schedule">حسب الجدول الزمني</string>
+    <string name="carplay_night_amap">اتباع Amap Auto</string>
+    <string name="carplay_night_amap_hint">يستمع لبث النهار والليل من Amap Auto للتبديل تلقائيًا؛ ويتبع Android حتى وصول أول تحديث.</string>
     <string name="carplay_night_start">بداية الوضع الليلي</string>
     <string name="carplay_night_end">نهاية الوضع الليلي</string>
     <string name="carplay_night_schedule_hint">يستخدم التوقيت المحلي لوحدة السيارة. يجب أن يختلف وقت البداية والنهاية، ويمكن أن تمتد الفترة عبر منتصف الليل.</string>

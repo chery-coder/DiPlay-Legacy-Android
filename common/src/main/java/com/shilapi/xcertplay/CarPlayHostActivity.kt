@@ -798,6 +798,10 @@ class CarPlayHostActivity : ComponentActivity() {
     private var ambientLightThreshold = AmbientLightThreshold()
     private var ambientDelaySeconds = 2
     private var nightModeDiagnosticSource = ThemeModeDiagnostics.Source.CARPLAY_MODE
+    private val amapAppThemeListener: (Boolean) -> Unit = {
+        if (!isDestroyed && !isFinishing) refreshAppTheme()
+    }
+    private var amapAppThemeListening = false
     private val nightModeController by lazy {
         CarPlayNightModeController(
             light = AndroidAmbientLight(this),
@@ -811,6 +815,7 @@ class CarPlayHostActivity : ComponentActivity() {
                 logThemeState(nightModeDiagnosticSource, resources.configuration)
                 syncAirPlayDarkMode(nightModeDiagnosticSource)
             },
+            amap = AndroidAmapDayNightSource(this),
         )
     }
     private val themeDiagnostics = ThemeModeDiagnostics()
@@ -1382,6 +1387,7 @@ class CarPlayHostActivity : ComponentActivity() {
         }
         nightModeController.resume(systemNight)
         darkMode = nightModeController.night
+        syncAmapAppThemeListener(resumed = true)
         refreshAppTheme()
         if (activeAirPlaySession != null) {
             syncAirPlayDarkMode(ThemeModeDiagnostics.Source.RESUME)
@@ -1873,6 +1879,7 @@ class CarPlayHostActivity : ComponentActivity() {
         mainHandler.removeCallbacks(hideDockRunnable)
         UsbBtPairingUiRouter.unregister(this)
         nightModeController.pause()
+        syncAmapAppThemeListener(resumed = false)
         super.onPause()
     }
 
@@ -1973,6 +1980,7 @@ class CarPlayHostActivity : ComponentActivity() {
         runCatching { unregisterReceiver(reverseCameraReceiver) }
         resetSidePanel()
         nightModeController.pause()
+        syncAmapAppThemeListener(resumed = false)
         pictureBinding?.close()
         pictureBinding = null
         removeVideoSurfaceProbe()
@@ -5525,6 +5533,16 @@ class CarPlayHostActivity : ComponentActivity() {
      * Repaints the waiting screen when the resolved app theme changed. The session is
      * never touched: only DiPlay's own waiting chrome repaints, and only on change.
      */
+    private fun syncAmapAppThemeListener(resumed: Boolean) {
+        val want = resumed && AirPlayPersistence.loadAppThemeMode(this) == AppThemeMode.AMAP
+        if (want && !amapAppThemeListening) {
+            amapAppThemeListening = AmapDayNightObserver.acquire(this, amapAppThemeListener)
+        } else if (!want && amapAppThemeListening) {
+            AmapDayNightObserver.release(amapAppThemeListener)
+            amapAppThemeListening = false
+        }
+    }
+
     private fun refreshAppTheme() {
         val next = resolveAppNight(
             AirPlayPersistence.loadAppThemeMode(this),

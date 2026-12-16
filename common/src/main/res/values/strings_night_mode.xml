@@ -6,6 +6,8 @@
     <string name="carplay_night_day">Always day</string>
     <string name="carplay_night_night">Always night</string>
     <string name="carplay_night_schedule">Scheduled</string>
+    <string name="carplay_night_amap">Follow Amap Auto</string>
+    <string name="carplay_night_amap_hint">Listens for Amap Auto day/night broadcasts; follows Android until the first update arrives.</string>
     <string name="carplay_night_start">Night starts</string>
     <string name="carplay_night_end">Night ends</string>
     <string name="carplay_night_schedule_hint">Uses the head unit’s local time. Set different start and end times; overnight ranges are supported.</string>

@@ -494,6 +494,8 @@ class DiPlayActivity : ComponentActivity() {
             return
         }
         handler.removeCallbacks(tick); handler.post(tick)
+        activityResumed = true
+        syncAmapAppThemeListener()
         scheduleAppThemeBoundaryCheck()
         updater.onResume()
         // Back from the car settings: refresh the car hotspot reminder on the home page.
@@ -522,11 +524,15 @@ class DiPlayActivity : ComponentActivity() {
         cancelKeyLearning()
         pausedForAdbSwitchChange = adbSwitchChangePending
         handler.removeCallbacks(tick)
+        activityResumed = false
+        syncAmapAppThemeListener()
         handler.removeCallbacks(appThemeBoundaryCheck)
         super.onPause()
     }
 
     override fun onDestroy() {
+        activityResumed = false
+        syncAmapAppThemeListener()
         handler.removeCallbacks(automaticUpdateCheck)
         handler.removeCallbacks(appThemeBoundaryCheck)
         if (lazyUpdaterInitialized()) updater.close()
@@ -575,6 +581,33 @@ class DiPlayActivity : ComponentActivity() {
      * following boundary (the clock may have moved). Removed on pause and
      * destroy, re-armed on resume and on every render.
      */
+    private var activityResumed = false
+    private var amapAppThemeListening = false
+    private val amapAppThemeListener: (Boolean) -> Unit = {
+        if (!isDestroyed && !isFinishing && AirPlayPersistence.loadAppThemeMode(this) == AppThemeMode.AMAP) {
+            val next = resolveAppNight(
+                AppThemeMode.AMAP,
+                effectiveSystemNight(
+                    nightModeOrNull(resources.configuration.uiMode),
+                    AirPlayPersistence.loadAppThemeTimeWindow(this),
+                    window = AirPlayPersistence.loadAppThemeNightWindow(this),
+                ),
+                appliedAppNight ?: true,
+            )
+            if (next != appliedAppNight) render()
+        }
+    }
+
+    private fun syncAmapAppThemeListener() {
+        val want = activityResumed && AirPlayPersistence.loadAppThemeMode(this) == AppThemeMode.AMAP
+        if (want && !amapAppThemeListening) {
+            amapAppThemeListening = AmapDayNightObserver.acquire(this, amapAppThemeListener)
+        } else if (!want && amapAppThemeListening) {
+            AmapDayNightObserver.release(amapAppThemeListener)
+            amapAppThemeListening = false
+        }
+    }
+
     private val appThemeBoundaryCheck = Runnable {
         if (isDestroyed || isFinishing) return@Runnable
         val next = resolveAppNight(
@@ -630,6 +663,7 @@ class DiPlayActivity : ComponentActivity() {
             ),
         )
         appliedAppNight = appTheme.night
+        syncAmapAppThemeListener()
         scheduleAppThemeBoundaryCheck()
         // A pending assignment belongs to the widgets being replaced, never to another page.
         cancelKeyLearning()
@@ -1787,6 +1821,7 @@ class DiPlayActivity : ComponentActivity() {
             CarPlayNightMode.DAY -> R.string.carplay_night_day
             CarPlayNightMode.NIGHT -> R.string.carplay_night_night
             CarPlayNightMode.SCHEDULE -> R.string.carplay_night_schedule
+            CarPlayNightMode.AMAP -> R.string.carplay_night_amap
         })
     }
 
@@ -1795,6 +1830,7 @@ class DiPlayActivity : ComponentActivity() {
             AppThemeMode.SYSTEM -> R.string.settings_app_theme_system
             AppThemeMode.DARK -> R.string.settings_app_theme_dark
             AppThemeMode.LIGHT -> R.string.settings_app_theme_light
+            AppThemeMode.AMAP -> R.string.settings_app_theme_amap
         })
     }
 
@@ -2392,6 +2428,9 @@ class DiPlayActivity : ComponentActivity() {
             val scheduleControls = column().apply {
                 visibility = if (nightMode == CarPlayNightMode.SCHEDULE) View.VISIBLE else View.GONE
             }
+            val amapControls = column().apply {
+                visibility = if (nightMode == CarPlayNightMode.AMAP) View.VISIBLE else View.GONE
+            }
             choice(
                 card,
                 getString(R.string.carplay_night_mode),
@@ -2402,6 +2441,7 @@ class DiPlayActivity : ComponentActivity() {
                 AirPlayPersistence.saveCarPlayNightMode(this, nightModes[index])
                 ambientControls.visibility = if (nightModes[index] == CarPlayNightMode.AMBIENT) View.VISIBLE else View.GONE
                 scheduleControls.visibility = if (nightModes[index] == CarPlayNightMode.SCHEDULE) View.VISIBLE else View.GONE
+                amapControls.visibility = if (nightModes[index] == CarPlayNightMode.AMAP) View.VISIBLE else View.GONE
             }
             card.addView(label(getString(R.string.carplay_night_hint), 14, MUTED))
             card.addView(label(getString(R.string.carplay_night_time_note), 14, MUTED).apply {
@@ -2421,6 +2461,10 @@ class DiPlayActivity : ComponentActivity() {
             scheduleTimeControl(scheduleControls, start = true)
             scheduleTimeControl(scheduleControls, start = false)
             card.addView(scheduleControls)
+            amapControls.addView(label(getString(R.string.carplay_night_amap_hint), 14, MUTED).apply {
+                setPadding(0, 0, 0, dp(18))
+            })
+            card.addView(amapControls)
             val appThemeModes = AppThemeMode.entries
             choice(
                 card,

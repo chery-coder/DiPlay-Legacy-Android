@@ -136,6 +136,7 @@ class AndroidAutoActivity : Activity(), AapProjectionController.Listener {
             },
             initialNight = systemNight,
             onNightChanged = { night -> controller.setNightMode(night) },
+            amap = AndroidAmapDayNightSource(this),
         ).apply {
             configure(
                 mode = AirPlayPersistence.loadCarPlayNightMode(this@AndroidAutoActivity),

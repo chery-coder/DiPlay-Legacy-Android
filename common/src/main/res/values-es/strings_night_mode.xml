@@ -6,6 +6,8 @@
     <string name="carplay_night_day">Siempre de día</string>
     <string name="carplay_night_night">Siempre de noche</string>
     <string name="carplay_night_schedule">Programado</string>
+    <string name="carplay_night_amap">Seguir a Amap Auto</string>
+    <string name="carplay_night_amap_hint">Escucha las emisiones día/noche de Amap Auto para cambiar automáticamente; sigue Android hasta recibir el primer aviso.</string>
     <string name="carplay_night_start">Inicio del modo noche</string>
     <string name="carplay_night_end">Fin del modo noche</string>
     <string name="carplay_night_schedule_hint">Usa la hora local de la unidad. El inicio y el fin deben ser distintos; se admiten periodos que cruzan la medianoche.</string>
