@@ -1,5 +1,6 @@
 package com.shilapi.xcertplay
 
+import com.shilapi.xcertplay.network.WirelessStartupFailure
 import com.shilapi.xcertplay.network.WirelessStartupPolicy
 
 internal class WirelessStartupRetryBudget {
@@ -7,16 +8,25 @@ internal class WirelessStartupRetryBudget {
         private set
     private var frameSession: Any? = null
     private var firstFrameMillis = 0L
+    private var wirelessVideo = false
+    private var recoveringWirelessVideo = false
 
-    fun nextDelayMillis(): Long? {
+    fun nextDelayMillis(failure: WirelessStartupFailure): Long? {
         if (retries >= WirelessStartupPolicy.MAX_STARTUP_RETRIES) return null
-        return (2_000L * (1L shl retries++)).coerceAtMost(30_000L)
+        // GitHub #1: after a working session, a phone rejoining the AP can
+        // miss an entire 30 s window while the listener is down. Keep the
+        // full listen window and retry count, shorten only the idle gaps.
+        val cap = if (recoveringWirelessVideo && failure == WirelessStartupFailure.FIRST_TCP_TIMEOUT)
+            10_000L else 30_000L
+        return (2_000L * (1L shl retries++)).coerceAtMost(cap)
     }
 
-    fun firstFrame(session: Any, nowMillis: Long): Boolean {
+    fun firstFrame(session: Any, nowMillis: Long, wireless: Boolean): Boolean {
         if (frameSession === session) return false
         frameSession = session
         firstFrameMillis = nowMillis
+        wirelessVideo = wireless
+        recoveringWirelessVideo = false
         return true
     }
 
@@ -43,10 +53,17 @@ internal class WirelessStartupRetryBudget {
     fun disconnected(nowMillis: Long): Boolean {
         val stable = frameSession != null &&
             nowMillis - firstFrameMillis >= WirelessStartupPolicy.STABLE_SESSION_MILLIS
+        // Both teardown callbacks and the subsequent stack restart can
+        // report the same loss. Only a session with video changes the mode.
+        if (frameSession != null) recoveringWirelessVideo = stable && wirelessVideo
         frameSession = null
         if (stable) retries = 0
         return stable
     }
 
-    fun manualRetry() { retries = 0; frameSession = null }
+    fun manualRetry() {
+        retries = 0
+        frameSession = null
+        recoveringWirelessVideo = false
+    }
 }

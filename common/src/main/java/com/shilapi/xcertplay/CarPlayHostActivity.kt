@@ -5119,7 +5119,7 @@ class CarPlayHostActivity : ComponentActivity() {
                         activeScreenStreamTypes.add(SCREEN_TYPE_MAIN)
                         updateDebugOverlays()
                     }
-                    if (!startupRetryBudget.firstFrame(session, android.os.SystemClock.elapsedRealtime())) return@runOnUiThread
+                    if (!startupRetryBudget.firstFrame(session, android.os.SystemClock.elapsedRealtime(), wirelessEnabled)) return@runOnUiThread
                     // Issue #290: a session showing its first frame breaks
                     // the failure streak — the phone did connect in between,
                     // so any later failures start a new streak and the prompt
@@ -6247,7 +6247,7 @@ class CarPlayHostActivity : ComponentActivity() {
             if (showPrompt) showWirelessRepairPrompt()
         }
         val startupDelay = if (startupFailure != null && startupFailure != WirelessStartupFailure.HOTSPOT_CONFIGURATION)
-            startupRetryBudget.nextDelayMillis() else null
+            startupRetryBudget.nextDelayMillis(startupFailure) else null
         if (startupFailure != null && startupDelay == null) {
             startupRetryStopped = true
             startupRetryButton?.visibility = View.VISIBLE
