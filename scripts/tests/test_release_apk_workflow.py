@@ -129,6 +129,17 @@ class ReleaseApkWorkflowTest(unittest.TestCase):
 
 
 class ArtifactTests(unittest.TestCase):
+    def test_prefer_provisioned_build_tools_over_newer_runner_installations(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(os, "environ", {"ANDROID_HOME": folder}):
+            for version in ("34.0.0", "36.0.0", "35.0.0"):
+                tools = Path(folder) / "build-tools" / version
+                (tools / "lib").mkdir(parents=True)
+                (tools / "lib/apksigner.jar").touch()
+                (tools / ("aapt.exe" if os.name == "nt" else "aapt")).touch()
+                self.assertEqual(version, verifier.tools_directory().name)
+            (tools / "lib/apksigner.jar").unlink()
+            self.assertEqual("36.0.0", verifier.tools_directory().name)
+
     def test_digest_and_filename_must_match(self):
         with tempfile.TemporaryDirectory() as folder:
             apk = Path(folder) / "fixture.apk"
@@ -146,6 +157,11 @@ class ArtifactTests(unittest.TestCase):
         for old in expected:
             run.return_value = info.replace(old, "bad")
             with self.assertRaisesRegex(ValueError, "package/version"):
+                verifier.check_package("example.apk", expected)
+        line = f"Signer #1 certificate SHA-256 digest: {verifier.SIGNER}"
+        for invalid in ("", f"{line}\n{line}"):
+            run.side_effect = [info, invalid]
+            with self.assertRaisesRegex(ValueError, "one APK signer"):
                 verifier.check_package("example.apk", expected)
         for fingerprint in ("0" * 64, verifier.SIGNER):
             run.side_effect = [info, f"Signer #1 certificate SHA-256 digest: {fingerprint}"]

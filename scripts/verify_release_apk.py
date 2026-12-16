@@ -81,11 +81,15 @@ def tools_directory():
                and (d / ("aapt.exe" if os.name == "nt" else "aapt")).is_file()]
     if not choices:
         raise ValueError("Android Build Tools with aapt and apksigner required")
-    return max(choices, key=lambda d: tuple(map(int, d.name.split("."))))
+    # Both release workflows provision 35.0.0. Do not silently switch to the newest
+    # apksigner installed on a hosted runner: its certificate output can differ.
+    pinned = next((d for d in choices if d.name == "35.0.0"), None)
+    return pinned or max(choices, key=lambda d: tuple(map(int, d.name.split("."))))
 
 
 def check_package(apk, expected):
     tools = tools_directory()
+    print("Android Build Tools:", tools.name)
     aapt = tools / ("aapt.exe" if os.name == "nt" else "aapt")
     info = run(aapt, "dump", "badging", apk)
     package = next((line for line in info.splitlines() if line.startswith("package:")), "")
@@ -97,7 +101,9 @@ def check_package(apk, expected):
     certs = run(java if java.is_file() else shutil.which("java") or "java", "-jar",
                 tools / "lib/apksigner.jar", "verify", "--min-sdk-version", "17", "--print-certs", apk)
     fingerprints = re.findall(r"(?mi)^Signer #\d+ certificate SHA-256 digest:\s*([0-9a-f]+)", certs)
-    if [s.lower() for s in fingerprints] != [SIGNER]:
+    if len(fingerprints) != 1:
+        raise ValueError(f"Expected one APK signer fingerprint, parsed {len(fingerprints)} using {tools.name}")
+    if fingerprints[0].lower() != SIGNER:
         raise ValueError("Unexpected APK signer")
     print("Package/version and release signing certificate verified:", *actual)
 
