@@ -243,15 +243,13 @@ class HostapdHotspotManager(
                 procCheck.exitCode == null -> null
                 else -> procCheck.success
             }
-            val logStat = RootShell.run("ls -l ${HostapdConfig.HOSTAPD_LOG_PATH} 2>/dev/null", 3_000)
-            val logBytes = logStat.output.trim().split(Regex("\\s+")).getOrNull(4)?.toLongOrNull()
+            val logStat = RootShell.run(HostapdConfig.logSizeProbeScript(), 3_000)
+            val logBytes = if (logStat.success) HostapdConfig.parseLogSizeProbe(logStat.output) else "unknown"
             // `tail` does not exist on minimal ROMs (issue #308): read the
             // whole log (it is truncated fresh at every launch) and keep its
             // end, where hostapd puts the failure.
             val log = RootShell.run("cat ${HostapdConfig.HOSTAPD_LOG_PATH} 2>/dev/null", 5_000)
-            // Issue #337: on the reporter's unit every launch dies within 1s
-            // AND hapd.log is missing (not empty) — the daemon never got far
-            // enough to write a byte, so the -B evidence cannot say why.
+            // Issue #337: launches can die within 1s without useful output in hapd.log.
             // Run the same binary once in the foreground and capture its own
             // words and exit code: a config error, a driver error, or an unwritable log
             // directory all print here. Bounded to ~2s, killed afterwards,
@@ -282,7 +280,7 @@ class HostapdHotspotManager(
                 append("; launchOk=").append(launched.success)
                 append("; launchExit=").append(launched.exitCode ?: "none")
                 append("; launchOut=").append(launched.output.trim().replace('\n', ' ').take(200))
-                append("; hapdBytes=").append(logBytes ?: "missing")
+                append("; hapdBytes=").append(logBytes)
                 append("; hapd.log=").append(log.output.trim().replace('\n', ' ').takeLast(300))
                 if (fgProbe.isNotEmpty()) append("; fgProbe=").append(fgProbe)
             }

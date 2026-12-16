@@ -180,6 +180,36 @@ object HostapdConfig {
             .firstOrNull { it.isNotEmpty() && it.all { c -> c.isDigit() } }
             ?.toIntOrNull()
 
+    /** Check existence and emptiness even on old ROMs without stat or wc (IKVWMF). */
+    fun logSizeProbeScript(): String =
+        "if [ ! -e $HOSTAPD_LOG_PATH ]; then echo HAPD_MISSING; " +
+            "elif [ ! -f $HOSTAPD_LOG_PATH ]; then echo HAPD_UNKNOWN; " +
+            "elif [ ! -s $HOSTAPD_LOG_PATH ]; then echo HAPD_EMPTY; " +
+            "else ls -l $HOSTAPD_LOG_PATH 2>/dev/null; fi"
+
+    /** Only an explicit missing marker proves absence. Never pass shell noise to diagnostics. */
+    fun parseLogSizeProbe(output: String): String {
+        for (line in output.lineSequence().map { it.trim() }) {
+            when (line) {
+                "HAPD_MISSING" -> return "missing"
+                "HAPD_EMPTY" -> return "0"
+                "HAPD_UNKNOWN" -> return "unknown"
+            }
+            if (!line.startsWith("-") || !line.endsWith(HOSTAPD_LOG_PATH)) continue
+            val fields = line.split(Regex("\\s+"))
+            if (fields.last() != HOSTAPD_LOG_PATH) continue
+            val bytes = when {
+                // Android 4.2 toolbox omits the link count before owner/group.
+                fields.size == 7 -> fields[3]
+                // toybox uses YYYY-MM-DD and BusyBox can use a month and day.
+                fields.size in 8..9 && fields[1].toLongOrNull() != null -> fields[4]
+                else -> continue
+            }.toLongOrNull()
+            if (bytes != null && bytes >= 0) return bytes.toString()
+        }
+        return "unknown"
+    }
+
     /**
      * Issue #337: the `ps` line for one pid, if present. Android
      * toolbox/toybox `ps` puts the pid in column 2, busybox in column 1 —

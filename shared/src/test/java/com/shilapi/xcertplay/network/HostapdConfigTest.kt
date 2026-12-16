@@ -221,6 +221,26 @@ class HostapdConfigTest {
         assertNull(HostapdConfig.parseLaunchedPid("pid=1234\n"))
     }
 
+    @Test fun logSizeProbeDistinguishesMissingEmptyAndUnknown() {
+        assertEquals("missing", HostapdConfig.parseLogSizeProbe("su: warning\nHAPD_MISSING\n"))
+        assertEquals("0", HostapdConfig.parseLogSizeProbe("HAPD_EMPTY\n"))
+        assertEquals("unknown", HostapdConfig.parseLogSizeProbe("HAPD_UNKNOWN\n"))
+        assertEquals("unknown", HostapdConfig.parseLogSizeProbe(""))
+        assertEquals("unknown", HostapdConfig.parseLogSizeProbe("ls: permission denied"))
+        assertEquals("unknown", HostapdConfig.parseLogSizeProbe("-rw------- 1 root root 234 Mar 3 12:17 /other.log"))
+    }
+
+    @Test fun logSizeProbeReadsAndroidToolboxToyboxAndBusyboxListings() {
+        val path = HostapdConfig.HOSTAPD_LOG_PATH
+        val toolbox = "-rw-rw---- root     wifi          137 2026-12-15 22:10 $path"
+        val toybox = "-rw-rw---- 1 root wifi 512 2026-12-15 22:10 $path"
+        val busybox = "-rw-rw----    1 0 1010 943 Dec 15 22:10 $path"
+        assertEquals("137", HostapdConfig.parseLogSizeProbe("su: warning\n$toolbox\n"))
+        assertEquals("512", HostapdConfig.parseLogSizeProbe(toybox))
+        assertEquals("943", HostapdConfig.parseLogSizeProbe(busybox))
+        assertEquals("unknown", HostapdConfig.parseLogSizeProbe(toolbox.replace("137", "?")))
+    }
+
     @Test fun psLineForPidAcceptsBothPidColumnsAndRejectsSubstrings() {
         val toybox = "USER     PID   PPID  NAME\nroot     101   1     /system/bin/hostapd\n"
         val busybox = "PID   USER  VSZ   STAT  COMMAND\n101   root  1234  S     /system/bin/hostapd\n"
