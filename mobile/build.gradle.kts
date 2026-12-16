@@ -27,8 +27,6 @@ val localProperties = Properties().apply {
 }
 val localAuthenticationAssets = providers.environmentVariable("DIPLAY_AUTH_ASSETS_DIR")
     .orNull?.let { file(it).canonicalFile }
-    ?: rootProject.file(".private/runtime-assets").takeIf { it.isDirectory }?.canonicalFile
-    ?: rootProject.file("auth-assets").takeIf { it.isDirectory }?.canonicalFile
 
 // Optional local-only OpenHC identity directory (never committed to git).
 val localOpenHcIdentityDir = providers.environmentVariable("OPENHC_IDENTITY_DIR")
@@ -47,6 +45,40 @@ val localIccoaSdkDir = providers.environmentVariable("ICCOA_SDK_DIR")
     ?: rootProject.file("auth-assets/iccoa").takeIf { it.isDirectory }?.canonicalFile
     ?: rootProject.file(".private/iccoa").takeIf { it.isDirectory }?.canonicalFile
 
+// Normal debug runs must stay clean even on the maintainer's signing machine.
+// Keep the car-test task compatible, and support IDE/instrumentation via an explicit opt-in.
+val standaloneDebug = providers.gradleProperty("diplay.standaloneDebug").orNull == "true" ||
+    gradle.startParameter.taskNames.any { it.substringAfterLast(':') == "assembleStandaloneDebug" }
+
+abstract class PrepareRuntimeAssets : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val mfi: ConfigurableFileCollection
+    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val openHc: ConfigurableFileCollection
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+    @get:javax.inject.Inject abstract val fileOps: FileSystemOperations
+
+    @TaskAction fun prepare() {
+        fileOps.sync {
+            from(mfi) { into("offline-mfi") }
+            from(openHc)
+            into(outputDir)
+        }
+    }
+}
+
+androidComponents.onVariants { variant ->
+    if (variant.buildType == "release" || standaloneDebug) {
+        val prepare = tasks.register<PrepareRuntimeAssets>("prepare${variant.name.replaceFirstChar { it.uppercase() }}RuntimeAssets") {
+            localAuthenticationAssets?.let { root ->
+                mfi.from(root.resolve("offline-mfi/identity.pk8"), root.resolve("offline-mfi/certificate.p7b"))
+            }
+            localOpenHcIdentityDir?.resolve("openhc-identity.json")?.takeIf { it.isFile }?.let { openHc.from(it) }
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(prepare, PrepareRuntimeAssets::outputDir)
+    }
+}
+
 android {
     namespace = "com.shilapi.xcertplay"
     testBuildType = providers.gradleProperty("legacyInstrumentationBuildType").getOrElse("debug")
@@ -61,14 +93,12 @@ android {
         multiDexEnabled = true
         multiDexKeepProguard = file("multidex-config.pro")
         testInstrumentationRunner = "com.shilapi.xcertplay.T3LegacyInstrumentation"
-        versionCode = 174
-        versionName = "0.4.16"
+        versionCode = 175
+        versionName = "0.4.17"
 
     }
 
 
-    localAuthenticationAssets?.let { sourceSets.getByName("main").assets.srcDir(it) }
-    localOpenHcIdentityDir?.takeIf { it.isDirectory }?.let { sourceSets.getByName("main").assets.srcDir(it) }
 
     signingConfigs {
         create("release") {
@@ -178,33 +208,20 @@ tasks.matching { it.name == "validateSigningRelease" }.configureEach {
     dependsOn(verifyReleaseSigningIdentity)
 }
 // No implicit import. Only explicitly selected local runtime assets are allowed.
-val credentialAssets = files(android.sourceSets.flatMap { source ->
-    source.assets.directories.map { directory ->
-        fileTree(directory) {
-            include("**/offline-mfi/**", "**/openhc-identity.json", "**/icar-sdk.dex",
-                "**/*.pk8", "**/*.p7b", "**/*.key",
-                "**/*.pem", "**/*.p12", "**/*.pfx", "**/*.jks", "**/*.keystore")
-        }
+val credentialAssets = files(listOf("main", "debug", "release").map { file("src/$it/assets") }.map { directory ->
+    fileTree(directory) {
+        include("**/offline-mfi/**", "**/openhc-identity.json", "**/icar-sdk.dex",
+            "**/*.pk8", "**/*.p7b", "**/*.key", "**/*.pem", "**/*.p12",
+            "**/*.pfx", "**/*.jks", "**/*.keystore")
     }
 })
 val rejectBundledCredentials by tasks.registering {
     group = "verification"
     description = "Reject unexpected credential files in APK assets."
     val filesToCheck = credentialAssets
-    val allowedMfi = localAuthenticationAssets?.let { dir ->
-        listOf("identity.pk8", "certificate.p7b").map { dir.resolve("offline-mfi/$it").canonicalFile }.toSet()
-    } ?: emptySet()
-    val allowedOpenHc = localOpenHcIdentityDir?.takeIf { it.isDirectory }?.let { dir ->
-        dir.resolve("openhc-identity.json").takeIf { it.isFile }?.canonicalFile?.let { setOf(it) }
-    } ?: emptySet()
-    val allowedIccoa = localIccoaSdkDir?.takeIf { it.isDirectory }?.let { dir ->
-        dir.resolve("icar-sdk.dex").takeIf { it.isFile }?.canonicalFile?.let { setOf(it) }
-    } ?: emptySet()
-    val allowed = allowedMfi + allowedOpenHc + allowedIccoa
     inputs.files(filesToCheck)
     doLast {
-        check(allowedMfi.all { it.isFile }) { "Explicit local authentication assets are incomplete" }
-        val unexpected = filesToCheck.files.filter { it.canonicalFile !in allowed }
+        val unexpected = filesToCheck.files
         check(unexpected.isEmpty()) { "Unexpected credential files in APK assets: $unexpected" }
     }
 }
@@ -235,6 +252,8 @@ val verifyStandaloneAuthentication by tasks.registering(JavaExec::class) {
     localAuthenticationAssets?.let { args(it.resolve("offline-mfi").absolutePath) }
 }
 tasks.named("preBuild") { mustRunAfter(verifyStandaloneAuthentication) }
+tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(verifyStandaloneAuthentication) }
+if (standaloneDebug) tasks.matching { it.name == "preDebugBuild" }.configureEach { dependsOn(verifyStandaloneAuthentication) }
 tasks.register("assembleStandaloneDebug") {
     group = "build"
     description = "Build a standalone car-test APK with explicitly provisioned authentication."
@@ -375,7 +394,7 @@ fun registerInjectIccoaDexTask(taskName: String, variantDir: String, isReleaseVa
                 }
 
                 // zipalign
-                val alignProc = ProcessBuilder(zipalignBin.absolutePath, "-p", "-f", "4", tmpInjected.absolutePath, tmpAligned.absolutePath).inheritIO().start()
+                val alignProc = ProcessBuilder(zipalignBin.absolutePath, "-P", "16", "-f", "4", tmpInjected.absolutePath, tmpAligned.absolutePath).inheritIO().start()
                 val alignExit = alignProc.waitFor()
                 check(alignExit == 0) { "zipalign failed with exit code $alignExit" }
 
@@ -401,7 +420,7 @@ val injectIccoaDexDebug = registerInjectIccoaDexTask("injectIccoaDexDebug", "deb
 val injectIccoaDexRelease = registerInjectIccoaDexTask("injectIccoaDexRelease", "release", isReleaseVariant = true)
 
 afterEvaluate {
-    tasks.matching {
+    if (standaloneDebug) tasks.matching {
         it.name in setOf("assembleDebug", "assembleStandaloneDebug")
     }.configureEach { finalizedBy(injectIccoaDexDebug) }
 

@@ -23,6 +23,8 @@ class DiPlayLegacyUpdateTlsTest {
         assertNotNull("HTTPS metadata fetch returned no newer release", release)
         val tag = release!!.javaClass.getMethod("getTag").invoke(release) as String
         Log.i("DiPlayTlsTest", "Found verified release tag $tag")
-        assertTrue(tag.startsWith("v0.2."))
+        assertTrue(tag.matches(Regex("v[0-9]+[.][0-9]+[.][0-9]+")))
+        assertTrue(type.getMethod("newerVersion", String::class.java, String::class.java)
+            .invoke(client, tag, "0.2.43") == true)
     }
 }

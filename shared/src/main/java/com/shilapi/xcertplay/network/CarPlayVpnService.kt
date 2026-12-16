@@ -81,6 +81,8 @@ class CarPlayVpnService : VpnService() {
      */
     private var wiredBonjour: CarPlayBonjour? = null
     private var attachGeneration = 0
+    // A late USB teardown must never detach the next phone's listener on this reused service.
+    private var wiredOwner: NcmUsbBridge? = null
     @Volatile var lastAttachFailure: String? = null
         private set
     /**
@@ -141,6 +143,7 @@ class CarPlayVpnService : VpnService() {
         active.set(true)
         val generation = ++attachGeneration
         lastAttachFailure = null
+        wiredOwner = ncm
         var attachStage = "VPN configuration"
         return try {
             val address = InetAddress.getByName(linkLocal)
@@ -358,6 +361,7 @@ class CarPlayVpnService : VpnService() {
         active.set(true)
         val generation = ++attachGeneration
         lastAttachFailure = null
+        wiredOwner = ncm
         var attachStage = "Userspace lwIP setup"
         return try {
             val address = InetAddress.getByName(linkLocal)
@@ -479,6 +483,11 @@ class CarPlayVpnService : VpnService() {
     fun detach(isAborted: Boolean = false) {
         if (isAborted) markWiredAborted()
         releaseLocked()
+    }
+
+    @Synchronized
+    fun detachWired(owner: NcmUsbBridge, isAborted: Boolean = false) {
+        if (wiredOwner === owner) detach(isAborted)
     }
 
     @Synchronized
@@ -801,6 +810,7 @@ class CarPlayVpnService : VpnService() {
         attachGeneration += 1
         active.set(false)
         attachment = null
+        wiredOwner = null
         serverSocket?.close()
         serverSocket = null
         additionalServers.forEach { it.close() }

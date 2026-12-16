@@ -179,9 +179,10 @@ class AapProjectionController(
     private var session: AapSession? = null
     @Volatile
     private var stopping = false
+    @Volatile
     private var worker: Thread? = null
+    private var surfaceDetached = false
     private var server: ServerSocket? = null
-    private var surface: Surface? = null
     private var transport: AapTransport? = null
 
     /** Single thread for sends that start on the UI thread; see [sendFromUi]. */
@@ -241,13 +242,19 @@ class AapProjectionController(
                     throw e
                 }
             }
-            server = socket
+            synchronized(this) {
+                if (!isCurrentWorker()) {
+                    socket.close()
+                    return@startWorker
+                }
+                server = socket
+            }
             notify(say(R.string.aa_status_listening, port))
-            while (!stopping) {
+            while (isCurrentWorker()) {
                 val accepted = TcpTransport.accept(socket, timeoutMillis = 2_000) ?: continue
                 notify(say(R.string.aa_status_phone_connected, accepted.remote().orEmpty()))
                 serve(accepted)
-                if (!stopping) notify(say(R.string.aa_status_disconnected_waiting))
+                if (isCurrentWorker()) notify(say(R.string.aa_status_disconnected_waiting))
             }
         }
     }
@@ -307,38 +314,65 @@ class AapProjectionController(
 
     /** Serves one already-open transport. Exposed so the USB path can reuse everything below. */
     fun serve(existing: AapTransport) {
-        transport = existing
-        val created = AapSession(
-            transport = existing,
-            identity = identity,
-            services = services,
-            log = { note(it) },
-        ).apply { listener = this@AapProjectionController.sessionListener }
-        session = created
-        notify(say(R.string.aa_status_negotiating))
-        if (!created.connect()) {
-            // connect() already logged the reason; the UI only needs to know it failed.
-            notify(say(R.string.aa_status_negotiation_failed))
-            listener.onEnded(lastFailure)
-            session = null
-            return
+        val created = synchronized(this) {
+            // A slow USB open or TCP dial can return after retry has already replaced its worker.
+            if (stopping || (worker != null && !isCurrentWorker())) {
+                existing.close()
+                return
+            }
+            decoder.beginSession()
+            dataFrames = 0
+            transport = existing
+            AapSession(
+                transport = existing,
+                identity = identity,
+                services = services,
+                log = { note(it) },
+            ).also {
+                it.listener = sessionListener
+                session = it
+            }
         }
-        notify(say(R.string.aa_status_waiting_projection))
-        while (!stopping && created.pump()) {
-            // pump dispatches into the session listener below.
+        notify(say(R.string.aa_status_negotiating))
+        val connected = created.connect()
+        if (connected && session === created) {
+            notify(say(R.string.aa_status_waiting_projection))
+            while (session === created && created.pump()) {
+                // pump dispatches into the session listener below.
+            }
         }
         created.close()
-        session = null
-        decoder.release()
-        microphone.stop()
-        stopAllAudio()
-        notify(say(R.string.aa_status_session_ended, lastFailure))
-        listener.onEnded(lastFailure)
+        synchronized(this) {
+            if (session !== created) return
+            session = null
+            transport = null
+            decoder.endSession()
+            microphone.stop()
+            stopAllAudio()
+            if (connected) {
+                notify(say(R.string.aa_status_session_ended, lastFailure))
+            } else {
+                notify(say(R.string.aa_status_negotiation_failed))
+            }
+            listener.onEnded(lastFailure)
+        }
     }
 
     fun setSurface(surface: Surface?) {
-        this.surface = surface
-        if (surface != null) decoder.setSurface(surface, videoWidth, videoHeight) else decoder.reset()
+        if (surface == null) {
+            surfaceDetached = true
+            decoder.detachSurface()
+            return
+        }
+        decoder.setSurface(surface, videoWidth, videoHeight)
+        if (surfaceDetached && surface.isValid) {
+            surfaceDetached = false
+            if (isRunning && decoder.running) {
+                sendFromUi("surface recovery") { target ->
+                    target.sendVideoFocus(AapMediaMessages.VideoFocusMode.PROJECTED)
+                }
+            }
+        }
     }
 
     /** Sends a touch in **video** coordinates; the activity has already removed the letterbox. */
@@ -432,16 +466,22 @@ class AapProjectionController(
         }
     }
 
+    @Synchronized
     fun stop() {
         stopping = true
+        val previous = session
+        session = null
+        previous?.listener = null
         browserCastTarget?.let { com.shilapi.xcertplay.browsercast.BrowserCastHub.unregisterTarget(it) }
         browserCastTarget = null
         runCatching { server?.close() }
+        server = null
         runCatching { transport?.close() }
-        session?.close()
+        transport = null
+        previous?.close()
         worker?.interrupt()
         worker = null
-        decoder.release()
+        decoder.endSession()
         microphone.stop()
         stopAllAudio()
     }
@@ -535,7 +575,7 @@ class AapProjectionController(
                 videoWidth = resolution.width
                 videoHeight = resolution.height
                 note("video START $start at ${resolution.width}x${resolution.height}")
-                surface?.let { decoder.setSurface(it, videoWidth, videoHeight) }
+                decoder.setVideoSize(videoWidth, videoHeight)
                 listener.onVideoSize(videoWidth, videoHeight)
                 notify(say(R.string.aa_status_video_size, resolution.width, resolution.height))
                 // The phone asked for focus by now in most builds; answering here as well is
@@ -817,21 +857,25 @@ class AapProjectionController(
     var lastFailure: String = context.getString(R.string.aa_status_not_connected)
         private set
 
+    private fun isCurrentWorker() = !stopping && worker === Thread.currentThread()
+
+    @Synchronized
     private fun startWorker(name: String, body: () -> Unit) {
         stop()
         stopping = false
         worker = Thread({
             try {
-                body()
+                if (isCurrentWorker()) body()
             } catch (e: Exception) {
-                note("worker failed: ${e.message}")
-                lastFailure = e.message ?: context.getString(R.string.aa_error_connect_failed)
-                listener.onEnded(lastFailure)
+                synchronized(this) {
+                    if (!isCurrentWorker()) return@Thread
+                    note("worker failed: ${e.message}")
+                    lastFailure = e.message ?: context.getString(R.string.aa_error_connect_failed)
+                    listener.onEnded(lastFailure)
+                }
             }
-        }, name).apply {
-            isDaemon = true
-            start()
-        }
+        }, name).apply { isDaemon = true }
+        worker?.start()
     }
 
     private fun notify(text: String) {

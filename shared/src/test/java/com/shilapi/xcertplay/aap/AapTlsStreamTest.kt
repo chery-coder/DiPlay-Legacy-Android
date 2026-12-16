@@ -12,6 +12,26 @@ import org.junit.Test
 
 class AapTlsStreamTest {
 
+    @Test
+    fun legacyTrustManagerCapturesEitherPeerAndUsesOnlyApi17Types() {
+        val trust = CapturingTrustManager()
+        assertEquals(Any::class.java, trust.javaClass.superclass)
+        val phone = HeadUnitCertificate.generate(commonName = "phone")
+        val headUnit = HeadUnitCertificate.generate(commonName = "head unit")
+        trust.checkServerTrusted(arrayOf(phone.certificate), "RSA")
+        assertEquals(phone.fingerprint, HeadUnitCertificate.fingerprintOf(checkNotNull(trust.seen)))
+        trust.checkClientTrusted(arrayOf(headUnit.certificate), "RSA")
+        assertEquals(headUnit.fingerprint, HeadUnitCertificate.fingerprintOf(checkNotNull(trust.seen)))
+        for (sdk in listOf(17, 19)) {
+            val context = aapTlsContext(sdk)
+            context.init(null, arrayOf(trust), null)
+            val engine = context.createSSLEngine()
+            engine.enabledProtocols = arrayOf("TLSv1.2")
+            engine.enabledCipherSuites = AA_CIPHER_SUITES
+            assertTrue(engine.enabledCipherSuites.toList().containsAll(AA_CIPHER_SUITES.toList()))
+        }
+    }
+
     private class Wired(
         val tls: AapTlsStream,
         val phone: SimulatedPhone,

@@ -167,5 +167,32 @@ class DiPlayUpdateClientTest {
                 .put("browser_download_url", prefix + shaName))
         })
     }.toString()
-}
+    @Test fun cancellationStopsBeforeNextSourceIncludingChecksumFallback() {
+        val request = UpdateDownload()
+        var attempts = 0
+        val result = runCatching {
+            DiPlayUpdateClient.trySources(listOf("origin", "relay")) {
+                request.checkOpen()
+                attempts++
+                request.cancel()
+                request.checkOpen()
+            }
+        }
+        assertTrue(result.exceptionOrNull() is java.util.concurrent.CancellationException)
+        assertEquals(1, attempts)
+        val recovered = DiPlayUpdateClient.trySources(listOf("first", "second")) {
+            if (it == "first") throw java.net.SocketTimeoutException()
+            it
+        }
+        assertEquals("second", recovered)
+    }
 
+    @Test fun cancellingInterruptsActiveConnectionEvenBeforeFirstProgress() {
+        val request = UpdateDownload()
+        val connection = org.mockito.Mockito.mock(javax.net.ssl.HttpsURLConnection::class.java)
+        request.watch(connection)
+        request.cancel()
+        org.mockito.Mockito.verify(connection, org.mockito.Mockito.timeout(2000)).disconnect()
+        assertTrue(runCatching { request.checkOpen() }.isFailure)
+    }
+}

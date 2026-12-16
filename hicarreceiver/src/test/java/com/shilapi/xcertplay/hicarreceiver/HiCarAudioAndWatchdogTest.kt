@@ -6,12 +6,135 @@
 package com.shilapi.xcertplay.hicarreceiver
 
 import android.view.KeyEvent
+import io.github.gcbond.openhc.core.dmsdp.audio.AudioRoute
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HiCarAudioAndWatchdogTest {
+
+    @Test
+    fun decodedOutputUsesActualFormatFocusAndBorrowedPcmSlice() {
+        var requests = 0
+        var open = true
+        val router = HiCarAudioRouter(onRequestMediaFocus = { requests++; true })
+        val configs = mutableListOf<HiCarAudioConfig>()
+        val forwarded = mutableListOf<ByteArray>()
+        val output = HiCarPcmOutput(
+            AudioRoute.MEDIA, router, 3, { configs.add(it) },
+            { channel, data, offset, length ->
+                assertEquals(HiCarAudioChannel.MEDIA, channel)
+                assertEquals(configs.last(), router.configFor(channel))
+                forwarded.add(data.copyOfRange(offset, offset + length))
+            },
+            { open },
+        )
+        // A reused decoder buffer can contain unrelated non-zero bytes outside the valid region.
+        val pcm = byteArrayOf(99, 0, 0, 1, 2, 3, 4, 99)
+        output.onPcm(44_100, 1, pcm, 1, 2)
+        assertEquals(0, requests)
+        assertEquals(0f, output.gain(), 0f)
+        assertTrue(forwarded.isEmpty())
+        output.onPcm(44_100, 1, pcm, 3, 2)
+        assertEquals(1f, output.gain(), 0f)
+        assertArrayEquals(byteArrayOf(1, 2), forwarded.single())
+        router.setDucking(true)
+        assertEquals(0.25f, output.gain(), 0f)
+        router.setMuted(true)
+        output.onPcm(44_100, 1, pcm, 3, 2)
+        assertEquals(0f, output.gain(), 0f)
+        assertEquals(1, forwarded.size)
+        router.setDucking(false)
+        router.setMuted(false)
+        output.onPcm(48_000, 2, pcm, 3, 4)
+        assertEquals(1f, output.gain(), 0f)
+        assertArrayEquals(byteArrayOf(1, 2, 3, 4), forwarded.last())
+        open = false
+        output.onPcm(48_000, 2, pcm, 3, 4)
+        assertEquals(2, forwarded.size)
+        assertEquals(1, requests)
+        assertEquals(2L, router.stats().mediaChunks)
+        assertEquals(1L, router.stats().silentMediaChunks)
+        assertEquals(
+            listOf(HiCarAudioConfig(HiCarAudioChannel.MEDIA, 44_100, 1, 3),
+                HiCarAudioConfig(HiCarAudioChannel.MEDIA, 48_000, 2, 3)),
+            configs,
+        )
+    }
+
+    @Test
+    fun navigationRemainsAudibleAndPrivateTracksStayLocal() {
+        val router = HiCarAudioRouter()
+        router.setMuted(true)
+        router.setDucking(true)
+        val configs = mutableListOf<HiCarAudioConfig>()
+        val forwarded = mutableListOf<HiCarAudioChannel>()
+        for (route in listOf(AudioRoute.CALL, AudioRoute.VOICE, AudioRoute.RINGTONE, AudioRoute.NAVIGATION)) {
+            val output = HiCarPcmOutput(
+                route, router, 11, { configs.add(it) },
+                { channel, _, _, _ -> forwarded.add(channel) }, { true },
+            )
+            output.onPcm(16_000, 1, byteArrayOf(1, 2), 0, 2)
+            assertEquals(1f, output.gain(), 0f)
+        }
+        assertEquals(HiCarAudioConfig(HiCarAudioChannel.NAVIGATION, 16_000, 1, 11), configs.single())
+        assertEquals(HiCarAudioChannel.NAVIGATION, forwarded.single())
+        assertEquals(1L, router.stats().navigationChunks)
+        assertFalse(router.stats().mediaFocusHeld)
+    }
+
+    @Test
+    fun delayedMediaFocusIsNotRequestedForEachPacketAndIsReleasedWhenIdle() {
+        var now = 1L
+        var requests = 0
+        var abandoned = 0
+        val router = HiCarAudioRouter(
+            clockMs = { now },
+            onRequestMediaFocus = { requests++; false },
+            onAbandonMediaFocus = { abandoned++ },
+        )
+        val pcm = byteArrayOf(1, 2)
+        repeat(3) { assertFalse(router.onPcmPacket(HiCarAudioChannel.MEDIA, pcm)) }
+        assertEquals(1, requests)
+        assertEquals(0f, router.mediaGain(), 0f)
+        router.setMuted(false)
+        assertTrue(router.onPcmPacket(HiCarAudioChannel.MEDIA, pcm))
+        now += HiCarAudioRouter.DEFAULT_IDLE_RELEASE_MS
+        assertTrue(router.checkIdleFocusRelease())
+        assertFalse(router.checkIdleFocusRelease())
+        assertEquals(1, abandoned)
+        assertFalse(router.onPcmPacket(HiCarAudioChannel.MEDIA, pcm))
+        assertEquals(2, requests)
+        router.reset()
+        router.setMuted(false)
+        assertEquals(2, abandoned)
+        assertEquals(0f, router.mediaGain(), 0f)
+    }
+
+    @Test
+    fun frameArrivalDoesNotImplyRenderingAndRecoveryIsNotADrop() {
+        var now = 1_000L
+        val watchdog = HiCarVideoWatchdog(clockMs = { now })
+        watchdog.onFrameReceived()
+        watchdog.onProjectionStarted() // the main thread may process this after the first frame
+        assertTrue(watchdog.snapshot().firstFrameReceived)
+        assertEquals(1L, watchdog.snapshot().receivedFrames)
+        assertEquals(0L, watchdog.snapshot().renderedFrames)
+        watchdog.onFrameDropped()
+        watchdog.onFrameReceived()
+        watchdog.onFrameRendered()
+        now += HiCarVideoWatchdog.DEFAULT_STALL_TIMEOUT_MS
+        assertTrue(watchdog.checkStall {})
+        assertEquals(2L, watchdog.snapshot().receivedFrames)
+        assertEquals(1L, watchdog.snapshot().renderedFrames)
+        assertEquals(1L, watchdog.snapshot().droppedFrames)
+        watchdog.reset()
+        assertEquals(0L, watchdog.snapshot().receivedFrames)
+        assertEquals(0L, watchdog.snapshot().renderedFrames)
+        assertEquals(0L, watchdog.snapshot().droppedFrames)
+    }
 
     @Test
     fun audioRouterSeparatesChannelsAndUsesLazyMediaFocus() {

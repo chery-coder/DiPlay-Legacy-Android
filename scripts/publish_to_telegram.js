@@ -7,7 +7,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { execSync, spawnSync } = require('child_process');
+const { spawnSync } = require('child_process');
 
 // 读取本地私有配置（在 .gitignore 中忽略）
 let privateConfig = {};
@@ -135,95 +135,69 @@ function buildReleaseMessage(version) {
   return text;
 }
 
-// 4. 执行发送
-function publish() {
-  if (!BOT_TOKEN) {
-    console.warn('⚠️ 未检测到 TELEGRAM_BOT_TOKEN（请在环境变量或 .private/telegram.json 中配置），跳过 Telegram 推送。');
-    return;
-  }
-  const version = getVersion();
-  console.log(`📦 准备推送 DiPlay v${version} 至 Telegram 频道 [${CHAT_ID}]...`);
-
-  const proxyArgs = getCurlProxyArgs();
-  console.log(`🌐 代理配置: ${proxyArgs.length ? proxyArgs.join(' ') : '直连 (Direct)'}`);
-
-  const message = buildReleaseMessage(version);
-
-  // 1) 发送文本公告
-  console.log('📨 发送版本公告文本...');
-  const tmpJsonPath = path.resolve(__dirname, '../.tmp_tg_msg.json');
-  fs.writeFileSync(tmpJsonPath, JSON.stringify({
-    chat_id: CHAT_ID,
-    parse_mode: 'HTML',
-    text: message,
-    disable_web_page_preview: true
-  }), 'utf8');
-
-  const sendMsgArgs = [
-    ...proxyArgs,
-    '-s',
-    '-X', 'POST',
-    '-H', 'Content-Type: application/json; charset=utf-8',
-    `https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`,
-    '--data-binary', `@${tmpJsonPath}`
-  ];
-
-  const msgRes = spawnSync('curl.exe', sendMsgArgs, { encoding: 'utf8' });
+// 4. 正式发布默认同时发送两项。单项重试只补发缺失的公告或 APK。
+function deliver(method, args, proxyArgs) {
+  const response = spawnSync('curl.exe', [
+    ...proxyArgs, '-sS', '--connect-timeout', '30', '--max-time', '600',
+    '-X', 'POST', `https://api.telegram.org/bot${BOT_TOKEN}/${method}`, ...args
+  ], { encoding: 'utf8' });
+  if (response.status !== 0) throw new Error(`${method} 请求未完成，请核对频道后再重试`);
+  let body;
   try {
-    if (fs.existsSync(tmpJsonPath)) {
-      fs.unlinkSync(tmpJsonPath);
-    }
-  } catch (e) {}
-
-  let msgSuccess = false;
-  try {
-    const json = JSON.parse(msgRes.stdout);
-    if (json.ok) {
-      console.log(`✅ 版本公告已成功发送至频道 (Message ID: ${json.result.message_id})`);
-      msgSuccess = true;
-    } else {
-      console.error(`⚠️ 发送公告失败:`, json.description);
-    }
-  } catch (e) {
-    console.error(`⚠️ 解析公告返回失败:`, msgRes.stdout || msgRes.stderr);
+    body = JSON.parse(response.stdout);
+  } catch {
+    throw new Error(`${method} 响应格式异常，请先核对频道`);
   }
-
-  // 2) 发送 APK 附件（若文件存在且在 50MB 以内）
-  const apkPath = path.resolve(__dirname, `../DiPlay-v${version}-legacy-release.apk`);
-  if (fs.existsSync(apkPath)) {
-    const stats = fs.statSync(apkPath);
-    const sizeMb = (stats.size / (1024 * 1024)).toFixed(2);
-    console.log(`📤 发送 APK 附件 [${apkPath}] (${sizeMb} MB)...`);
-
-    const curlApkPath = apkPath.replace(/\\/g, '/');
-    const sendDocArgs = [
-      ...proxyArgs,
-      '-s',
-      '--connect-timeout', '30',
-      '--max-time', '600',
-      '-X', 'POST',
-      `https://api.telegram.org/bot${BOT_TOKEN}/sendDocument`,
-      '-F', `chat_id=${CHAT_ID}`,
-      '-F', `document=@${curlApkPath}`,
-      '-F', `caption=DiPlay-v${version}-legacy-release.apk (${sizeMb} MB)`
-    ];
-
-    const docRes = spawnSync('curl.exe', sendDocArgs, { encoding: 'utf8' });
-    try {
-      const json = JSON.parse(docRes.stdout);
-      if (json.ok) {
-        console.log(`✅ APK 附件已成功上传至频道 (Message ID: ${json.result.message_id})`);
-      } else {
-        console.error(`⚠️ 上传 APK 附件失败:`, json.description);
-      }
-    } catch (e) {
-      console.error(`⚠️ 解析附件上传返回失败:`, docRes.stdout || docRes.stderr);
-    }
-  } else {
-    console.warn(`⚠️ 未找到 APK 文件 [${apkPath}]，跳过附件发送`);
+  const id = body.result?.message_id;
+  if (body.ok !== true || !Number.isSafeInteger(id) || id < 1) {
+    throw new Error(`${method} 未返回有效的 Message ID (${body.error_code || 'unknown'})`);
   }
-
-  console.log(`🎉 DiPlay v${version} Telegram 推送流程结束`);
+  console.log(`${method} Message ID ${id}`);
 }
 
-publish();
+function publish() {
+  if (!BOT_TOKEN) throw new Error('未检测到 TELEGRAM_BOT_TOKEN，请检查本地发布配置');
+  const only = process.env.TELEGRAM_ONLY || 'both';
+  if (!['both', 'announcement', 'apk'].includes(only)) throw new Error('无效的 TELEGRAM_ONLY');
+  const version = getVersion();
+  const apkPath = path.resolve(__dirname, `../DiPlay-v${version}-legacy-release.apk`);
+  if (!fs.existsSync(apkPath) || !fs.statSync(apkPath).size) throw new Error('缺少非空的正式 APK');
+  const proxyArgs = getCurlProxyArgs();
+  const failed = [];
+  if (only !== 'apk') {
+    const tmp = path.resolve(__dirname, `../.private/telegram-announcement-${process.pid}.json`);
+    try {
+      fs.mkdirSync(path.dirname(tmp), { recursive: true });
+      fs.writeFileSync(tmp, JSON.stringify({
+        chat_id: CHAT_ID, parse_mode: 'HTML', text: buildReleaseMessage(version), disable_web_page_preview: true
+      }), 'utf8');
+      deliver('sendMessage', ['-H', 'Content-Type: application/json; charset=utf-8', '--data-binary', `@${tmp}`], proxyArgs);
+    } catch (e) {
+      failed.push('announcement');
+      console.error(e.message);
+    } finally {
+      if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+    }
+  }
+  if (only !== 'announcement') {
+    const sizeMb = (fs.statSync(apkPath).size / (1024 * 1024)).toFixed(2);
+    try {
+      deliver('sendDocument', [
+        '-F', `chat_id=${CHAT_ID}`, '-F', `document=@${apkPath.replace(/\\/g, '/')}`,
+        '-F', `caption=DiPlay-v${version}-legacy-release.apk (${sizeMb} MB)`
+      ], proxyArgs);
+    } catch (e) {
+      failed.push('apk');
+      console.error(e.message);
+    }
+  }
+  if (failed.length) throw new Error(`请核对频道后补发缺失项。TELEGRAM_ONLY=${failed.length === 2 ? 'both' : failed[0]}`);
+  console.log(`DiPlay v${version} Telegram 发送成功 (${only})`);
+}
+
+try {
+  publish();
+} catch (e) {
+  console.error(e.message);
+  process.exitCode = 1;
+}

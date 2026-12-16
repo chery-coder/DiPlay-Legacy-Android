@@ -28,6 +28,10 @@ class AapVideoDecoder(
     private val onStallDetected: () -> Unit = {},
 ) {
 
+    /** Called after a frame is handed to the compositor, never on receipt of an input packet. */
+    var onFrameRendered: () -> Unit = {}
+    var onFrameDropped: () -> Unit = {}
+
     private var codec: MediaCodec? = null
     private var surface: Surface? = null
     private var width = 0
@@ -58,14 +62,20 @@ class AapVideoDecoder(
     @Synchronized
     fun setSurface(surface: Surface, width: Int, height: Int) {
         val changed = this.surface !== surface || this.width != width || this.height != height
-        if (!changed) return
-        release()
+        if (changed) releaseCodec()
         this.surface = surface
         this.width = width
         this.height = height
         // Retain existing SPS/PPS if already known so startIfReady() can immediately launch
         // the decoder without waiting for a new keyframe or going silent.
         startIfReady()
+    }
+
+    /** Update dimensions without resurrecting a surface detached on the UI thread. */
+    @Synchronized
+    fun setVideoSize(width: Int, height: Int) {
+        val attached = surface ?: return
+        setSurface(attached, width, height)
     }
 
     /** Feeds `CODEC_CONFIG`: Annex-B SPS and/or PPS. */
@@ -114,7 +124,7 @@ class AapVideoDecoder(
             if (newPps != null) pps = newPps
             if (codec != null && (spsChanged || ppsChanged)) {
                 log("codec config changed in-band (sps=${sps?.size ?: 0}B pps=${pps?.size ?: 0}B); reconfiguring decoder")
-                release()
+                releaseCodec()
                 startIfReady()
                 reconfigured = true
             } else if (codec == null) {
@@ -143,7 +153,7 @@ class AapVideoDecoder(
                 codec.dequeueInputBuffer(INPUT_TIMEOUT_US)
             } catch (e: IllegalStateException) {
                 log("decoder went away: ${e.message}")
-                release()
+                releaseCodec()
                 return
             }
             if (index >= 0) break
@@ -155,6 +165,7 @@ class AapVideoDecoder(
 
         if (index < 0) {
             dropped++
+            onFrameDropped()
             consecutiveDrops++
             if (consecutiveDrops >= CONSECUTIVE_DROP_RESET_THRESHOLD) {
                 log("decoder stalled ($consecutiveDrops consecutive drops), auto-resetting for keyframe recovery")
@@ -171,6 +182,7 @@ class AapVideoDecoder(
         if (length > buffer.capacity()) {
             log("frame of $length bytes does not fit the decoder buffer (${buffer.capacity()})")
             dropped++
+            onFrameDropped()
             codec.queueInputBuffer(index, 0, 0, presentationTimeUs, 0)
             return
         }
@@ -192,16 +204,47 @@ class AapVideoDecoder(
     /** Drops the decoder so the next frame reconfigures. Used when focus returns. */
     @Synchronized
     fun reset() {
-        release()
+        releaseCodec()
         startIfReady()
+    }
+
+    /** A temporary loss of the video output must not start another codec on a dying surface. */
+    @Synchronized
+    fun detachSurface() {
+        surface = null
+        releaseCodec()
+    }
+
+    /** Keep a live Surface across reconnects, but never use a previous phone's parameter sets. */
+    @Synchronized
+    fun endSession() {
+        releaseCodec()
+        sps = null
+        pps = null
+        reportedFirstFrame = false
+        loggedFirstUnit = false
+        consecutiveDrops = 0
+    }
+
+    @Synchronized
+    fun beginSession() {
+        endSession()
+        renderedFrames = 0L
+        dropped = 0
+        stallRecoveries = 0
     }
 
     @Synchronized
     fun release() {
-        val current = codec ?: return
-        codec = null
+        endSession()
+        surface = null
+    }
+
+    private fun releaseCodec() {
         inputBuffers = null
         queuedWithoutOutput = 0
+        val current = codec ?: return
+        codec = null
         runCatching { current.stop() }
         runCatching { current.release() }
     }
@@ -221,7 +264,7 @@ class AapVideoDecoder(
                 codec.dequeueOutputBuffer(info, 0)
             } catch (e: IllegalStateException) {
                 log("decoder went away: ${e.message}")
-                release()
+                releaseCodec()
                 return
             }
             when {
@@ -237,6 +280,7 @@ class AapVideoDecoder(
                 index >= 0 -> {
                     codec.releaseOutputBuffer(index, true)
                     renderedFrames++
+                    onFrameRendered()
                     queuedWithoutOutput = 0
                     lastOutputNanos = System.nanoTime()
                     if (!reportedFirstFrame) {
@@ -270,7 +314,7 @@ class AapVideoDecoder(
         val surface = surface ?: return
         val sps = sps ?: return
         val pps = pps ?: return
-        if (codec != null) return
+        if (codec != null || !surface.isValid) return
         try {
             val format = MediaFormat.createVideoFormat(MIME, width.coerceAtLeast(16), height.coerceAtLeast(16))
             format.setByteBuffer("csd-0", ByteBuffer.wrap(sps))
@@ -281,13 +325,17 @@ class AapVideoDecoder(
                 format.setInteger(MediaFormat.KEY_PRIORITY, 0)
             }
             val created = MediaCodec.createDecoderByType(MIME)
-            created.configure(format, surface, null, 0)
-            created.start()
-            if (realSdkInt() < Build.VERSION_CODES.LOLLIPOP) {
-                @Suppress("DEPRECATION")
-                inputBuffers = created.inputBuffers
+            try {
+                created.configure(format, surface, null, 0)
+                created.start()
+                if (realSdkInt() < Build.VERSION_CODES.LOLLIPOP) {
+                    @Suppress("DEPRECATION")
+                    inputBuffers = created.inputBuffers
+                }
+                codec = created
+            } finally {
+                if (codec !== created) runCatching { created.release() }
             }
-            codec = created
             queuedWithoutOutput = 0
             lastOutputNanos = System.nanoTime()
             log("decoder started for ${width}x$height")

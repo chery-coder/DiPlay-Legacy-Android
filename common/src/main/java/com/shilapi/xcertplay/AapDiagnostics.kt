@@ -30,6 +30,7 @@ object AapDiagnostics {
         val playedAudioChunks: Long = 0L,
         val droppedAudioChunks: Long = 0L,
         val lastError: String? = null,
+        val receivedFrames: Long? = null,
     ) {
         fun durationSeconds(nowMs: Long = System.currentTimeMillis()): Long {
             if (startedAtMs <= 0L) return 0L
@@ -74,11 +75,13 @@ object AapDiagnostics {
         decoderResets: Int? = null,
         playedAudioChunks: Long? = null,
         droppedAudioChunks: Long? = null,
+        receivedFrames: Long? = null,
     ) {
         synchronized(lock) {
             session = session.copy(
                 resolution = resolution ?: session.resolution,
                 renderedFrames = renderedFrames ?: session.renderedFrames,
+                receivedFrames = receivedFrames ?: session.receivedFrames,
                 droppedVideoFrames = droppedVideoFrames ?: session.droppedVideoFrames,
                 decoderResets = decoderResets ?: session.decoderResets,
                 playedAudioChunks = playedAudioChunks ?: session.playedAudioChunks,
@@ -113,6 +116,7 @@ object AapDiagnostics {
         val s = sessionSnapshot()
         appendLine("protocol=${s.protocol} state=${s.state} durationSec=${s.durationSeconds()}")
         appendLine("resolution=${s.resolution} codec=${s.codec}")
+        s.receivedFrames?.let { append("videoReceived=$it ") }
         appendLine(
             "videoRendered=${s.renderedFrames} videoDropped=${s.droppedVideoFrames} " +
                 "decoderResets=${s.decoderResets} audioPlayed=${s.playedAudioChunks} " +

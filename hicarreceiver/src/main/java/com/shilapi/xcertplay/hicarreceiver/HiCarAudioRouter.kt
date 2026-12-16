@@ -41,6 +41,7 @@ class HiCarAudioRouter(
     private var navigationChunks = 0L
     private var voiceCallChunks = 0L
     private var silentMediaChunks = 0L
+    private var mediaFocusRequested = false
     private var mediaFocusHeld = false
     private var lastActiveMediaMs = 0L
     private var ducked = false
@@ -82,18 +83,30 @@ class HiCarAudioRouter(
     }
 
     fun setMuted(mute: Boolean) {
-        synchronized(lock) { muted = mute }
+        synchronized(lock) {
+            muted = mute
+            // A grant may arrive later than requestAudioFocus(), e.g. after a native call.
+            mediaFocusHeld = mediaFocusRequested && !mute
+        }
     }
 
     fun isDucked(): Boolean = synchronized(lock) { ducked }
     fun isMuted(): Boolean = synchronized(lock) { muted }
+
+    fun mediaGain(): Float = synchronized(lock) {
+        when {
+            muted || !mediaFocusHeld -> 0f
+            ducked -> 0.25f
+            else -> 1f
+        }
+    }
 
     /**
      * Records an incoming PCM audio packet on [channel] and applies lazy media focus policy.
      * Returns true if the packet should be played out (not muted and non-empty).
      */
     fun onPcmPacket(channel: HiCarAudioChannel, pcm: ByteArray, offset: Int = 0, length: Int = pcm.size - offset): Boolean {
-        if (length <= 0) return false
+        if (length <= 0 || offset < 0 || offset > pcm.size - length) return false
         val hasAudioEnergy = hasNonZeroSample(pcm, offset, length)
         val now = clockMs()
         var needRequestFocus = false
@@ -102,9 +115,11 @@ class HiCarAudioRouter(
             when (channel) {
                 HiCarAudioChannel.MEDIA -> {
                     if (hasAudioEnergy) {
-                        mediaChunks++
                         lastActiveMediaMs = now
-                        if (!mediaFocusHeld) {
+                        if (!mediaFocusRequested) {
+                            // One request per burst. Do not fight a call or an OEM prompt
+                            // for focus on every decoded audio packet.
+                            mediaFocusRequested = true
                             needRequestFocus = true
                         }
                     } else {
@@ -123,13 +138,17 @@ class HiCarAudioRouter(
         if (needRequestFocus) {
             val granted = runCatching { onRequestMediaFocus() }.getOrDefault(false)
             synchronized(lock) {
-                if (granted) mediaFocusHeld = true
+                if (granted && mediaFocusRequested && !muted) mediaFocusHeld = true
             }
         }
 
         return synchronized(lock) {
             when (channel) {
-                HiCarAudioChannel.MEDIA -> !muted && hasAudioEnergy
+                HiCarAudioChannel.MEDIA -> {
+                    val audible = mediaFocusHeld && !muted && hasAudioEnergy
+                    if (audible) mediaChunks++
+                    audible
+                }
                 HiCarAudioChannel.NAVIGATION,
                 HiCarAudioChannel.VOICE_CALL -> true
             }
@@ -140,15 +159,15 @@ class HiCarAudioRouter(
      * Releases media audio focus if no active media PCM has arrived within [idleReleaseTimeoutMs].
      */
     fun checkIdleFocusRelease(): Boolean {
-        val shouldAbandon = synchronized(lock) {
-            mediaFocusHeld && lastActiveMediaMs > 0L && (clockMs() - lastActiveMediaMs >= idleReleaseTimeoutMs)
+        synchronized(lock) {
+            if (!mediaFocusRequested || clockMs() - lastActiveMediaMs < idleReleaseTimeoutMs) return false
+            mediaFocusRequested = false
+            mediaFocusHeld = false
+            muted = false
+            ducked = false
         }
-        if (shouldAbandon) {
-            synchronized(lock) { mediaFocusHeld = false }
-            runCatching { onAbandonMediaFocus() }
-            return true
-        }
-        return false
+        runCatching { onAbandonMediaFocus() }
+        return true
     }
 
     fun stats(): AudioStats = synchronized(lock) {
@@ -164,8 +183,9 @@ class HiCarAudioRouter(
     }
 
     fun reset() {
-        val held = synchronized(lock) {
-            val wasHeld = mediaFocusHeld
+        val requested = synchronized(lock) {
+            val wasRequested = mediaFocusRequested
+            mediaFocusRequested = false
             mediaFocusHeld = false
             mediaChunks = 0L
             navigationChunks = 0L
@@ -174,9 +194,9 @@ class HiCarAudioRouter(
             lastActiveMediaMs = 0L
             ducked = false
             muted = false
-            wasHeld
+            wasRequested
         }
-        if (held) {
+        if (requested) {
             runCatching { onAbandonMediaFocus() }
         }
     }

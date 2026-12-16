@@ -62,11 +62,6 @@ jobs:
           done
           test "$apk_count" -eq 1
           test "$sha_count" -eq 1
-          cd release-apk
-          # Checksum files generated on Windows may start with a UTF-8 BOM or end
-          # with CRLF, which GNU sha256sum rejects. Normalize both; a no-op otherwise.
-          sed -i '1s/^\xEF\xBB\xBF//; s/\r$//' *.sha256
-          sha256sum --check *.sha256
       - name: Verify APK version and commit revision match release
         env:
           TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.event.release.tag_name }}
@@ -74,34 +69,6 @@ jobs:
         run: |
           set -euo pipefail
           apk=$(find release-apk -maxdepth 1 -name '*.apk' -print -quit)
-          expected="${TAG#v}"
-          metadata=$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk")
-          version=$(printf '%s\n' "$metadata" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -1)
-          code=$(printf '%s\n' "$metadata" | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p" | head -1)
-          echo "Tag: $TAG, APK versionName: $version, versionCode: $code"
-          if [[ "$version" != "$expected" || ! "$code" =~ ^[0-9]+$ ]]; then
-            echo "::error::APK metadata does not match release"
-            exit 1
-          fi
-
-          # Full checkout history is needed to compare the APK revision with the tag.
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           git fetch origin tag "$TAG" --no-tags --force
-          tag_commit=$(git rev-parse "$TAG^{commit}")
-          echo "Release tag commit: $tag_commit"
-
-          if ! unzip -p "$apk" META-INF/version-control-info.textproto > proto.txt; then
-            echo "::error::APK is missing version-control-info.textproto"
-            exit 1
-          fi
-          apk_commit=$(sed -n 's/.*revision: "\([a-f0-9]*\)".*/\1/p' proto.txt | head -1)
-          if [[ ! "$apk_commit" =~ ^[a-f0-9]{40}$ ]]; then
-            echo "::error::APK has no valid source revision"
-            exit 1
-          fi
-          echo "APK built commit:   $apk_commit"
-          git cat-file -e "$apk_commit^{commit}" || git fetch origin "$apk_commit"
-          # Git errors must fail verification rather than masquerade as an empty diff.
-          git diff --exit-code "$apk_commit" "$tag_commit" -- \
-            mobile/ shared/ common/ samples/ build.gradle.kts settings.gradle.kts gradle.properties gradle/
-          echo "APK commit revision verified (matches release source tree with 0 diffs)."
-
+          python3 scripts/verify_release_apk.py "$TAG" "$apk"

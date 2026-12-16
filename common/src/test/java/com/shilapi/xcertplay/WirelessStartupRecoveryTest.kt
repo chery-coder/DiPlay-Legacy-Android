@@ -69,6 +69,47 @@ class WirelessStartupRecoveryTest {
         assertFalse(ReflectionHelpers.getField(activity, "reconnectScheduled"))
     }
 
+    @Test fun cancellingMenuReplaysOnlyTheExhaustedEpisodeThatCameDue() {
+        repeat(6) { generation ->
+            ReflectionHelpers.setField(activity, "restartGeneration", generation)
+            ReflectionHelpers.setField(activity, "reconnectScheduled", false)
+            report(generation)
+        }
+        val main = org.robolectric.Shadows.shadowOf(Looper.getMainLooper())
+        val displayType = CarPlayHostActivity::class.java.getDeclaredField("activeDisplaySize").type
+        val display = displayType.getDeclaredConstructor(Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
+            .apply { isAccessible = true }.newInstance(800, 480)
+        ReflectionHelpers.setField(activity, "activeDisplaySize", display)
+        val teardown = org.mockito.Mockito.mock(java.util.concurrent.ExecutorService::class.java)
+        ReflectionHelpers.setField(activity, "teardownExecutor", teardown)
+        main.idleFor(59, java.util.concurrent.TimeUnit.SECONDS)
+        ReflectionHelpers.setField(activity, "menuOpen", true)
+        main.idleFor(2, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(5, ReflectionHelpers.getField<Int>(activity, "deferredSlowRetryGeneration"))
+        assertTrue(ReflectionHelpers.getField(activity, "startupRetryStopped"))
+        ReflectionHelpers.callInstanceMethod<Unit>(activity, "finishSettingsMenu",
+            from(String::class.java, "Discard"), from(Boolean::class.javaPrimitiveType, false))
+        assertNull(ReflectionHelpers.getField<Int?>(activity, "deferredSlowRetryGeneration"))
+        assertFalse(ReflectionHelpers.getField(activity, "startupRetryStopped"))
+        assertEquals(0, budget().retries)
+        assertEquals(View.GONE, retry.visibility)
+        assertEquals(6, ReflectionHelpers.getField<Int>(activity, "restartGeneration"))
+        ReflectionHelpers.callInstanceMethod<Unit>(activity, "retryAfterExhaustion",
+            from(Int::class.javaPrimitiveType, 5))
+        org.mockito.Mockito.verify(teardown).execute(org.mockito.Mockito.any(Runnable::class.java))
+    }
+
+    @Test fun menuCannotClearHotspotConfigurationStop() {
+        report(status = CarPlayStatus.Failed("Permission missing", startupFailure = WirelessStartupFailure.HOTSPOT_CONFIGURATION))
+        ReflectionHelpers.setField(activity, "menuOpen", true)
+        org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idleFor(61, java.util.concurrent.TimeUnit.SECONDS)
+        ReflectionHelpers.setField(activity, "recoveryPendingAfterMenu", true)
+        ReflectionHelpers.callInstanceMethod<Unit>(activity, "finishSettingsMenu",
+            from(String::class.java, "Discard"), from(Boolean::class.javaPrimitiveType, false))
+        assertTrue(ReflectionHelpers.getField(activity, "startupRetryStopped"))
+        assertEquals(View.VISIBLE, retry.visibility)
+    }
+
     @Test fun unrecoverableConfigurationDoesNotAutomaticallyRetry() {
         report(status = CarPlayStatus.Failed("Permission missing", startupFailure = WirelessStartupFailure.HOTSPOT_CONFIGURATION))
         assertEquals(0, budget().retries)

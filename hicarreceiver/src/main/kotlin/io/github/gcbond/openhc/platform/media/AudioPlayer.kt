@@ -28,9 +28,17 @@ class AudioPlayer(
     private val listener: Listener = Listener { },
     val tuning: AudioTuning = AudioTuning(),
     val usage: AudioUsage = AudioUsage.MEDIA,
+    private val pcmOutput: PcmOutput? = null,
 ) : Closeable {
 
     enum class Encoding { PCM_16, AAC }
+
+    /** Receives PCM16 LE after byte-order conversion or AAC decoding, on the output thread.
+     * The buffer is borrowed until the callback returns. Gain also applies to queued playback. */
+    interface PcmOutput {
+        fun onPcm(sampleRate: Int, channels: Int, data: ByteArray, offset: Int, length: Int)
+        fun gain(): Float
+    }
 
     /** 输入的格式。PCM 是 16 位小端交错（大端的由 [queuePcm] 转换）；AAC 是逐帧的 AAC-LC（可以带 ADTS 头）。 */
     class Format(val sampleRate: Int, val channels: Int, val encoding: Encoding) {
@@ -348,6 +356,12 @@ class AudioPlayer(
     /** 写一段 16 位小端 PCM；没在放就先开始放（数据已经攒够了才会到这里）。 */
     private fun writePcm(data: ByteArray, offset: Int, length: Int) {
         val t = track ?: return
+        if (closed || length <= 0) return
+        if (pcmOutput != null) {
+            pcmOutput.onPcm(trackRate, trackChannels, data, offset, length)
+            // The first non-silent buffer may have just acquired audio focus.
+            applyVolume(false)
+        }
         if (!playing) {
             t.play()
             playing = true
@@ -375,7 +389,7 @@ class AudioPlayer(
     /** 调用方要的音量变了（或刚建好音轨，[force]）就设到音轨上。 */
     private fun applyVolume(force: Boolean) {
         val t = track ?: return
-        val volume = requestedVolume
+        val volume = requestedVolume * (pcmOutput?.gain() ?: 1f)
         if (!force && volume == appliedVolume) return
         try {
             io.github.gcbond.openhc.platform.compat.PlatformCompat.setVolume(t, volume)

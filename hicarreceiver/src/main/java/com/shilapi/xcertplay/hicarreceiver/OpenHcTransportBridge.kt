@@ -60,7 +60,6 @@ import java.io.File
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.ServerSocket
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Production composite [HiCarTransportBridge] backed by the integrated OpenHC protocol stack
@@ -396,7 +395,8 @@ class OpenHcTransportBridge(
             wireless = false,
             mediaStream = mediaStreamOverride,
             navigationStream = navigationStreamOverride,
-            onLog = { callback.onBridgeLog(it) },
+            router = audioRouter,
+            callback = callback,
         )
         val videoSink = AccessUnitSink { unit -> deliverAccessUnit(unit, callback) }
         val session = ReceiverSession(receiverConfig, videoSink, audio = audioBridge)
@@ -604,7 +604,8 @@ class OpenHcTransportBridge(
             wireless = true,
             mediaStream = mediaStreamOverride,
             navigationStream = navigationStreamOverride,
-            onLog = { callback.onBridgeLog(it) },
+            router = audioRouter,
+            callback = callback,
         )
         val videoSink = AccessUnitSink { unit -> deliverAccessUnit(unit, callback) }
         val wirelessSession = WirelessReceiverSession(wirelessConfig, videoSink, audio = audioBridge)
@@ -914,18 +915,21 @@ private class OpenHcAudioBridge(
     private val wireless: Boolean,
     private val mediaStream: Int?,
     private val navigationStream: Int?,
-    private val onLog: (String) -> Unit,
+    private val router: HiCarAudioRouter,
+    private val callback: HiCarTransportBridge.BridgeCallback,
 ) : AudioStreamListener, Closeable {
 
     private data class PlayerKey(val sessionId: String, val route: AudioRoute, val encoding: AudioPlayer.Encoding)
 
-    private val players = ConcurrentHashMap<PlayerKey, AudioPlayer>()
+    private val players = mutableMapOf<PlayerKey, AudioPlayer>()
 
     @Volatile
     private var closed = false
 
+    @Synchronized
     override fun onAudioEvent(event: AudioEvent) {
-        onLog("[OpenHC-Audio] $event")
+        if (closed) return
+        callback.onBridgeLog("[OpenHC-Audio] $event")
         if (event is AudioEvent.Ended) {
             val sid = event.stream.dataSessionId
             val iter = players.entries.iterator()
@@ -939,6 +943,7 @@ private class OpenHcAudioBridge(
         }
     }
 
+    @Synchronized
     override fun onAudioPacket(packet: AudioPacket) {
         if (closed || !packet.playable || packet.length <= 0) return
         val encoding = when (packet.codec) {
@@ -946,8 +951,8 @@ private class OpenHcAudioBridge(
             AudioCodec.PCM -> AudioPlayer.Encoding.PCM_16
         }
         val key = PlayerKey(packet.stream.dataSessionId, packet.route, encoding)
-        val player = players.computeIfAbsent(key) {
-            val usage = when (packet.route) {
+        val player = players.getOrPut(key) {
+            val usage = when (key.route) {
                 AudioRoute.MEDIA -> AudioUsage.MEDIA
                 AudioRoute.NAVIGATION -> AudioUsage.NAVIGATION
                 AudioRoute.VOICE -> AudioUsage.ASSISTANT
@@ -970,9 +975,17 @@ private class OpenHcAudioBridge(
             )
             AudioPlayer(
                 format = format,
-                listener = AudioPlayer.Listener { ev -> onLog("[OpenHC-Audio:${packet.route}] $ev") },
+                listener = AudioPlayer.Listener { ev -> callback.onBridgeLog("[OpenHC-Audio:${key.route}] $ev") },
                 tuning = tuning,
                 usage = usage,
+                pcmOutput = HiCarPcmOutput(
+                    route = key.route,
+                    router = router,
+                    streamType = tuning.streamFor(usage),
+                    onConfig = callback::onAudioConfig,
+                    onAudio = callback::onAudioPcm,
+                    isOpen = { !closed },
+                ),
             )
         }
         when (encoding) {
@@ -986,6 +999,7 @@ private class OpenHcAudioBridge(
         }
     }
 
+    @Synchronized
     override fun close() {
         if (closed) return
         closed = true

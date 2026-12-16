@@ -110,6 +110,7 @@ class AapSession(
     var phoneDescription: AapControlMessages.ServiceDiscoveryRequest? = null
         private set
 
+    @Volatile
     var listener: Listener? = null
 
     private val preTlsReader = AapFrameReader(transport.inputStream())

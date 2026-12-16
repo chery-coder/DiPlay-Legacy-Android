@@ -17,23 +17,28 @@ import com.shilapi.xcertplay.MirroringSessionCoordinator
  */
 object HiCarSessionBridge {
 
-    fun startSession(context: Context, onExternalStop: () -> Unit) {
-        val appContext = context.applicationContext
-        MirroringSessionCoordinator.acquire(MirroringSessionCoordinator.Protocol.HICAR) {
+    fun startSession(context: Context, onExternalStop: () -> Unit): MirroringSessionCoordinator.Registration {
+        val registration = MirroringSessionCoordinator.acquire(MirroringSessionCoordinator.Protocol.HICAR) {
             AapDiagnostics.log("hicar", "stopped by MirroringSessionCoordinator (protocol switch)")
-            DiPlaySessionService.stopAndroidSession(appContext)
             onExternalStop()
         }
-        DiPlaySessionService.startForMode(appContext, DiPlaySessionService.MODE_HICAR) {
+        DiPlaySessionService.startForMode(context, DiPlaySessionService.MODE_HICAR, registration) {
             AapDiagnostics.log("hicar", "stopped by DiPlaySessionService notification action")
-            MirroringSessionCoordinator.release(MirroringSessionCoordinator.Protocol.HICAR)
+            registration.release()
             onExternalStop()
         }
+        return registration
     }
 
-    fun stopSession(context: Context) {
-        val appContext = context.applicationContext
-        MirroringSessionCoordinator.release(MirroringSessionCoordinator.Protocol.HICAR)
-        DiPlaySessionService.stopAndroidSession(appContext)
+    fun updateReturnMode(activity: HiCarActivity, registration: MirroringSessionCoordinator.Registration?, wireless: Boolean) {
+        val mode = if (wireless) HiCarActivity.MODE_WIRELESS else HiCarActivity.MODE_USB
+        if (activity.intent.getStringExtra(HiCarActivity.EXTRA_MODE) == mode) return
+        activity.intent.putExtra(HiCarActivity.EXTRA_MODE, mode)
+        DiPlaySessionService.refreshReturnMode(activity, registration)
+    }
+
+    fun stopSession(context: Context, registration: MirroringSessionCoordinator.Registration?) {
+        registration?.release()
+        DiPlaySessionService.stopAndroidSession(context, registration)
     }
 }

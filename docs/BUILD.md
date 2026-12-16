@@ -76,7 +76,7 @@ Check that this file exists:
 mobile/build/outputs/apk/debug/mobile-debug.apk
 ```
 
-The debug application ID is `com.shihab.diplay.hudtest`.
+The debug application ID is `com.shihab.diplay.hudtest`. Ordinary debug builds exclude local runtime identities and the optional ICCOA SDK. Use the standalone task below, or explicitly set `-Pdiplay.standaloneDebug=true` for an IDE or instrumentation build that needs these files.
 The release application ID is `com.shihab.diplay`.
 
 The source APK contains no accessory identity unless you supply runtime authentication assets.
@@ -190,8 +190,12 @@ Run fresh and same-key upgrade installations as well as instrumentation; a
 successful debug launch does not establish that the release main DEX is correct.
 These emulator checks do not establish a physical CarPlay session.
 
+Before pushing a tag, put the named APK in the repository root and its SHA-256 record in `checksums/`. Run `node scripts/verify_release_apk.js` with the same JDK and Android SDK. The Node launcher, Python entry point and GitHub version workflow use one verification policy. They check all build inputs, the embedded Git commit, manifest package and version, SHA-256 and release certificate. Only documentation, the website and checksum records may differ between source revisions.
+
+After both release pages and assets are accessible, run `node scripts/publish_to_telegram.js` and check both message IDs. If only one delivery failed, inspect the channel and set `TELEGRAM_ONLY=announcement` or `TELEGRAM_ONLY=apk` for that retry only. Missing configuration, an absent APK or an unconfirmed delivery results in a nonzero exit.
+
 The public source archive matches the release tag.
-It excludes runtime identities, signing keys, local configuration, and build output.
+It excludes local runtime identities, Android signing keys, local configuration, and build output. See SECURITY.md for the public DiAuto protocol fixture.
 The retired `build-beta.py` helper is no longer part of the build procedure.
 
 ## Correct build problems

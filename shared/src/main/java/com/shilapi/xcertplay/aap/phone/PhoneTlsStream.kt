@@ -1,6 +1,8 @@
 package com.shilapi.xcertplay.aap.phone
 
 import com.shilapi.xcertplay.aap.AA_CIPHER_SUITES
+import com.shilapi.xcertplay.aap.CapturingTrustManager
+import com.shilapi.xcertplay.aap.aapTlsContext
 import com.shilapi.xcertplay.aap.AapFrame
 import com.shilapi.xcertplay.aap.AapFrameReader
 import com.shilapi.xcertplay.aap.AapFrameWriter
@@ -20,11 +22,9 @@ import java.security.KeyPair
 import java.security.Principal
 import java.security.PrivateKey
 import java.security.cert.X509Certificate
-import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLEngineResult
 import javax.net.ssl.X509ExtendedKeyManager
-import javax.net.ssl.X509ExtendedTrustManager
 
 /**
  * TLS for an AAP session, from the **phone's** side.
@@ -49,7 +49,7 @@ class PhoneTlsStream(
     private val assembler = AapMessageAssembler()
     private val trust = CapturingTrustManager()
 
-    private val engine: SSLEngine = SSLContext.getInstance("TLS").run {
+    private val engine: SSLEngine = aapTlsContext().run {
         init(arrayOf(ServerKeyManager(keyPair, arrayOf(certificate))), arrayOf(trust), null)
         createSSLEngine().apply {
             useClientMode = false
@@ -283,22 +283,4 @@ private class ServerKeyManager(
 
     override fun getCertificateChain(alias: String?): Array<X509Certificate> = chain
     override fun getPrivateKey(alias: String?): PrivateKey = keyPair.private
-}
-
-/** Records the head unit's certificate instead of validating a chain nobody can issue. */
-private class CapturingTrustManager : X509ExtendedTrustManager() {
-    var seen: X509Certificate? = null
-        private set
-
-    private fun remember(chain: Array<out X509Certificate>?) {
-        seen = chain?.firstOrNull() ?: seen
-    }
-
-    override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = remember(chain)
-    override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = remember(chain)
-    override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?, socket: Socket?) = remember(chain)
-    override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?, socket: Socket?) = remember(chain)
-    override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?, engine: SSLEngine?) = remember(chain)
-    override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?, engine: SSLEngine?) = remember(chain)
-    override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
 }

@@ -99,6 +99,7 @@ class HiCarActivity : Activity() {
     private lateinit var touchStrip: View
     private lateinit var topHandle: View
 
+    private var sessionOwner: com.shilapi.xcertplay.MirroringSessionCoordinator.Registration? = null
     private val main = Handler(Looper.getMainLooper())
     private lateinit var audioFocus: AapAudioFocusHelper
     private lateinit var audioRouter: HiCarAudioRouter
@@ -112,22 +113,23 @@ class HiCarActivity : Activity() {
     private var videoHeight = 0
     private var projected = false
     private var controlBarVisible = false
-    private var browserCastTarget: com.shilapi.xcertplay.browsercast.BrowserCastTarget? = null
+    @Volatile private var browserCastTarget: com.shilapi.xcertplay.browsercast.BrowserCastTarget? = null
 
     private val watchdogTickRunnable = object : Runnable {
         override fun run() {
+            audioRouter.checkIdleFocusRelease()
             if (projected) {
                 videoWatchdog.checkStall {
                     log("video watchdog detected stall; requesting IDR keyframe")
                     facade.requestKeyFrame()
                 }
-                audioRouter.checkIdleFocusRelease()
                 val health = videoWatchdog.snapshot()
                 val audio = audioRouter.stats()
                 AapDiagnostics.updateSessionMetrics(
+                    receivedFrames = health.receivedFrames,
                     renderedFrames = health.renderedFrames,
                     droppedVideoFrames = health.droppedFrames,
-                    decoderResets = health.stallRecoveries,
+                    decoderResets = decoder?.stallRecoveries ?: 0,
                     playedAudioChunks = audio.mediaChunks + audio.navigationChunks,
                 )
             }
@@ -168,7 +170,6 @@ class HiCarActivity : Activity() {
         }
 
         override fun onVideoFrame(data: ByteArray, offset: Int, length: Int, presentationTimeUs: Long) {
-            videoWatchdog.onFrameReceived()
             decoder?.queue(data, offset, length, presentationTimeUs)
             if (length > 0) {
                 com.shilapi.xcertplay.browsercast.BrowserCastHub.publishAnnexBFrame(
@@ -180,15 +181,16 @@ class HiCarActivity : Activity() {
         }
 
         override fun onAudioConfigChanged(config: HiCarAudioConfig) {
-            audioRouter.configureChannel(config)
-            hiCarAudioRates[config.channel] = config.sampleRateHz to config.channelCount
             log("audio stream active: ${config.channel} ${config.sampleRateHz}Hz/${config.channelCount}ch stream=${config.streamType}")
         }
 
         override fun onAudioPcm(channel: HiCarAudioChannel, pcm: ByteArray, offset: Int, length: Int) {
-            audioRouter.onPcmPacket(channel, pcm, offset, length)
-            val (sr, ch) = hiCarAudioRates[channel] ?: (if (channel == HiCarAudioChannel.NAVIGATION) 16000 to 1 else 48000 to 2)
-            com.shilapi.xcertplay.browsercast.BrowserCastHub.publishPcmAudio(sr, ch, pcm, offset, length)
+            if (browserCastTarget == null) return
+            if (channel != HiCarAudioChannel.MEDIA && channel != HiCarAudioChannel.NAVIGATION) return
+            val config = audioRouter.configFor(channel)
+            com.shilapi.xcertplay.browsercast.BrowserCastHub.publishPcmAudio(
+                config.sampleRateHz, config.channelCount, pcm, offset, length,
+            )
         }
 
         override fun onError(error: HiCarError) {
@@ -246,7 +248,7 @@ class HiCarActivity : Activity() {
         )
         facade.addListener(sessionListener)
 
-        HiCarSessionBridge.startSession(this) {
+        sessionOwner = HiCarSessionBridge.startSession(this) {
             main.post {
                 if (!isFinishing) {
                     facade.stop()
@@ -311,11 +313,13 @@ class HiCarActivity : Activity() {
                 }
             },
             onStallDetected = {
-                videoWatchdog.onFrameDropped()
                 log("decoder stall detected; requesting HiCar keyframe")
                 facade.requestKeyFrame()
             },
-        )
+        ).apply {
+            onFrameRendered = videoWatchdog::onFrameRendered
+            onFrameDropped = videoWatchdog::onFrameDropped
+        }
 
         surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
@@ -339,7 +343,7 @@ class HiCarActivity : Activity() {
             override fun surfaceDestroyed(holder: SurfaceHolder) {
                 surface = null
                 facade.unbindSurface()
-                decoder?.reset()
+                decoder?.detachSurface()
             }
         })
 
@@ -354,6 +358,7 @@ class HiCarActivity : Activity() {
 
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
+        if (intent?.action == com.shilapi.xcertplay.DiPlaySessionService.ACTION_RETURN) return
         if (intent != null) {
             setIntent(intent)
             val mode = resolveInitialMode(intent)
@@ -394,8 +399,6 @@ class HiCarActivity : Activity() {
             }
         }
     }
-
-    private val hiCarAudioRates = java.util.concurrent.ConcurrentHashMap<HiCarAudioChannel, Pair<Int, Int>>()
 
     private fun registerBrowserCastTarget() {
         val target = object : com.shilapi.xcertplay.browsercast.BrowserCastTarget {
@@ -466,7 +469,7 @@ class HiCarActivity : Activity() {
         decoder?.release()
         decoder = null
         audioFocus.abandonFocus()
-        HiCarSessionBridge.stopSession(this)
+        HiCarSessionBridge.stopSession(this, sessionOwner)
         AapDiagnostics.recordSessionEnd("activity_destroyed")
         super.onDestroy()
     }
@@ -481,6 +484,7 @@ class HiCarActivity : Activity() {
     }
 
     private fun startHiCarSession(mode: HiCarTransportMode) {
+        HiCarSessionBridge.updateReturnMode(this, sessionOwner, mode == HiCarTransportMode.WIRELESS_QR)
         projected = false
         waitingPanel.visibility = View.VISIBLE
         controlBar.visibility = View.GONE
@@ -516,6 +520,7 @@ class HiCarActivity : Activity() {
             dpi = resources.displayMetrics.densityDpi.coerceIn(120, 480),
         )
         log("starting HiCar mode=$mode profile=${facade.harmonyOsProfile()} display=${displayW}x${displayH}")
+        decoder?.beginSession()
         facade.switchMode(mode, displayConfig)
         updateBtAutoStatus()
     }

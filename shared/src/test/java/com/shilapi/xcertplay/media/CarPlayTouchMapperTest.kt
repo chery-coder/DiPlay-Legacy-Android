@@ -1,6 +1,7 @@
 package com.shilapi.xcertplay.media
 
 import android.view.MotionEvent
+import com.shilapi.xcertplay.airplay.AirPlayHid
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,6 +51,37 @@ class CarPlayTouchMapperTest {
         } finally {
             event.recycle()
         }
+    }
+
+    @Test fun survivingFingerKeepsItsHidSlotWhenAndroidRenumbersPointers() {
+        val gesture = CarPlayTouchMapper.Gesture()
+        fun flags(action: Int, vararg ids: Int): String {
+            val event = MotionEvent.obtain(
+                1, 2, action, ids.size,
+                Array(ids.size) { i -> MotionEvent.PointerProperties().apply {
+                    id = ids[i]; toolType = MotionEvent.TOOL_TYPE_FINGER
+                } },
+                Array(ids.size) { i -> MotionEvent.PointerCoords().apply { x = ids[i] * 10f; y = 70f } },
+                0, 0, 1f, 1f, 0, 0, 0, 0,
+            )
+            return try {
+                val report = AirPlayHid.touchReport(gesture.contacts(event, content))
+                "${report[1]}${report[7]}"
+            } finally {
+                event.recycle()
+            }
+        }
+
+        val second = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+        assertEquals("10", flags(MotionEvent.ACTION_DOWN, 7))
+        assertEquals("11", flags(MotionEvent.ACTION_POINTER_DOWN or second, 7, 11))
+        assertEquals("01", flags(MotionEvent.ACTION_POINTER_UP, 7, 11))
+        assertEquals("01", flags(MotionEvent.ACTION_MOVE, 11))
+        assertEquals("11", flags(MotionEvent.ACTION_POINTER_DOWN or second, 11, 14))
+        assertEquals("01", flags(MotionEvent.ACTION_POINTER_UP or second, 11, 14))
+        assertEquals("00", flags(MotionEvent.ACTION_CANCEL, 11))
+        assertEquals("10", flags(MotionEvent.ACTION_DOWN, 11))
+        assertEquals("00", flags(MotionEvent.ACTION_UP, 11))
     }
 
     private fun contact(action: Int, x: Float, y: Float) = MotionEvent.obtain(0, 0, action, x, y, 0).let {

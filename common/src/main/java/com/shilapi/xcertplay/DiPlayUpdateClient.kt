@@ -144,12 +144,9 @@ internal object DiPlayUpdateClient {
     }
 
     /**
-     * Prefer domestic relay for the canonical GitHub release APK, not release
-     * metadata. The checksum is deliberately NOT fetched through these
-     * candidates: it is the integrity anchor for whichever mirror serves the
-     * APK, so it only ever comes from the canonical GitHub URL (see
-     * [checksumCandidates]). The install-time check additionally requires the
-     * downloaded APK's signing certificate to match the installed app.
+     * GitHub APKs prefer relays, while checksums try GitHub first. On restricted
+     * networks both can use the same relay. Package, version and signing certificate
+     * must still match before offering installation. Gitee URLs stay on Gitee.
      */
     internal fun downloadCandidates(url: String): List<String> {
         val canonical = "https://github.com/$REPO/releases/download/"
@@ -167,29 +164,29 @@ internal object DiPlayUpdateClient {
         return listOf(url) + mirrors
     }
 
-    private fun <T> withDownloadFallback(url: String, action: (String) -> T): T {
+    private fun <T> withDownloadFallback(url: String, action: (String) -> T): T =
+        trySources(downloadCandidates(url), action)
+
+    internal fun <T> trySources(urls: List<String>, action: (String) -> T): T {
         var failure: Exception? = null
-        for (candidate in downloadCandidates(url)) {
+        for (candidate in urls) {
             try {
                 return action(candidate)
             } catch (error: Exception) {
+                // Progress callbacks on earlier clients signalled cancellation as an IOException.
+                if (error is java.util.concurrent.CancellationException ||
+                    (error is IOException && error.message == "Download cancelled")) throw error
                 if (failure == null) failure = error else failure.addSuppressed(error)
             }
         }
         throw failure ?: IOException("No update download source")
     }
 
-    fun checksum(release: Release): String {
-        var failure: Exception? = null
-        for (candidate in checksumCandidates(release.checksumUrl)) {
-            try {
-                return parseChecksum(readText(candidate, MAX_DIGEST_FILE), release.apkName)
-            } catch (error: Exception) {
-                if (failure == null) failure = error else failure.addSuppressed(error)
-            }
+    fun checksum(release: Release, request: UpdateDownload = UpdateDownload()): String =
+        trySources(checksumCandidates(release.checksumUrl)) { candidate ->
+            request.checkOpen()
+            parseChecksum(readText(candidate, MAX_DIGEST_FILE, request), release.apkName)
         }
-        throw failure ?: IOException("No update checksum source")
-    }
 
     internal fun parseChecksum(content: String, apkName: String): String {
         val words = content.removePrefix("\uFEFF").trim().split(Regex("\\s+"))
@@ -204,42 +201,48 @@ internal object DiPlayUpdateClient {
         downloadWithDetails(release, directory) { percent, _ -> progress(percent) }
 
     fun downloadWithDetails(release: Release, directory: File,
+                            request: UpdateDownload = UpdateDownload(),
                             progress: (Int, Long) -> Unit): File {
-        val expected = checksum(release)
+        val expected = checksum(release, request)
+        request.checkOpen()
         if (!directory.exists() && !directory.mkdirs()) throw IOException("Cannot create update cache")
         val finished = File(directory, release.apkName)
         val temporary = File(directory, release.apkName + ".part")
         temporary.delete()
         try {
             withDownloadFallback(release.apkUrl) { assetUrl ->
-            val connection = connect(assetUrl)
-            try {
-                val messageDigest = MessageDigest.getInstance("SHA-256")
-                var count = 0L
-                connection.inputStream.use { input ->
-                    temporary.outputStream().buffered().use { output ->
-                        val buffer = ByteArray(32 * 1024)
-                        while (true) {
-                            val read = input.read(buffer)
-                            if (read < 0) break
-                            count += read
-                            if (count > MAX_APK_BYTES || count > release.declaredSize) {
-                                throw IOException("APK exceeds its declared size")
+                request.checkOpen()
+                val connection = connect(assetUrl, request = request)
+                try {
+                    val messageDigest = MessageDigest.getInstance("SHA-256")
+                    var count = 0L
+                    connection.inputStream.use { input ->
+                        temporary.outputStream().buffered().use { output ->
+                            val buffer = ByteArray(32 * 1024)
+                            while (true) {
+                                request.checkOpen()
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                count += read
+                                if (count > MAX_APK_BYTES || count > release.declaredSize) {
+                                    throw IOException("APK exceeds its declared size")
+                                }
+                                messageDigest.update(buffer, 0, read)
+                                output.write(buffer, 0, read)
+                                progress((count * 100L / release.declaredSize).toInt().coerceIn(0, 100), count)
                             }
-                            messageDigest.update(buffer, 0, read)
-                            output.write(buffer, 0, read)
-                            progress((count * 100L / release.declaredSize).toInt().coerceIn(0, 100), count)
                         }
                     }
+                    val actual = messageDigest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+                    if (count != release.declaredSize || actual != expected) {
+                        throw IOException("Downloaded APK size or SHA-256 does not match the published release")
+                    }
+                } finally {
+                    request.release(connection)
+                    connection.disconnect()
                 }
-                val actual = messageDigest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
-                if (count != release.declaredSize || actual != expected) {
-                    throw IOException("Downloaded APK size or SHA-256 does not match the published release")
-                }
-            } finally {
-                connection.disconnect()
             }
-            }
+            request.checkOpen()
             if (finished.exists() && !finished.delete()) throw IOException("Cannot replace cached update")
             if (!temporary.renameTo(finished)) throw IOException("Cannot finalize the downloaded APK")
             return finished
@@ -248,8 +251,8 @@ internal object DiPlayUpdateClient {
         }
     }
 
-    private fun readText(url: String, limit: Int): String {
-        val connection = connect(url)
+    private fun readText(url: String, limit: Int, request: UpdateDownload? = null): String {
+        val connection = connect(url, request = request)
         try {
             connection.inputStream.use { stream ->
                 val data = java.io.ByteArrayOutputStream()
@@ -263,6 +266,7 @@ internal object DiPlayUpdateClient {
                 return data.toString("UTF-8")
             }
         } finally {
+            request?.release(connection)
             connection.disconnect()
         }
     }
@@ -376,9 +380,10 @@ internal object DiPlayUpdateClient {
         connection.setRequestProperty("Accept", "application/vnd.github+json")
     }
 
-    private fun connect(url: String, method: String = "GET"): HttpsURLConnection {
+    private fun connect(url: String, method: String = "GET", request: UpdateDownload? = null): HttpsURLConnection {
         var next = url
         repeat(7) {
+            request?.checkOpen()
             val candidate = URL(next)
             if (candidate.protocol != "https" || !isApprovedHost(candidate.host)) {
                 throw IOException("Untrusted update redirect: ${candidate.host}")
@@ -392,10 +397,12 @@ internal object DiPlayUpdateClient {
                 candidate.openConnection() as HttpsURLConnection
             }
             configureRequest(connection, method)
+            request?.watch(connection)
             val status = try {
                 connection.responseCode
             } catch (failure: IOException) {
                 connection.disconnect()
+                request?.checkOpen()
                 // OEM Android 5+ frameworks can also expose an SSLv3-only
                 // TLS fallback; retry that exact failure with bundled Conscrypt.
                 // Do not retry certificate, hostname, or other handshake errors.
@@ -405,6 +412,7 @@ internal object DiPlayUpdateClient {
                 android.util.Log.w("DiPlayUpdate", "System TLS offered only SSLv3; retrying TLS 1.2")
                 connection = legacyHttp.open(candidate) as HttpsURLConnection
                 configureRequest(connection, method)
+                request?.watch(connection)
                 try {
                     connection.responseCode
                 } catch (retryFailure: IOException) {
@@ -413,10 +421,14 @@ internal object DiPlayUpdateClient {
                 }
             }
             if (status in listOf(301, 302, 303, 307, 308)) {
-                val redirect = connection.getHeaderField("Location")
-                    ?: throw IOException("Update redirect has no target")
-                next = URL(candidate, redirect).toString()
-                connection.disconnect()
+                try {
+                    val redirect = connection.getHeaderField("Location")
+                        ?: throw IOException("Update redirect has no target")
+                    next = URL(candidate, redirect).toString()
+                } finally {
+                    request?.release(connection)
+                    connection.disconnect()
+                }
             } else {
                 if (status != 200) {
                     connection.disconnect()

@@ -1,111 +1,131 @@
 #!/usr/bin/env python3
-"""
-Verify that the release APK was built from the target git commit/HEAD,
-matches the expected version, and carries valid signatures.
-Can be run locally or in CI before publishing a release.
-"""
-
-import sys
+"""Single release gate for the CLI, the Node launcher and GitHub Actions."""
+import hashlib
 import os
-import subprocess
-import zipfile
 import re
+import shutil
+import subprocess
+import sys
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+SIGNER = "bca015c0cb43469fee55539b4054ff862671e7b41e6612eee0cb8566d327b7ae"
+VCS_FILE = "META-INF/version-control-info.textproto"
 
-def run(cmd, cwd=ROOT):
-    p = subprocess.run(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, shell=isinstance(cmd, str))
-    if p.returncode != 0:
-        raise RuntimeError(f"Command failed ({p.returncode}): {cmd}\nStdout: {p.stdout}\nStderr: {p.stderr}")
-    return p.stdout.strip()
 
-def get_current_commit():
-    return run("git rev-parse HEAD")
+def run(*cmd):
+    result = subprocess.run(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            encoding="utf-8", errors="replace")
+    if result.returncode:
+        raise ValueError(f"{Path(cmd[0]).name} failed ({result.returncode}): {result.stderr.strip()[:600]}")
+    return result.stdout.strip()
 
-def get_gradle_version():
-    build_gradle = (ROOT / "mobile" / "build.gradle.kts").read_text(encoding="utf-8")
-    v_name = re.search(r'versionName\s*=\s*"([^"]+)"', build_gradle).group(1)
-    v_code = re.search(r'versionCode\s*=\s*(\d+)', build_gradle).group(1)
-    return v_name, int(v_code)
 
-def verify_apk(apk_path: Path, target_commit_ref: str = "HEAD"):
-    if not apk_path.is_file():
-        print(f"Error: APK not found at {apk_path}", file=sys.stderr)
-        return False
+def commit(ref):
+    return run("git", "rev-parse", "--verify", "--end-of-options", ref + "^{commit}")
 
-    print(f"==> Inspecting APK: {apk_path.name}")
-    target_vname, target_vcode = get_gradle_version()
-    target_commit = run(f"git rev-parse {target_commit_ref}")
-    print(f"    Target Source Version: {target_vname} (code {target_vcode})")
-    print(f"    Target Commit:         {target_commit_ref} ({target_commit})")
 
-    # 1. Read embedded version-control-info.textproto from APK
-    with zipfile.ZipFile(apk_path, 'r') as z:
-        proto_name = "META-INF/version-control-info.textproto"
-        if proto_name not in z.namelist():
-            print(f"Error: {proto_name} not found in APK. Was this built by AGP?", file=sys.stderr)
-            return False
-        proto_content = z.read(proto_name).decode('utf-8', errors='ignore')
+def release_identity(revision):
+    build = run("git", "show", f"{revision}:mobile/build.gradle.kts")
 
-    rev_match = re.search(r'revision:\s*"([a-f0-9]+)"', proto_content)
-    if not rev_match:
-        print(f"Error: Could not extract git revision from {proto_name}", file=sys.stderr)
-        return False
-    apk_commit = rev_match.group(1)
-    print(f"    APK Build Commit:      {apk_commit}")
+    def read(key, pattern):
+        values = re.findall(r"(?m)^\s*" + key + r"\s*=\s*" + pattern + r"\s*$", build)
+        if len(values) != 1:
+            raise ValueError("Missing or ambiguous " + key)
+        return values[0]
 
-    # Check commit match (exact or parent of release commit)
-    if apk_commit != target_commit:
-        try:
-            diff = run(f"git diff {apk_commit} {target_commit} -- mobile/ shared/ common/ home/")
-            if diff:
-                print(f"Error: Code diff detected between APK commit ({apk_commit}) and Target ({target_commit}):", file=sys.stderr)
-                print(diff[:500], file=sys.stderr)
-                return False
-            else:
-                print(f"    Notice: APK built at commit {apk_commit[:7]} has no code differences with Target {target_commit[:7]}.")
-        except Exception as e:
-            print(f"Error checking git diff: {e}", file=sys.stderr)
-            return False
-    else:
-        print("    Commit Check:          EXACT MATCH (100% synchronized)")
+    return (read("applicationId", r'"([^"]+)"'), read("versionName", r'"(\d+\.\d+\.\d+)"'),
+            read("versionCode", r"(\d+)"))
 
-    # 2. Check APK sha256 checksum file if exists
-    sha_file = apk_path.with_name(apk_path.name + ".sha256")
-    if not sha_file.is_file():
-        alt_sha = ROOT / "checksums" / (apk_path.name + ".sha256")
-        if alt_sha.is_file():
-            sha_file = alt_sha
-    if sha_file.is_file():
-        import hashlib
-        h = hashlib.sha256(apk_path.read_bytes()).hexdigest().lower()
-        recorded = sha_file.read_text(encoding="utf-8").strip().split()[0].lower()
-        if h != recorded:
-            print(f"Error: APK SHA256 mismatch! Actual: {h}, Recorded: {recorded}", file=sys.stderr)
-            return False
-        print(f"    SHA256 Match:          {h}")
 
-    print("==> Verification PASSED! APK matches current source tree.")
-    return True
+def check_source(apk, target):
+    with zipfile.ZipFile(apk) as archive:
+        if archive.namelist().count(VCS_FILE) != 1 or archive.namelist().count("AndroidManifest.xml") != 1:
+            raise ValueError("Missing or ambiguous manifest / source revision")
+        revisions = re.findall(r'revision:\s*"([a-f0-9]{40})"', archive.read(VCS_FILE).decode())
+    if len(revisions) != 1 or commit(revisions[0]) != revisions[0]:
+        raise ValueError("Invalid embedded commit")
+    # Include every current and future module. Only non-build inputs may differ.
+    changed = run("git", "diff", "--no-ext-diff", "--name-only", revisions[0], target, "--", ".",
+                  ":(exclude)docs/**", ":(exclude)checksums/**", ":(exclude)site/**",
+                  ":(exclude)CHANGELOG.md", ":(exclude)README*.md")
+    if changed:
+        raise ValueError("APK and target differ:\n" + changed[:1200])
+    print(f"APK {revisions[0]} -> target {target}: 0 source diffs")
+
+
+def check_checksum(apk):
+    name = apk.name + ".sha256"
+    files = [p for p in (apk.with_name(name), ROOT / "checksums" / name) if p.is_file()]
+    if not files:
+        raise ValueError("Missing required SHA-256 file for " + apk.name)
+    digest = hashlib.sha256(apk.read_bytes()).hexdigest()
+    for file in files:
+        fields = file.read_text(encoding="utf-8-sig").strip().split(maxsplit=1)
+        if not fields or fields[0].lower() != digest or (len(fields) == 2 and fields[1].lstrip("*") != apk.name):
+            raise ValueError("SHA-256 or APK filename mismatch in " + str(file))
+    print("SHA-256", digest)
+
+
+def tools_directory():
+    sdk = os.getenv("ANDROID_HOME") or os.getenv("ANDROID_SDK_ROOT")
+    if not sdk and (ROOT / "local.properties").is_file():
+        match = re.search(r"(?m)^sdk.dir=(.+)$", (ROOT / "local.properties").read_text(encoding="utf-8"))
+        if match:
+            sdk = match[1].replace(r"\:", ":").replace("\\\\", "\\")
+    if not sdk:
+        raise ValueError("Set ANDROID_HOME to check the real APK")
+    choices = [d for d in (Path(sdk) / "build-tools").iterdir()
+               if re.fullmatch(r"\d+(\.\d+)*", d.name) and (d / "lib/apksigner.jar").is_file()
+               and (d / ("aapt.exe" if os.name == "nt" else "aapt")).is_file()]
+    if not choices:
+        raise ValueError("Android Build Tools with aapt and apksigner required")
+    return max(choices, key=lambda d: tuple(map(int, d.name.split("."))))
+
+
+def check_package(apk, expected):
+    tools = tools_directory()
+    aapt = tools / ("aapt.exe" if os.name == "nt" else "aapt")
+    info = run(aapt, "dump", "badging", apk)
+    package = next((line for line in info.splitlines() if line.startswith("package:")), "")
+    attrs = dict(re.findall(r"(\w+)='([^']*)'", package))
+    actual = tuple(attrs.get(k) for k in ("name", "versionName", "versionCode"))
+    if actual != expected:
+        raise ValueError(f"APK package/version mismatch: {actual} vs {expected}")
+    java = Path(os.getenv("JAVA_HOME", "")) / "bin" / ("java.exe" if os.name == "nt" else "java")
+    certs = run(java if java.is_file() else shutil.which("java") or "java", "-jar",
+                tools / "lib/apksigner.jar", "verify", "--min-sdk-version", "17", "--print-certs", apk)
+    fingerprints = re.findall(r"(?mi)^Signer #\d+ certificate SHA-256 digest:\s*([0-9a-f]+)", certs)
+    if [s.lower() for s in fingerprints] != [SIGNER]:
+        raise ValueError("Unexpected APK signer")
+    print("Package/version and release signing certificate verified:", *actual)
+
+
+def main(args):
+    refs = [x for x in args if not x.lower().endswith(".apk")]
+    apks = [x for x in args if x.lower().endswith(".apk")]
+    if len(refs) > 1 or len(apks) > 1:
+        raise ValueError("Usage: verify_release_apk.py [revision] [apk]")
+    ref = refs[0] if refs else "HEAD"
+    target = commit(ref)
+    expected = release_identity(target)
+    if re.fullmatch(r"v\d+.*", ref) and ref != "v" + expected[1]:
+        raise ValueError("Tag version does not match target source")
+    filename = f"DiPlay-v{expected[1]}-legacy-release.apk"
+    apk = ROOT / (apks[0] if apks else filename)
+    if not apks and not apk.is_file():
+        apk = ROOT / "mobile/build/outputs/apk/release/mobile-release.apk"
+    if apk.name.startswith("DiPlay-v") and apk.name != filename:
+        raise ValueError("Release APK filename differs from version")
+    check_source(apk, target)
+    check_checksum(apk)
+    check_package(apk, expected)
+    print("Release verification passed.")
+
 
 if __name__ == "__main__":
-    target_commit_ref = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].endswith(".apk") else "HEAD"
-    apk_arg = None
-    for arg in sys.argv[1:]:
-        if arg.endswith(".apk"):
-            apk_arg = arg
-            break
-
-    if apk_arg:
-        apk = Path(apk_arg)
-        if not apk.is_absolute():
-            apk = ROOT / apk
-    else:
-        v_name, _ = get_gradle_version()
-        apk = ROOT / f"DiPlay-v{v_name}-legacy-release.apk"
-        if not apk.is_file():
-            apk = ROOT / "mobile" / "build" / "outputs" / "apk" / "release" / "mobile-release.apk"
-
-    success = verify_apk(apk, target_commit_ref=target_commit_ref)
-    sys.exit(0 if success else 1)
+    try:
+        main(sys.argv[1:])
+    except (ValueError, OSError, zipfile.BadZipFile) as exc:
+        sys.exit(f"Release verification failed: {exc}")

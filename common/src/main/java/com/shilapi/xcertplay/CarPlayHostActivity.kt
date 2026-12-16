@@ -158,6 +158,7 @@ class CarPlayHostActivity : ComponentActivity() {
         )
     }
     private var startupRetryStopped = false
+    private var deferredSlowRetryGeneration: Int? = null
 
     /**
      * Releases the automatic-retry stop (issues #359/#275/#305): the wired
@@ -170,6 +171,7 @@ class CarPlayHostActivity : ComponentActivity() {
      * the latch.
      */
     private fun clearStartupRetryStop() {
+        deferredSlowRetryGeneration = null
         startupRetryStopped = false
         wiredNoTcpFailures = 0
         wiredUsbBusyFailures = 0
@@ -484,6 +486,40 @@ class CarPlayHostActivity : ComponentActivity() {
         fallbackVideoView?.invalidate()
     }
 
+    private fun registerReverseCameraReceiver() {
+        val reverseFilter = IntentFilter().apply {
+            addAction("com.yecon.action.BACKCAR_STOP")
+            addAction("android.intent.action.BACK_CAR_STOP")
+            addAction("com.mstar.backcar.stop")
+            addAction("android.intent.action.BACKCAR_OFF")
+            addAction("com.autochips.backcar.stop")
+            addAction("xy.android.intent.action.BACKCAR_OFF")
+            addAction("com.xy.backcar.stop")
+            addAction("action.backcar.stop")
+            // Issue #315: legacy cold start also needs the enter half, so the
+            // codec can be released before the reverse layer takes over.
+            addAction("com.yecon.action.BACKCAR_START")
+            addAction("android.intent.action.BACK_CAR_START")
+            addAction("com.mstar.backcar.start")
+            addAction("android.intent.action.BACKCAR_ON")
+            addAction("com.autochips.backcar.start")
+            addAction("xy.android.intent.action.BACKCAR_ON")
+            addAction("com.xy.backcar.start")
+            addAction("action.backcar.start")
+            addAction("com.syu.canbus.action.BACKCAR")
+            addAction("com.android.internal.car.ACTION_CAMERA_STATUS")
+            addAction("com.ts.car.backcar")
+        }
+        // These actions originate in the OEM's separate camera / CAN service.
+        // Keep only the exact allowlisted actions and retain the focus check before restoration.
+        runCatching {
+            ContextCompat.registerReceiver(this, reverseCameraReceiver, reverseFilter, ContextCompat.RECEIVER_EXPORTED)
+        }.onFailure { error ->
+            Log.w(TAG, "Reverse camera broadcasts unavailable", error)
+            appendLog("Display: reverse camera registration failed: ${error.javaClass.simpleName}")
+        }
+    }
+
     private fun handleReverseCameraEnter(source: String) {
         // A (re-)engagement cancels any post-exit restore or cold start
         // still waiting to run, whatever recovery strategy is enabled.
@@ -645,6 +681,7 @@ class CarPlayHostActivity : ComponentActivity() {
     private var externalActivityInProgress = false
     private var sink: AndroidMediaSink? = null
     private var controller: CarPlayController? = null
+    private var foregroundToken: Any? = null
     /** Enforces the one-owner rule: CarPlay and the Android receiver never run the screen together. */
     // Lazy so it is also available in tests that build the Activity without running onCreate.
     private val mirrorRuntime: MirrorRuntime by lazy {
@@ -694,6 +731,7 @@ class CarPlayHostActivity : ComponentActivity() {
     private var activeDisplaySize: DisplaySize? = null
     private var pendingDisplaySize: DisplaySize? = null
     private var sessionDisplay: CarPlaySessionDisplay? = null
+    private val carPlayTouch = CarPlayTouchMapper.Gesture()
     private var touchOutsideContent = false
     private var displayScalePercent = 100
     private var displayScaleTenths = CarPlayDisplayScale.DEFAULT_TENTHS
@@ -987,30 +1025,7 @@ class CarPlayHostActivity : ComponentActivity() {
         }
         initializeSessionLog()
         installCrashDiagnostics()
-        val reverseFilter = IntentFilter().apply {
-            addAction("com.yecon.action.BACKCAR_STOP")
-            addAction("android.intent.action.BACK_CAR_STOP")
-            addAction("com.mstar.backcar.stop")
-            addAction("android.intent.action.BACKCAR_OFF")
-            addAction("com.autochips.backcar.stop")
-            addAction("xy.android.intent.action.BACKCAR_OFF")
-            addAction("com.xy.backcar.stop")
-            addAction("action.backcar.stop")
-            // Issue #315: legacy cold start also needs the enter half, so the
-            // codec can be released before the reverse layer takes over.
-            addAction("com.yecon.action.BACKCAR_START")
-            addAction("android.intent.action.BACK_CAR_START")
-            addAction("com.mstar.backcar.start")
-            addAction("android.intent.action.BACKCAR_ON")
-            addAction("com.autochips.backcar.start")
-            addAction("xy.android.intent.action.BACKCAR_ON")
-            addAction("com.xy.backcar.start")
-            addAction("action.backcar.start")
-            addAction("com.syu.canbus.action.BACKCAR")
-            addAction("com.android.internal.car.ACTION_CAMERA_STATUS")
-            addAction("com.ts.car.backcar")
-        }
-        runCatching { registerReceiver(reverseCameraReceiver, reverseFilter) }
+        registerReverseCameraReceiver()
         lastConfiguration = Configuration(resources.configuration)
         darkMode = savedInstanceState?.getBoolean("carplay_night_active")
             ?: nightModeOrNull(resources.configuration.uiMode) ?: false
@@ -5322,7 +5337,7 @@ class CarPlayHostActivity : ComponentActivity() {
             sidePanelTick.run()
         }
         MapMirrors.reapply()
-        CarPlayBackgroundSession.store(snapshot.controller, snapshot.sink, snapshot.width, snapshot.height,
+        foregroundToken = CarPlayBackgroundSession.store(snapshot.controller, snapshot.sink, snapshot.width, snapshot.height,
             this, snapshot.display) { completion ->
             runOnUiThread {
                 shutdown(false, "DiPlay disconnect", completion)
@@ -5491,16 +5506,15 @@ class CarPlayHostActivity : ComponentActivity() {
         )
         sessionDisplay = display
         videoView?.let { updateVideoLayout(it.width, it.height) }
-        CarPlayBackgroundSession.store(next, renderer, size.width, size.height, this, display) { completion ->
+        val serviceToken = CarPlayBackgroundSession.store(next, renderer, size.width, size.height, this, display) { completion ->
             runOnUiThread {
                 shutdown(terminateProcess = false, reason = "DiPlay disconnect", completion = completion)
                 finish()
             }
         }
         try {
-            val service = Intent(this, DiPlaySessionService::class.java)
-            if (realSdkInt() >= Build.VERSION_CODES.O) startForegroundService(service)
-            else startService(service)
+            foregroundToken = serviceToken
+            DiPlaySessionService.startCarPlay(this, serviceToken)
             next.start()
         } catch (error: Throwable) {
             appendLog("Connection could not start: ${error.javaClass.simpleName}")
@@ -6314,26 +6328,24 @@ class CarPlayHostActivity : ComponentActivity() {
      */
     private fun armSlowRetryAfterExhaustion(generation: Int) {
         appendLog("wireless startup budget exhausted; slow retry armed in ${SLOW_RETRY_AFTER_EXHAUSTED_MILLIS}ms generation=$generation")
-        mainHandler.postDelayed(
-            {
-                if (!CarPlayBackgroundSession.isOwner(this) || shuttingDown.get() ||
-                    generation != restartGeneration || handshakeResetInProgress
-                ) {
-                    return@postDelayed
-                }
-                if (menuOpen) {
-                    recoveryPendingAfterMenu = true
-                    return@postDelayed
-                }
-                if (!startupRetryStopped || activeAirPlaySession != null) return@postDelayed
-                appendLog("wireless slow retry after exhaustion firing generation=$generation")
-                startupRetryBudget.manualRetry()
-                reconnectAttempts = 0
-                clearStartupRetryStop()
-                restartCarPlay(getString(R.string.connecting_to_your_iphone))
-            },
-            SLOW_RETRY_AFTER_EXHAUSTED_MILLIS,
-        )
+        mainHandler.postDelayed({ retryAfterExhaustion(generation) }, SLOW_RETRY_AFTER_EXHAUSTED_MILLIS)
+    }
+
+    private fun retryAfterExhaustion(generation: Int) {
+        if (!CarPlayBackgroundSession.isOwner(this) || shuttingDown.get() ||
+            generation != restartGeneration || handshakeResetInProgress ||
+            !startupRetryStopped || activeAirPlaySession != null
+        ) return
+        if (menuOpen) {
+            // A normal "recovery pending" cannot release the startup failure latch.
+            deferredSlowRetryGeneration = generation
+            return
+        }
+        appendLog("wireless slow retry after exhaustion firing generation=$generation")
+        startupRetryBudget.manualRetry()
+        reconnectAttempts = 0
+        clearStartupRetryStop()
+        restartCarPlay(getString(R.string.connecting_to_your_iphone))
     }
 
     /** Full-stack fallback when an AirPlay-only reconnect is unavailable. */
@@ -6358,6 +6370,9 @@ class CarPlayHostActivity : ComponentActivity() {
         resetChainLights()
         Log.i(TAG, "$reason; rebuilding stack at ${size.width}x${size.height}")
         val generation = ++restartGeneration
+        // The old listener is now stale and can no longer clear this reference itself.
+        activeAirPlaySession = null
+        deferredSlowRetryGeneration = null
         handshakeResetInProgress = true
         val oldController = controller
         val oldSink = sink
@@ -6403,6 +6418,8 @@ class CarPlayHostActivity : ComponentActivity() {
         controller = null
         sink = null
         sessionDisplay = null
+        DiPlaySessionService.stopIfOwner(applicationContext, foregroundToken)
+        foregroundToken = null
         teardownExecutor.execute { current.close() }
         mirrorRuntime.onCarPlayStopped()
     }
@@ -6510,6 +6527,15 @@ class CarPlayHostActivity : ComponentActivity() {
         failurePendingAfterMenu = null
         val recoveryPending = recoveryPendingAfterMenu || failure != null
         recoveryPendingAfterMenu = false
+        val slowRetry = deferredSlowRetryGeneration
+        deferredSlowRetryGeneration = null
+        if (!reconnect && slowRetry != null && slowRetry == restartGeneration &&
+            startupRetryStopped && failure?.startupFailure != WirelessStartupFailure.HOTSPOT_CONFIGURATION &&
+            failure?.wifiResetRequired != true
+        ) {
+            retryAfterExhaustion(slowRetry)
+            return
+        }
         if (reconnect) {
             startupRetryBudget.manualRetry()
             startupRetryStopped = false
@@ -6563,6 +6589,8 @@ class CarPlayHostActivity : ComponentActivity() {
         restartGeneration += 1
         mainHandler.removeCallbacks(applyDisplaySize)
         val oldController = controller
+        val serviceToken = foregroundToken
+        foregroundToken = null
         val oldSink = sink
         oldSink?.rawVideoTap = null
         oldSink?.rawAudioTap = null
@@ -6584,7 +6612,7 @@ class CarPlayHostActivity : ComponentActivity() {
                 applicationContext.stopService(Intent(applicationContext, CarPlayVpnService::class.java))
             }
             Log.i(TAG, "shutdown complete clean=$clean")
-            applicationContext.stopService(Intent(applicationContext, DiPlaySessionService::class.java))
+            DiPlaySessionService.stopIfOwner(applicationContext, serviceToken)
             teardownExecutor.shutdown()
             mainHandler.post { completion() }
             if (terminateProcess) Process.killProcess(Process.myPid())
@@ -6841,7 +6869,7 @@ class CarPlayHostActivity : ComponentActivity() {
             }
             return true
         }
-        val contacts = CarPlayTouchMapper.contacts(event, content)
+        val contacts = carPlayTouch.contacts(event, content)
         val queued = controller?.sendTouch(contacts) ?: false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN,
@@ -7381,6 +7409,7 @@ internal data class CarPlaySessionDisplay(
 internal object CarPlayBackgroundSession {
     @Volatile var active = false
     private var stopAction: (((() -> Unit)) -> Unit)? = null
+    private var serviceToken = Any()
     private var stopping = false
     private var owner: Any? = null
     @Synchronized fun isOwner(candidate: Any): Boolean = owner === candidate
@@ -7436,7 +7465,9 @@ internal object CarPlayBackgroundSession {
 
     @Synchronized
     fun store(controller: CarPlayController, sink: AndroidMediaSink, width: Int, height: Int,
-        owner: Any, display: CarPlaySessionDisplay, stop: (() -> Unit) -> Unit) {
+        owner: Any, display: CarPlaySessionDisplay, stop: (() -> Unit) -> Unit): Any {
+        // An adopted controller keeps its existing foreground service during activity recreation.
+        if (this.controller !== controller) serviceToken = Any()
         this.stopAction = stop
         this.owner = owner
         this.controller = controller
@@ -7444,6 +7475,7 @@ internal object CarPlayBackgroundSession {
         this.width = width
         this.height = height
         this.display = display
+        return serviceToken
     }
 
     @Synchronized

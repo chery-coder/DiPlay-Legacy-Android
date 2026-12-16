@@ -25,11 +25,16 @@ import com.shilapi.xcertplay.host.R
 class DiPlaySessionService : Service() {
 
     private var activeMode: String = MODE_CARPLAY
+    private var activeId = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val id = intent?.getLongExtra(EXTRA_GENERATION, 0L) ?: 0L
+        // A queued intent from a replaced notification must not control a newer session.
+        if (id != 0L && id != generation) return START_NOT_STICKY
         if (intent?.action == ACTION_STOP) {
+            if (id != activeId) return START_NOT_STICKY
             when (activeMode) {
                 MODE_CARPLAY -> CarPlayBackgroundSession.stop()
                 else -> onAndroidSessionStop?.invoke()
@@ -40,6 +45,7 @@ class DiPlaySessionService : Service() {
 
         val mode = intent?.getStringExtra(EXTRA_MODE) ?: MODE_CARPLAY
         activeMode = mode
+        activeId = id
 
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (realSdkInt() >= Build.VERSION_CODES.O) {
@@ -58,11 +64,17 @@ class DiPlaySessionService : Service() {
             else -> CarPlayHostActivity::class.java
         }
         val openIntent = Intent(this, targetActivity).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if (mode != MODE_CARPLAY) {
+            openIntent.action = ACTION_RETURN
+            openIntent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            intent?.getBundleExtra(EXTRA_RETURN_ARGS)?.let { openIntent.putExtras(it) }
+        }
         val open = PendingIntent.getActivity(this, 0, openIntent, pendingFlags)
         val stop = PendingIntent.getService(
             this,
-            1,
-            Intent(this, DiPlaySessionService::class.java).setAction(ACTION_STOP),
+            id.toInt(),
+            Intent(this, DiPlaySessionService::class.java).setAction(ACTION_STOP)
+                .putExtra(EXTRA_GENERATION, id),
             pendingFlags,
         )
         val builder = if (realSdkInt() >= Build.VERSION_CODES.O) {
@@ -103,6 +115,7 @@ class DiPlaySessionService : Service() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        if (activeId != generation) return
         // BYD's recents force-stops the package ~10 ms after removing the task: end guidance first.
         com.shilapi.xcertplay.hud.BydNavigationOutputs.endNow()
         if (activeMode == MODE_CARPLAY) {
@@ -114,6 +127,9 @@ class DiPlaySessionService : Service() {
     }
 
     companion object {
+        const val ACTION_RETURN = "com.shihab.diplay.RETURN_TO_PROJECTION"
+        private const val EXTRA_GENERATION = "diplay_session_generation"
+        private const val EXTRA_RETURN_ARGS = "diplay_return_args"
         const val ACTION_STOP = "com.shihab.diplay.DISCONNECT"
         const val EXTRA_MODE = "diplay_session_mode"
         const val MODE_CARPLAY = "carplay"
@@ -124,8 +140,9 @@ class DiPlaySessionService : Service() {
         const val MODE_HICAR = "hicar"
         private const val CHANNEL = "diplay_connection"
 
-        @Volatile
-        var onAndroidSessionStop: (() -> Unit)? = null
+        @Volatile private var generation = 0L
+        private var owner: Any? = null
+        @Volatile private var onAndroidSessionStop: (() -> Unit)? = null
 
         fun notificationTitle(mode: String): String = when (mode) {
             MODE_ANDROID_AUTO -> "DiPlay · Android Auto"
@@ -145,23 +162,71 @@ class DiPlaySessionService : Service() {
             else -> "CarPlay connection running"
         }
 
-        fun startForMode(context: Context, mode: String, onStop: (() -> Unit)? = null) {
-            if (mode != MODE_CARPLAY) {
-                onAndroidSessionStop = onStop
-            }
-            val intent = Intent(context.applicationContext, DiPlaySessionService::class.java)
-                .putExtra(EXTRA_MODE, mode)
-            runCatching {
-                if (realSdkInt() >= Build.VERSION_CODES.O) {
-                    context.applicationContext.startForegroundService(intent)
-                } else {
-                    context.applicationContext.startService(intent)
-                }
-            }
+        /** CarPlay keeps the same controller when its activity is recreated. */
+        internal fun startCarPlay(context: Context, serviceToken: Any) {
+            startOwned(context, serviceToken, MODE_CARPLAY, null, null)
         }
 
-        fun stopAndroidSession(context: Context) {
+        fun startForMode(
+            context: Context,
+            mode: String,
+            registration: MirroringSessionCoordinator.Registration,
+            onStop: () -> Unit,
+        ) {
+            if (!registration.current) return
+            val args = (context as? android.app.Activity)?.intent?.extras
+            runCatching { startOwned(context, registration, mode, args, onStop) }
+        }
+
+        /** Rebuild a cold-return intent after the user changes transport inside a running session. */
+        @Synchronized
+        internal fun refreshReturnMode(
+            context: android.app.Activity,
+            registration: MirroringSessionCoordinator.Registration?,
+        ) {
+            if (registration == null || owner !== registration || !registration.current) return
+            val callback = onAndroidSessionStop ?: return
+            startForMode(context, registration.protocol.id, registration, callback)
+        }
+
+        /** Publish the new callback and owner together and serialize with delayed cleanup. */
+        @Synchronized
+        private fun startOwned(
+            context: Context,
+            nextOwner: Any,
+            mode: String,
+            returnArgs: android.os.Bundle?,
+            onStop: (() -> Unit)?,
+        ) {
+            val next = generation + 1L
+            val app = context.applicationContext
+            val intent = Intent(app, DiPlaySessionService::class.java)
+                .putExtra(EXTRA_MODE, mode)
+                .putExtra(EXTRA_GENERATION, next)
+            if (returnArgs != null) intent.putExtra(EXTRA_RETURN_ARGS, returnArgs)
+            val component = if (realSdkInt() >= Build.VERSION_CODES.O) {
+                app.startForegroundService(intent)
+            } else {
+                app.startService(intent)
+            }
+            if (component == null) return
+            owner = nextOwner
+            onAndroidSessionStop = onStop
+            generation = next
+        }
+
+        /** If no session was acquired (a permission or availability screen), there is nothing to stop. */
+        @JvmOverloads
+        fun stopAndroidSession(context: Context, registration: MirroringSessionCoordinator.Registration? = null) {
+            stopIfOwner(context, registration)
+        }
+
+        @Synchronized
+        internal fun stopIfOwner(context: Context, expected: Any?) {
+            if (expected == null || owner !== expected) return
+            owner = null
             onAndroidSessionStop = null
+            generation++
             runCatching {
                 context.applicationContext.stopService(
                     Intent(context.applicationContext, DiPlaySessionService::class.java),

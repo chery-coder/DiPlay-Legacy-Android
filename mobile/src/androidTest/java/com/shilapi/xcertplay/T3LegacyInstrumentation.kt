@@ -31,8 +31,11 @@ class T3LegacyInstrumentation : Instrumentation() {
             }
         })
         val requestedClass = testClass?.substringBefore('#')?.substringAfterLast('.')
-        val suite = if (requestedClass == "DiPlayLegacyUpdateTlsTest")
-            DiPlayLegacyUpdateTlsTest::class.java else T3LegacyRuntimeTest::class.java
+        val suite = when (requestedClass) {
+            "AapLegacyProjectionTlsTest" -> AapLegacyProjectionTlsTest::class.java
+            "DiPlayLegacyUpdateTlsTest" -> DiPlayLegacyUpdateTlsTest::class.java
+            else -> T3LegacyRuntimeTest::class.java
+        }
         val method = testClass?.substringAfter('#', "")?.takeIf { it.isNotBlank() }
         val result = if (method == null) junit.run(suite) else junit.run(Request.method(suite, method))
         finish(if (result.wasSuccessful()) Activity.RESULT_OK else Activity.RESULT_CANCELED,

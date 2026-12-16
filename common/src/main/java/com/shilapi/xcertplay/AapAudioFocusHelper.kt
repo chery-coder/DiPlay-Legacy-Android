@@ -30,12 +30,16 @@ class AapAudioFocusHelper(
 
     private var focusRequestObj: Any? = null
 
+    private fun focusGained() {
+        hasFocus = true
+        onDuckChanged(false)
+        onMuteChanged(false)
+    }
+
     private val listener = AudioManager.OnAudioFocusChangeListener { change ->
         when (change) {
             AudioManager.AUDIOFOCUS_GAIN -> {
-                hasFocus = true
-                onDuckChanged(false)
-                onMuteChanged(false)
+                focusGained()
                 log("audio focus gained")
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
@@ -82,7 +86,8 @@ class AapAudioFocusHelper(
                 ) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
             }
         }.getOrDefault(false)
-        hasFocus = granted
+        // A synchronous grant need not be followed by an asynchronous GAIN.
+        if (granted) focusGained()
         log("audio focus request granted=$granted")
         return granted
     }

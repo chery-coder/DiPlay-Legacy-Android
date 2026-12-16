@@ -2,15 +2,23 @@
 
 Public release distribution has resumed at the maintainer's request. The APK intentionally bundles the experimental accessory certificate and matching key described in docs/THIRD_PARTY_NOTICES.md. Anyone with the APK can extract them. Local compilation, Git history removal and obfuscation do not make a bundled shared key confidential or revoke previous copies.
 
-The public Git tree and corresponding source archive exclude accessory keys and Android release-signing secrets. CI checks reject credential containers and private-key blocks in tracked files. Synthetic test identities are generated at runtime. Source builds have no automatic private-asset import; release packaging requires an explicit local directory and permits only the two expected runtime files.
+The public Git tree and corresponding source archive exclude local CarPlay and HiCar identities and Android release-signing secrets. CI runs `scripts/check_public_tree.py`. The one public Android Auto TLS fixture imported from DiAuto in c870d8e7 is pinned by exact path and SHA-256 after CRLF normalization. This shared protocol fixture is public and provides no per-installation identity. Replacing it, copying it elsewhere or adding a new private key fails the check.
+
+A normal debug build excludes local runtime identities and the optional ICCOA SDK, even on the signing machine. Release and explicitly requested standalone car-test builds accept only the selected offline-mfi key and certificate and, when available, the HiCar identity JSON. The optional ICCOA SDK is added separately. These distributed assets can be extracted by recipients.
 
 The Android APK-signing key is separate, stays local and is never bundled in the APK. Current acceptance of the experimental accessory identity does not establish Apple certification or guarantee future compatibility.
 
-Because the accessory identity is shared by every installed copy, Apple could stop accepting it at any time, which would break authentication for all installations at once; there is no per-user fallback identity. The two runtime identity files are also the one part of the release APK that the published corresponding source does not cover: they are provisioned from a local directory at release time and excluded from the source archive (see README, "Source and credits").
+Because the accessory identity is shared by every installed copy, Apple could stop accepting it at any time, which would break authentication for all installations at once; there is no per-user fallback identity. Locally provisioned identities and optional vendor SDK files are excluded from the source archive.
 
 # Update integrity
 
-Release discovery (GitHub API or the releases Atom feed) and the SHA-256 checksum file are fetched only from github.com. Mirrors (ghproxy.net, gh-proxy.com) may serve the APK itself for reachability, but never the checksum it is verified against. Before installation, the downloaded APK must also match the release tag's version and carry a signing certificate identical to the installed app, so a hostile or broken mirror cannot substitute a differently signed build. Update traffic is HTTPS-only with an allowlisted redirect host set; on old Android versions a bundled CA store and Conscrypt TLS 1.2 are used instead of the frozen system store.
+Update discovery tries the GitHub API and Atom feed first. If both fail, DiPlay requests the Gitee release and attachment metadata. A GitHub release uses the official checksum URL first and can fall back to ghproxy.net or gh-proxy.com. The APK prefers these relays and then tries GitHub directly. A Gitee release uses its Gitee attachments directly. HTTPS redirects remain restricted to approved hosts. Old Android versions use bundled roots and Conscrypt TLS 1.2.
+
+A checksum detects corruption. A relay serving both files is not an independent source of authentication. Before installation, DiPlay also requires a matching package name, the exact release version, a higher version code and the same signing certificates as the installed app. Cancellation stops the current request and prevents further mirror attempts.
+
+# Diagnostic storage
+
+Crash summaries retain exception classes and bounded stack frames in app-private storage. The app omits raw exception messages and thread names and includes the sanitized history when the driver exports diagnostics. Older versions may have left a separate diplay_crash.log on shared storage. Review it before sharing or removing it.
 
 # Intentional trust decisions
 

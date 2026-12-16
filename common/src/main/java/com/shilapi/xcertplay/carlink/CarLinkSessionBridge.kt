@@ -16,8 +16,8 @@ object CarLinkSessionBridge {
      */
     const val MODE_CARLINK = DiPlaySessionService.MODE_CARLINK
 
-    fun acquireRadio(onStopRequested: () -> Unit) {
-        MirroringSessionCoordinator.acquire(
+    fun acquireRadio(onStopRequested: () -> Unit): MirroringSessionCoordinator.Registration {
+        return MirroringSessionCoordinator.acquire(
             protocol = MirroringSessionCoordinator.Protocol.CARLINK,
             stopHandler = onStopRequested,
         )
@@ -27,15 +27,20 @@ object CarLinkSessionBridge {
         MirroringSessionCoordinator.release(MirroringSessionCoordinator.Protocol.CARLINK)
     }
 
-    fun startForegroundKeepAlive(context: Context, onStopRequested: () -> Unit) {
+    fun startForegroundKeepAlive(
+        context: Context,
+        registration: MirroringSessionCoordinator.Registration,
+        onStopRequested: () -> Unit,
+    ) {
         DiPlaySessionService.startForMode(
-            context = context.applicationContext,
+            context = context,
+            registration = registration,
             mode = MODE_CARLINK,
             onStop = onStopRequested,
         )
     }
 
-    fun stopForegroundKeepAlive(context: Context) {
-        DiPlaySessionService.stopAndroidSession(context.applicationContext)
+    fun stopForegroundKeepAlive(context: Context, registration: MirroringSessionCoordinator.Registration?) {
+        DiPlaySessionService.stopAndroidSession(context, registration)
     }
 }

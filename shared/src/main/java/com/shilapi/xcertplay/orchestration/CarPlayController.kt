@@ -254,6 +254,7 @@ class CarPlayController(
     @Volatile private var closed = false
     @Volatile private var phase = Phase.IDLE
     @Volatile private var wiredAborted = false
+    private val wiredResourceLock = Any()
     private val wiredTeardownPending = AtomicBoolean(false)
     private val wiredGeneration = AtomicInteger(0)
     @Volatile private var wiredUsbSession: Iap2UsbSession? = null
@@ -330,8 +331,7 @@ class CarPlayController(
     private val wirelessActiveReported = AtomicBoolean(false)
     private val wirelessPostTransportConfigurationSent = AtomicBoolean(false)
     private val wirelessBootstrapReleaseScheduled = AtomicBoolean(false)
-    /** Issue #343: true once this session's handoff turned Bluetooth off; restored at session end. */
-    private val autoBtDisabled = AtomicBoolean(false)
+    private val handoffPower = BluetoothHandoffPower()
     private val wirelessAirPlayRequestsInFlight = AtomicInteger()
     private val wirelessLastAirPlayActivityMs = AtomicLong(0L)
     private val wirelessTcpAcceptedAtMs = AtomicLong(0L)
@@ -821,6 +821,7 @@ class CarPlayController(
         touchExecutor.shutdownNow()
         tunnelExecutor.shutdownNow()
         val service = vpnService
+        val retiringNcm = wiredNcm
         unbindVpn()
         Thread(
             {
@@ -835,8 +836,8 @@ class CarPlayController(
                     }
                     closeBestEffort("USBMUX") { mux?.close() }
                     mux = null
-                    if (config.transport == CarPlayTransport.WIRED) {
-                        closeBestEffort("VPN/NCM") { service?.detach() }
+                    if (config.transport == CarPlayTransport.WIRED && retiringNcm != null) {
+                        closeBestEffort("VPN/NCM") { service?.detachWired(retiringNcm) }
                     }
                     closeBestEffort("MFi") { mfiSession?.close() }
                     mfiSession = null
@@ -2333,10 +2334,6 @@ class CarPlayController(
 
             override fun onSessionActive(session: AirPlaySession) {
                 if (isStaleWirelessRun(generation)) return
-                // Issue #343: a new wireless session starts with the auto-disconnect
-                // flag clear, so a previous session whose end never fired cannot
-                // suppress this session's disconnect.
-                autoBtDisabled.set(false)
                 if (!watchdog.sessionEstablished()) return
                 wirelessDiagnostic("AirPlay session active; Bluetooth bootstrap retained until tunnel handoff")
                 wirelessDiagnostics?.let {
@@ -2351,18 +2348,18 @@ class CarPlayController(
 
             override fun onSessionEnded(session: AirPlaySession) {
                 if (isStaleWirelessRun(generation)) return
-                // Issue #343: turn Bluetooth back on if this session disabled it.
-                if (autoBtDisabled.compareAndSet(true, false)) {
-                    runCatching { BluetoothAdapter.getDefaultAdapter()?.enable() }
-                    wirelessDiagnostic("autoBtDisconnect=restored (wireless session ended)")
-                }
+                val endedActive = activeSession === session
                 wirelessDiagnostic("AirPlay session ended activeSessionPresent=${activeSession != null}")
                 if (activeSession == null) {
                     session.lastCloseSummary?.let { uiListener?.onPreActiveControlClosed(it) }
                     watchdog.onTcpClosedBeforeEstablished()
                 }
                 wirelessConnectionProof.end(generation, session)
-                sessionListener.onSessionEnded(session)
+                try {
+                    sessionListener.onSessionEnded(session)
+                } finally {
+                    if (endedActive) restoreHandoffBluetooth(generation)
+                }
             }
 
             override fun onVideoFrameRendered(session: AirPlaySession) {
@@ -2561,12 +2558,13 @@ class CarPlayController(
                     // experimental switch on, turn the head unit Bluetooth off to
                     // drop the phone's native Bluetooth link (the native call
                     // screen rides that link); it is turned back on at session end.
-                    if (config.carplayAutoDisconnectBt && !autoBtDisabled.get()) {
+                    val handoffSession = activeSession
+                    if (config.carplayAutoDisconnectBt && handoffSession != null) {
                         val adapter = runCatching { BluetoothAdapter.getDefaultAdapter() }.getOrNull()
                         if (adapter == null) {
                             debugLog("autoBtDisconnect=skipped (no Bluetooth adapter)")
-                        } else if (!adapter.isEnabled) {
-                            debugLog("autoBtDisconnect=skipped (adapter already off)")
+                        } else if (!runCatching { adapter.isEnabled }.getOrDefault(false)) {
+                            debugLog("autoBtDisconnect=skipped (adapter already off or unavailable)")
                         } else {
                             // Issue #343: prefer dropping just the HFP link (the
                             // native call screen rides it) over turning the whole
@@ -2580,9 +2578,21 @@ class CarPlayController(
                             if (hfpReleased) {
                                 debugLog("autoBtDisconnect=native-released (Honda DA+ / native phone link dropped, Bluetooth stays on)")
                             } else {
-                                runCatching { adapter.disable() }
-                                autoBtDisabled.set(true)
-                                debugLog("autoBtDisconnect=disabled (wireless CarPlay connected, experimental switch)")
+                                // HFP release can block while the session ends or the user changes power.
+                                val disabled = handoffPower.disable(
+                                    generation,
+                                    request = {
+                                        !isStaleWirelessRun(generation) && activeSession === handoffSession &&
+                                            adapter.isEnabled && adapter.disable()
+                                    },
+                                    restore = {
+                                        when (adapter.state) {
+                                            BluetoothAdapter.STATE_ON, BluetoothAdapter.STATE_TURNING_ON -> true
+                                            else -> adapter.enable()
+                                        }
+                                    },
+                                )
+                                debugLog(if (disabled) "autoBtDisconnect=disable requested" else "autoBtDisconnect=disable skipped or rejected")
                             }
                         }
                     }
@@ -2729,7 +2739,7 @@ class CarPlayController(
                         posted = true
                         mainHandler.post {
                             directAttemptRunning.set(false)
-                            onDirectSessionConnected(result, generation)
+                            onDirectSessionConnected(result.session, result.device, generation)
                         }
                     }
                     is com.shilapi.xcertplay.transport.DirectUsbHost.Result.Failed -> {
@@ -2748,7 +2758,9 @@ class CarPlayController(
                 posted = true
                 mainHandler.post {
                     directAttemptRunning.set(false)
-                    if (!closed && phase == Phase.IPHONE) fail(error)
+                    if (!closed && !wiredTeardownPending.get() && generation == availabilityPollGeneration.get() &&
+                        phase == Phase.IPHONE
+                    ) fail(error)
                 }
             } finally {
                 if (!posted) directAttemptRunning.set(false)
@@ -2758,40 +2770,35 @@ class CarPlayController(
 
     /** Integrates a direct-mode session into the wired state machine, then runs the stack. */
     private fun onDirectSessionConnected(
-        result: com.shilapi.xcertplay.transport.DirectUsbHost.Result.Connected,
+        session: Iap2UsbSession,
+        device: com.shilapi.xcertplay.transport.SysfsUsbDevice,
         generation: Int,
     ) {
         if (closed || wiredTeardownPending.get() ||
             generation != availabilityPollGeneration.get() || phase != Phase.IPHONE
         ) {
-            result.session.markAborted()
-            result.session.close()
+            closeStaleDirectSession(session)
             return
         }
-        wiredAborted = false
-        directDevice = result.device
-        availabilityPollGeneration.incrementAndGet()
-        val gen = wiredGeneration.incrementAndGet()
-        phase = Phase.DATAPATHS
-        wiredUsbSession = result.session
+        val gen = startWiredDataPaths()
+        directDevice = device
         onStatus(CarPlayStatus.OpeningDataPaths)
-        wiredChain(3, "iAP2 USB session opened (direct usbfs fd ready)")
+        // The control loop may live for the entire drive. Arm detach first, and leave
+        // the main looper free to deliver the VPN service binder as well as UI events.
+        startDirectDetachWatch(gen)
         try {
-            val ncm = openNcm(result.device.vendorId, result.session)
-            wiredNcm = ncm
-            if (closed || wiredAborted || gen != wiredGeneration.get()) {
-                ncm.markAborted()
-                ncm.close()
-                result.session.markAborted()
-                result.session.close()
-                return
+            executor.execute {
+                openWiredStack(device.vendorId, session, gen, "direct usbfs")
             }
-            runStack(result.session, ncm)
-            startDirectDetachWatch(gen)
-        } catch (error: Throwable) {
-            result.session.close()
-            if (!closed && !wiredAborted && gen == wiredGeneration.get()) fail(error)
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            closeStaleDirectSession(session)
         }
+    }
+
+    private fun closeStaleDirectSession(session: Iap2UsbSession) {
+        session.markAborted()
+        // An abandoned usbfs descriptor can still block in a vendor close().
+        Thread({ runCatching { session.close() } }, "direct-usbfs-close").apply { isDaemon = true }.start()
     }
 
     /**
@@ -2800,10 +2807,10 @@ class CarPlayController(
      * and tear down through the normal path when the phone vanishes.
      */
     private fun startDirectDetachWatch(generation: Int) {
+        val device = directDevice ?: return
         val poll = object : Runnable {
             override fun run() {
-                if (closed || generation != wiredGeneration.get()) return
-                val device = directDevice ?: return
+                if (!wiredCurrent(generation)) return
                 val enumerator = com.shilapi.xcertplay.transport.SysfsUsbEnumerator()
                 val stillThere = runCatching {
                     enumerator.enumerate().any {
@@ -2811,15 +2818,27 @@ class CarPlayController(
                     }
                 }.getOrDefault(true) // a sysfs read error must not flap the session
                 if (!stillThere) {
-                    debugLog("direct usbfs: iPhone vanished from sysfs; tearing down the direct session")
-                    directDevice = null
-                    beginWiredTeardown()
-                    return
+                    mainHandler.post {
+                        if (!wiredCurrent(generation)) return@post
+                        debugLog("direct usbfs: iPhone vanished from sysfs; tearing down the direct session")
+                        lastDirectAttemptStartNanos = 0L
+                        beginWiredTeardown()
+                    }
+                } else if (wiredCurrent(generation)) {
+                    schedule()
                 }
-                mainHandler.postDelayed(this, DIRECT_DETACH_POLL_MILLIS)
+            }
+
+            // Independent of the control executor, and never read sysfs on the UI thread.
+            fun schedule() {
+                try {
+                    startupTimer.schedule(this, DIRECT_DETACH_POLL_MILLIS, TimeUnit.MILLISECONDS)
+                } catch (_: java.util.concurrent.RejectedExecutionException) {
+                    // The controller closed between the generation check and scheduling.
+                }
             }
         }
-        mainHandler.postDelayed(poll, DIRECT_DETACH_POLL_MILLIS)
+        poll.schedule()
     }
 
     private fun requestIphonePermission(device: UsbDevice) {
@@ -3240,80 +3259,80 @@ class CarPlayController(
         }
     }
 
-    private fun beginWiredTeardown() {
-        if (!wiredTeardownPending.compareAndSet(false, true)) return
-        wiredAborted = true
-        wiredGeneration.incrementAndGet()
-        availabilityPollGeneration.incrementAndGet()
-        permissionPollGeneration++
-        permissionGrant.set(false)
-        wiredUsbSession?.markAborted()
-        wiredNcm?.markAborted()
-        mux?.markAborted()
-        vpnService?.markWiredAborted()
+    private data class DetachedWiredResources(
+        val active: AirPlaySession?,
+        val channel: Iap2Session?,
+        val multiplexor: Iap2UsbMuxHost?,
+        val ncm: NcmUsbBridge?,
+        val usb: Iap2UsbSession?,
+        val service: CarPlayVpnService?,
+    )
 
-        val watchdog = Runnable {
-            if (wiredTeardownPending.compareAndSet(true, false)) {
-                debugLog("wired teardown barrier timed out after 2500ms; forcing reset")
-                if (!closed) {
-                    phase = Phase.IPHONE
-                    checkIphoneAvailability()
-                }
+    private fun beginWiredTeardown() {
+        // Publish and retire USB resources under the same short lock. Never hold it
+        // during I/O: a vendor close can outlast the barrier and the next attach.
+        val generation: Int
+        val old = synchronized(wiredResourceLock) {
+            if (!wiredTeardownPending.compareAndSet(false, true)) return
+            wiredAborted = true
+            generation = wiredGeneration.incrementAndGet()
+            availabilityPollGeneration.incrementAndGet()
+            permissionPollGeneration++
+            permissionGrant.set(false)
+            directDevice = null
+            DetachedWiredResources(activeSession, csm, mux, wiredNcm, wiredUsbSession, vpnService).also {
+                csm = null
+                mux = null
+                wiredNcm = null
+                wiredUsbSession = null
             }
         }
-        mainHandler.postDelayed(watchdog, 2500L)
+        old.usb?.markAborted()
+        old.ncm?.markAborted()
+        old.multiplexor?.markAborted()
+        old.service?.markWiredAborted()
 
-        // The single control executor is running the long-lived iAP2 loop.
-        // Enqueuing teardown there waits behind the loop it must stop.
+        val watchdog = Runnable { finishWiredTeardown(generation, timedOut = true) }
+        mainHandler.postDelayed(watchdog, 2500L)
+        // Closing behind the control loop would wait for the loop we need to stop.
         Thread({
-            abortActiveWiredSession()
+            abortActiveWiredSession(old)
             try {
-                // Barrier: the old runStack must exit before a new USB open.
                 executor.execute {
                     mainHandler.removeCallbacks(watchdog)
-                    mainHandler.post {
-                        wiredTeardownPending.set(false)
-                        if (!closed) {
-                            phase = Phase.IPHONE
-                            checkIphoneAvailability()
-                        }
-                    }
+                    mainHandler.post { finishWiredTeardown(generation, timedOut = false) }
                 }
             } catch (_: java.util.concurrent.RejectedExecutionException) {
                 mainHandler.removeCallbacks(watchdog)
-                wiredTeardownPending.set(false)
+                mainHandler.post { finishWiredTeardown(generation, timedOut = false) }
             }
         }, "wired-detach-teardown").apply { isDaemon = true }.start()
     }
 
-    private fun abortActiveWiredSession() {
-        wiredAborted = true
+    /** Both completions run on the main looper. Only one may reopen discovery. */
+    private fun finishWiredTeardown(generation: Int, timedOut: Boolean) {
+        if (generation != wiredGeneration.get() || !wiredTeardownPending.compareAndSet(true, false)) return
+        if (timedOut) debugLog("wired teardown barrier timed out after 2500ms; forcing reset")
+        if (closed) return
+        phase = Phase.IPHONE
+        checkIphoneAvailability()
+    }
+
+    private fun abortActiveWiredSession(old: DetachedWiredResources) {
         debugLog("wired abortActiveWiredSession: closing active wired session, csm, mux, and vpn")
         closeBestEffort("activeSession") {
-            val session = activeSession
-            if (session != null) sessionListener.onSessionEnded(session)
-            session?.close()
-        }
-        closeBestEffort("CSM") {
-            val session = csm
-            csm = null
-            session?.close()
-        }
-        closeBestEffort("USBMUX") {
-            val muxHost = mux
-            mux = null
-            muxHost?.markAborted()
-            muxHost?.close()
-        }
-        if (config.transport == CarPlayTransport.WIRED) {
-            closeBestEffort("VPN/NCM") {
-                vpnService?.detach(isAborted = true)
+            old.active?.let {
+                sessionListener.onSessionEnded(it)
+                it.close()
             }
         }
-        wiredNcm?.let { closeBestEffort("detached NCM") { it.close() } }
-        wiredNcm = null
-        wiredUsbSession?.let { closeBestEffort("detached USB") { it.close() } }
-        wiredUsbSession = null
+        closeBestEffort("CSM") { old.channel?.close() }
+        closeBestEffort("USBMUX") { old.multiplexor?.close() }
+        old.ncm?.let { ncm ->
+            closeBestEffort("VPN/NCM") { old.service?.detachWired(ncm, isAborted = true) }
+            closeBestEffort("detached NCM") { ncm.close() }
+        }
+        closeBestEffort("detached USB") { old.usb?.close() }
     }
 
     /**
@@ -3361,45 +3380,61 @@ class CarPlayController(
         )
     }
 
-    private fun openDataPaths(device: UsbDevice, knownConfiguration: com.shilapi.xcertplay.transport.CarPlayUsbConfiguration? = null) {
-        if (closed || wiredTeardownPending.get()) return
+    private fun startWiredDataPaths(): Int {
         wiredAborted = false
         val generation = wiredGeneration.incrementAndGet()
         phase = Phase.DATAPATHS
         availabilityPollGeneration.incrementAndGet()
+        return generation
+    }
+
+    private fun wiredCurrent(generation: Int): Boolean =
+        !closed && !wiredAborted && generation == wiredGeneration.get()
+
+    private inline fun publishWired(generation: Int, publish: () -> Unit): Boolean =
+        synchronized(wiredResourceLock) {
+            if (!wiredCurrent(generation)) return@synchronized false
+            publish()
+            true
+        }
+
+    private fun openDataPaths(device: UsbDevice, knownConfiguration: com.shilapi.xcertplay.transport.CarPlayUsbConfiguration? = null) {
+        if (closed || wiredTeardownPending.get()) return
+        val generation = startWiredDataPaths()
         debugLog("wired opening iPhone USB data paths")
         onStatus(CarPlayStatus.SelectingConfiguration)
         onStatus(CarPlayStatus.OpeningDataPaths)
         iphoneHost.openIap2UsbSessionAsync(device, executor, knownConfiguration) { result ->
             when (result) {
-                is IphoneUsbHost.Iap2SessionResult.Connected -> {
-                    wiredUsbSession = result.session
-                    if (closed || wiredAborted || generation != wiredGeneration.get()) {
-                        result.session.markAborted()
-                        result.session.close()
-                        return@openIap2UsbSessionAsync
-                    }
-                    wiredChain(3, "iAP2 USB session opened (USBMUX fd ready)")
-                    try {
-                        val ncm = openNcm(device.vendorId, result.session)
-                        wiredNcm = ncm
-                        if (closed || wiredAborted || generation != wiredGeneration.get()) {
-                            ncm.markAborted()
-                            ncm.close()
-                            result.session.markAborted()
-                            result.session.close()
-                            return@openIap2UsbSessionAsync
-                        }
-                        runStack(result.session, ncm)
-                    } catch (error: Throwable) {
-                        result.session.close()
-                        if (!closed && !wiredAborted && generation == wiredGeneration.get()) fail(error)
-                    }
-                }
-                is IphoneUsbHost.Iap2SessionResult.Failed -> {
-                    if (!closed && !wiredAborted && generation == wiredGeneration.get()) fail(result.error)
-                }
+                is IphoneUsbHost.Iap2SessionResult.Connected ->
+                    openWiredStack(device.vendorId, result.session, generation, "USBMUX")
+                is IphoneUsbHost.Iap2SessionResult.Failed ->
+                    if (wiredCurrent(generation)) fail(result.error)
             }
+        }
+    }
+
+    /** Runs on the control executor for both UsbManager and direct usbfs connections. */
+    private fun openWiredStack(vendorId: Int, usb: Iap2UsbSession, generation: Int, source: String) {
+        if (!publishWired(generation) { wiredUsbSession = usb }) {
+            usb.markAborted()
+            usb.close()
+            return
+        }
+        wiredChain(3, "iAP2 USB session opened ($source fd ready)")
+        try {
+            val ncm = openNcm(vendorId, usb)
+            if (!publishWired(generation) { wiredNcm = ncm }) {
+                ncm.markAborted()
+                ncm.close()
+                usb.markAborted()
+                usb.close()
+                return
+            }
+            runStack(usb, ncm, generation)
+        } catch (error: Throwable) {
+            usb.close()
+            if (wiredCurrent(generation)) fail(error)
         }
     }
 
@@ -3441,13 +3476,16 @@ class CarPlayController(
         return bridge
     }
 
-    private fun runStack(usbSession: Iap2UsbSession, ncm: NcmUsbBridge) {
-        phase = Phase.CONTROL
+    private fun runStack(usbSession: Iap2UsbSession, ncm: NcmUsbBridge, generation: Int) {
         var ncmOwnedLocally = true
         try {
-            if (closed || wiredAborted) return
+            if (!publishWired(generation) { phase = Phase.CONTROL }) return
             val mux = Iap2UsbMuxHost.open(usbSession, onDiagnostic = ::connectionDiagnostic)
-            this.mux = mux
+            if (!publishWired(generation) { this.mux = mux }) {
+                mux.markAborted()
+                mux.close()
+                return
+            }
             wiredChain(6, "USBMUX host opened")
             debugLog("wired USBMUX host opened")
             onStatus(CarPlayStatus.Pairing)
@@ -3563,14 +3601,17 @@ class CarPlayController(
                 onTrace = ::debugLog,
                 onArtwork = ::onArtworkTransfer,
             )
-            this.csm = csm
+            if (!publishWired(generation) { this.csm = csm }) {
+                csm.close()
+                return
+            }
             wiredChain(9, "iAP2 CSM channel opened")
             debugLog("wired iAP2 CSM channel opened")
 
             val ncmHostMac = ncm.hostMac ?: config.hostMac
-            if (closed || wiredAborted) return
+            if (!wiredCurrent(generation)) return
             debugLog("ncm using hostMac=${ncmHostMac.macString()}")
-            val vpnAttachError = attachVpn(ncm, ncmHostMac)
+            val vpnAttachError = attachVpn(ncm, ncmHostMac, generation)
             if (vpnAttachError != null) {
                 throw IphoneUsbException.DeviceUnavailable("Could not attach the NCM/VPN AirPlay transport: $vpnAttachError")
             }
@@ -3581,8 +3622,8 @@ class CarPlayController(
             // and `?.let` was silently dropping the TCP snapshot that distinguishes
             // SYN-ACK loss from a broken loopback relay.
             val watchdogSnapshotService = vpnService
-            if (closed) {
-                vpnService?.detach()
+            if (!wiredCurrent(generation)) {
+                watchdogSnapshotService?.detachWired(ncm, isAborted = true)
                 return
             }
 
@@ -3631,7 +3672,7 @@ class CarPlayController(
                 // arriving; the NTDA3's iPhone stops sending iAP2 frames for minutes at a time.
                 airPlayDataRecent = { AirPlayMediaActivity.recent() },
             )
-            if (wiredAborted || closed || phase == Phase.IPHONE) {
+            if (!wiredCurrent(generation) || phase == Phase.IPHONE) {
                 debugLog("wired control loop finished after abort/detach")
                 return
             }
@@ -3662,13 +3703,13 @@ class CarPlayController(
                 },
             )
         } catch (error: Throwable) {
-            if (wiredAborted || closed || phase == Phase.IPHONE) {
+            if (!wiredCurrent(generation) || phase == Phase.IPHONE) {
                 debugLog("wired bring-up aborted due to detach: ${error.message}")
-                if (!ncmOwnedLocally) vpnService?.detach()
+                if (!ncmOwnedLocally) vpnService?.detachWired(ncm)
                 return
             }
             debugLog("wired bring-up failed", error)
-            if (!ncmOwnedLocally) vpnService?.detach()
+            if (!ncmOwnedLocally) vpnService?.detachWired(ncm)
             fail(error)
         } finally {
             if (ncmOwnedLocally) ncm.close()
@@ -4131,9 +4172,19 @@ class CarPlayController(
         }
     }
 
+    private fun restoreHandoffBluetooth(generation: Int? = null) {
+        when (handoffPower.restore(generation)) {
+            true -> wirelessDiagnostic("autoBtDisconnect=restore accepted")
+            false -> wirelessDiagnostic("autoBtDisconnect=restore rejected")
+            null -> Unit
+        }
+    }
+
     private fun closeWirelessStack(service: CarPlayVpnService? = vpnService, generation: Int? = null) =
         synchronized(wirelessResourceLock) {
             if (generation != null && generation != wirelessGeneration.get()) return@synchronized
+            // close() and restart invalidate the listener generation before closing the stack.
+            restoreHandoffBluetooth()
             val owner = firstTcpWatchdog?.listener
             firstTcpWatchdog?.terminate()
             val diagnostics = wirelessDiagnostics
@@ -4406,15 +4457,29 @@ class CarPlayController(
         else -> CONTROL_LOOP_TIMEOUT_MILLIS
     }
 
-    private fun attachVpn(ncm: NcmUsbBridge, hostMac: ByteArray): String? {
+    private fun wiredSessionListener(generation: Int) = object : AirPlaySessionListener by sessionListener {
+        override fun onSessionActive(session: AirPlaySession) {
+            if (wiredCurrent(generation)) sessionListener.onSessionActive(session) else session.close()
+        }
+
+        override fun onTransportError(message: String) {
+            if (wiredCurrent(generation)) sessionListener.onTransportError(message)
+        }
+    }
+
+    private fun attachVpn(ncm: NcmUsbBridge, hostMac: ByteArray, generation: Int): String? {
         onStatus(CarPlayStatus.AttachingNetwork)
         val service = awaitVpnService() ?: run {
             debugLog("wired VPN service bind failed")
             ncm.close()
             return "VPN service bind timed out or was unavailable"
         }
+        if (!wiredCurrent(generation)) return "USB detached during VPN bind"
         wiredChain(10, "VPN service bound")
         debugLog("wired network attach; userspaceNetworkEnabled=${config.userspaceNetworkEnabled}")
+        // An old TCP reader can finish its handshake while slow USB cleanup is
+        // still draining. The replacement must remain the only active session.
+        val listener = wiredSessionListener(generation)
         val result = try {
             if (config.userspaceNetworkEnabled) {
                 service.attachUserspace(
@@ -4425,7 +4490,7 @@ class CarPlayController(
                     identity = identity,
                     pairings = pairings,
                     mfi = mfiSession?.client,
-                    listener = sessionListener,
+                    listener = listener,
                     media = media,
                 )
             } else {
@@ -4437,14 +4502,18 @@ class CarPlayController(
                     identity = identity,
                     pairings = pairings,
                     mfi = mfiSession?.client,
-                    listener = sessionListener,
+                    listener = listener,
                     media = media,
                 )
             }
         } catch (error: Throwable) {
             ncm.close()
-            onStatus(CarPlayStatus.Failed(error.message ?: error.javaClass.simpleName))
+            if (wiredCurrent(generation)) onStatus(CarPlayStatus.Failed(error.message ?: error.javaClass.simpleName))
             return "VPN service attach raised ${error.javaClass.simpleName}: ${error.message ?: "unknown"}"
+        }
+        if (!wiredCurrent(generation)) {
+            service.detachWired(ncm, isAborted = true)
+            return "USB detached during VPN attach"
         }
         return when (result) {
             is CarPlayVpnService.AttachResult.Started -> {
@@ -4562,6 +4631,7 @@ class CarPlayController(
             val wireless = config.transport == CarPlayTransport.WIRELESS
             if (wireless) {
                 if (!wirelessFailureReported.compareAndSet(false, true)) return
+                restoreHandoffBluetooth(wirelessGeneration.get())
                 firstTcpWatchdog?.terminate()
             }
             val seenCauses = HashSet<Throwable>()

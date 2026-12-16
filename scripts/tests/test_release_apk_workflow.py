@@ -1,16 +1,21 @@
-"""Run the release workflow shell against local Git and APK fixtures."""
+"""Exercise the release workflow against local Git objects and APK fixtures."""
+import hashlib
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import textwrap
 import unittest
+from unittest.mock import patch
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/verify-release-apk-version.yml"
 TAG = "v99.0.0"
+sys.path.insert(0, str(ROOT / "scripts"))
+import verify_release_apk as verifier
 
 
 class ReleaseApkWorkflowTest(unittest.TestCase):
@@ -23,6 +28,8 @@ class ReleaseApkWorkflowTest(unittest.TestCase):
         workflow = WORKFLOW.read_text(encoding="utf-8")
         verification = workflow.split("- name: Verify APK version and commit revision match release", 1)[1]
         cls.script = textwrap.dedent(verification.split("run: |\n", 1)[1])
+        if os.name == "nt":
+            cls.script = cls.script.replace("python3 scripts/", "python scripts/")
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="diplay-release-test-")
@@ -33,24 +40,30 @@ class ReleaseApkWorkflowTest(unittest.TestCase):
         self.git(self.source, "init", "-q")
         self.git(self.source, "config", "user.name", "Release test")
         self.git(self.source, "config", "user.email", "release-test@example.invalid")
+        self.git(self.source, "config", "core.hooksPath", str(self.root / "no-hooks"))
+        (self.source / "mobile").mkdir()
+        (self.source / "mobile/build.gradle.kts").write_text(
+            'applicationId = "com.example.fixture"\nversionName = "99.0.0"\nversionCode = 999\n', encoding="utf-8")
+        (self.source / "scripts").mkdir()
+        shutil.copyfile(ROOT / "scripts/verify_release_apk.py", self.source / "scripts/gate.py")
+        # Only the Android tool calls are stubbed. The real gate verifies revisions and digests.
+        (self.source / "scripts/verify_release_apk.py").write_text(
+            'import gate,sys\n'
+            'gate.check_package = lambda apk, expected: None\n'
+            'gate.main(sys.argv[1:])\n', encoding="utf-8")
         code = self.source / "shared/code.txt"
         code.parent.mkdir()
         code.write_text("old code\n", encoding="utf-8")
         self.old = self.commit("old code")
         code.write_text("release code\n", encoding="utf-8")
         self.current = self.commit("release code")
-        (self.source / "notes.md").write_text("release notes\n", encoding="utf-8")
+        (self.source / "docs").mkdir()
+        (self.source / "docs/notes.md").write_text("release notes\n", encoding="utf-8")
         self.tagged = self.commit("release notes only")
         self.git(self.source, "tag", TAG)
         self.checkout = self.root / "checkout"
         self.git(self.root, "clone", "-q", str(self.source), str(self.checkout))
-        tools = self.root / "sdk/build-tools/35.0.0"
-        tools.mkdir(parents=True)
-        aapt = tools / "aapt"
-        aapt.write_text("#!/bin/sh\necho \"package: name='fixture' versionName='99.0.0' versionCode='999'\"\n",
-                        encoding="utf-8", newline="\n")
-        aapt.chmod(0o755)
-        self.env = dict(os.environ, TAG=TAG, ANDROID_HOME=(self.root / "sdk").as_posix())
+        self.env = dict(os.environ, TAG=TAG, PYTHONDONTWRITEBYTECODE="1")
 
     @staticmethod
     def git(cwd, *args):
@@ -61,12 +74,18 @@ class ReleaseApkWorkflowTest(unittest.TestCase):
         self.git(self.source, "commit", "-qm", message)
         return self.git(self.source, "rev-parse", "HEAD")
 
-    def verify(self, revision=None, *, metadata=True):
+    def verify(self, revision=None, *, metadata=True, checksum=True, manifest=True):
         output = self.checkout / "release-apk"
         output.mkdir(exist_ok=True)
-        with zipfile.ZipFile(output / "DiPlay-v99.0.0.apk", "w") as apk:
+        apk = output / "DiPlay-v99.0.0-legacy-release.apk"
+        with zipfile.ZipFile(apk, "w") as z:
+            if manifest:
+                z.writestr("AndroidManifest.xml", b"fixture")
             if metadata:
-                apk.writestr("META-INF/version-control-info.textproto", f'repositories {{ revision: "{revision or ""}" }}\n')
+                z.writestr(verifier.VCS_FILE, f'repositories {{ revision: "{revision or ""}" }}\n')
+        if checksum:
+            sha = hashlib.sha256(apk.read_bytes()).hexdigest()
+            apk.with_suffix(".apk.sha256").write_text(f"{sha}  {apk.name}\n", encoding="utf-8-sig")
         return subprocess.run([self.bash, "-c", self.script], cwd=self.checkout, env=self.env,
                               text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 
@@ -85,14 +104,56 @@ class ReleaseApkWorkflowTest(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stdout)
 
     def test_outdated_code_fails(self):
-        result = self.verify(self.old)
-        self.assertNotEqual(0, result.returncode, result.stdout)
+        self.assertNotEqual(0, self.verify(self.old).returncode)
+
+    def test_receiver_and_future_module_differences_fail(self):
+        for module in ("autoreceiver", "carlinkreceiver", "carlinkcontract", "hicarreceiver", "new-module"):
+            with self.subTest(module=module):
+                (self.source / module).mkdir()
+                (self.source / module / "Receiver.kt").write_text("class Receiver\n", encoding="utf-8")
+                before = self.tagged
+                self.tagged = self.commit(module)
+                self.git(self.source, "tag", "-f", TAG, self.tagged)
+                result = self.verify(before)
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn(module + "/Receiver.kt", result.stdout)
+
+    def test_missing_manifest_or_checksum_fails(self):
+        self.assertNotEqual(0, self.verify(self.current, checksum=False).returncode)
+        self.assertNotEqual(0, self.verify(self.current, manifest=False).returncode)
 
     def test_missing_or_invalid_revision_fails(self):
         for revision, metadata in [(None, False), ("", True), ("invalid", True), ("f" * 40, True)]:
             with self.subTest(revision=revision, metadata=metadata):
-                result = self.verify(revision, metadata=metadata)
-                self.assertNotEqual(0, result.returncode, result.stdout)
+                self.assertNotEqual(0, self.verify(revision, metadata=metadata).returncode)
+
+
+class ArtifactTests(unittest.TestCase):
+    def test_digest_and_filename_must_match(self):
+        with tempfile.TemporaryDirectory() as folder:
+            apk = Path(folder) / "fixture.apk"
+            apk.write_bytes(b"fixture")
+            for line in ("0" * 64, hashlib.sha256(b"fixture").hexdigest() + "  other.apk"):
+                apk.with_suffix(".apk.sha256").write_text(line, encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    verifier.check_checksum(apk)
+
+    @patch.object(verifier, "tools_directory", return_value=Path("build-tools"))
+    @patch.object(verifier, "run")
+    def test_manifest_and_signer(self, run, tools):
+        expected = ("com.example.fixture", "99.0.0", "999")
+        info = "package: name='{}' versionName='{}' versionCode='{}'".format(*expected)
+        for old in expected:
+            run.return_value = info.replace(old, "bad")
+            with self.assertRaisesRegex(ValueError, "package/version"):
+                verifier.check_package("example.apk", expected)
+        for fingerprint in ("0" * 64, verifier.SIGNER):
+            run.side_effect = [info, f"Signer #1 certificate SHA-256 digest: {fingerprint}"]
+            if fingerprint == verifier.SIGNER:
+                verifier.check_package("example.apk", expected)
+            else:
+                with self.assertRaisesRegex(ValueError, "signer"):
+                    verifier.check_package("example.apk", expected)
 
 
 if __name__ == "__main__":

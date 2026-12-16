@@ -67,11 +67,13 @@ class AndroidAutoActivity : Activity(), AapProjectionController.Listener {
     private lateinit var controlStatus: TextView
     private lateinit var logPanel: TextView
     private lateinit var touchStrip: View
+    @Volatile private var registration: MirroringSessionCoordinator.Registration? = null
     private lateinit var controller: AapProjectionController
     private val main = Handler(Looper.getMainLooper())
 
     private var videoWidth = 0
     private var videoHeight = 0
+    private var touchPointerId = -1
     private var lastTouchX = -1
     private var lastTouchY = -1
     private var projected = false
@@ -116,6 +118,7 @@ class AndroidAutoActivity : Activity(), AapProjectionController.Listener {
             }
 
             override fun surfaceDestroyed(holder: android.view.SurfaceHolder) {
+                releaseTouch()
                 controller.setSurface(null)
             }
         })
@@ -159,12 +162,14 @@ class AndroidAutoActivity : Activity(), AapProjectionController.Listener {
     }
 
     override fun onPause() {
+        releaseTouch()
         nightModeController.pause()
         super.onPause()
     }
 
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
+        if (intent?.action == DiPlaySessionService.ACTION_RETURN) return
         intent?.let {
             controller.stop()
             projected = false
@@ -174,7 +179,9 @@ class AndroidAutoActivity : Activity(), AapProjectionController.Listener {
     }
 
     override fun onDestroy() {
-        DiPlaySessionService.stopAndroidSession(this)
+        registration?.release()
+        DiPlaySessionService.stopAndroidSession(this, registration)
+        registration = null
         controller.stop()
         super.onDestroy()
     }
@@ -277,12 +284,14 @@ class AndroidAutoActivity : Activity(), AapProjectionController.Listener {
     }
 
     override fun onFirstFrame() {
+        val owner = registration ?: return
         main.post {
+            if (!owner.current || isFinishing || isDestroyed) return@post
             projected = true
             waitingPanel.visibility = View.GONE
             showControlBar(temporarily = true)
-            DiPlaySessionService.startForMode(this, DiPlaySessionService.MODE_ANDROID_AUTO) {
-                main.post { leaveProjection() }
+            DiPlaySessionService.startForMode(this, DiPlaySessionService.MODE_ANDROID_AUTO, owner) {
+                main.post { if (registration === owner) leaveProjection() }
             }
         }
     }
@@ -295,9 +304,11 @@ class AndroidAutoActivity : Activity(), AapProjectionController.Listener {
     }
 
     override fun onEnded(reason: String) {
+        val owner = registration ?: return
         main.post {
+            if (!owner.current || isFinishing || isDestroyed) return@post
             projected = false
-            DiPlaySessionService.stopAndroidSession(this)
+            DiPlaySessionService.stopAndroidSession(this, owner)
             hideControlBar()
             waitingTitle.text = getString(R.string.aa_desktop_disconnected)
             // The reason comes from the session layer and may be English either way; wrapping it
@@ -587,7 +598,7 @@ class AndroidAutoActivity : Activity(), AapProjectionController.Listener {
                     prefs.edit().putString("manual_host", ip).apply()
                     controller.stop()
                     showWaiting(getString(R.string.aa_desktop_dialing, "$ip:$DEFAULT_PORT"))
-                    controller.connect(ip, DEFAULT_PORT)
+                    startFrom(intentForDialing(this, ip))
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
@@ -618,42 +629,62 @@ class AndroidAutoActivity : Activity(), AapProjectionController.Listener {
      * happens to be there.
      */
     private fun onVideoTouch(view: View, event: MotionEvent): Boolean {
-        if (videoWidth <= 0 || videoHeight <= 0 || view.width == 0 || view.height == 0) return false
-        if (controlBarVisible && event.actionMasked == MotionEvent.ACTION_DOWN) {
-            // A tap anywhere while the capsule is up only dismisses the capsule: the driver was
-            // reaching for the car's controls, not for the phone's UI.
-            hideControlBar()
+        val action = event.actionMasked
+        if (action == MotionEvent.ACTION_DOWN) {
+            releaseTouch()
+            if (controlBarVisible) {
+                // No DOWN forwarded: consume the rest of this gesture as well.
+                hideControlBar()
+                return true
+            }
+            touchPointerId = event.getPointerId(0)
+        }
+        if (touchPointerId < 0) return true
+        val index = event.findPointerIndex(touchPointerId)
+        val ending = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL ||
+            (action == MotionEvent.ACTION_POINTER_UP && event.actionIndex == index)
+        val inBounds = index >= 0 && videoWidth > 0 && videoHeight > 0 &&
+            event.getX(index) >= 0f && event.getX(index) < view.width &&
+            event.getY(index) >= 0f && event.getY(index) < view.height
+        if (ending || !inBounds) {
+            // Always release the last valid point, even when UP/CANCEL is outside the video.
+            if (inBounds && action != MotionEvent.ACTION_CANCEL && lastTouchX >= 0) {
+                lastTouchX = (event.getX(index) / view.width * videoWidth).toInt()
+                lastTouchY = (event.getY(index) / view.height * videoHeight).toInt()
+            }
+            releaseTouch()
             return true
         }
-        val x = (event.x / view.width * videoWidth).toInt()
-        val y = (event.y / view.height * videoHeight).toInt()
-        if (x < 0 || y < 0 || x >= videoWidth || y >= videoHeight) return true
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                lastTouchX = x
-                lastTouchY = y
-                controller.sendTouch(x, y, AapInputMessages.Action.DOWN)
-            }
-
-            MotionEvent.ACTION_MOVE -> {
-                if (x == lastTouchX && y == lastTouchY) return true
-                lastTouchX = x
-                lastTouchY = y
-                controller.sendTouch(x, y, AapInputMessages.Action.MOVED)
-            }
-
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                lastTouchX = -1
-                lastTouchY = -1
-                controller.sendTouch(x, y, AapInputMessages.Action.UP)
-            }
-        }
+        if (action != MotionEvent.ACTION_DOWN && action != MotionEvent.ACTION_MOVE) return true
+        val x = (event.getX(index) / view.width * videoWidth).toInt()
+        val y = (event.getY(index) / view.height * videoHeight).toInt()
+        if (action == MotionEvent.ACTION_MOVE && x == lastTouchX && y == lastTouchY) return true
+        lastTouchX = x
+        lastTouchY = y
+        controller.sendTouch(x, y, if (action == MotionEvent.ACTION_DOWN) {
+            AapInputMessages.Action.DOWN
+        } else {
+            AapInputMessages.Action.MOVED
+        })
         return true
+    }
+
+    private fun releaseTouch() {
+        if (lastTouchX >= 0) controller.sendTouch(lastTouchX, lastTouchY, AapInputMessages.Action.UP)
+        touchPointerId = -1
+        lastTouchX = -1
+        lastTouchY = -1
     }
 
     // ------------------------------------------------------------------ start
 
     private fun startFrom(intent: Intent?) {
+        intent?.let { setIntent(it) }
+        registration?.release()
+        DiPlaySessionService.stopAndroidSession(this, registration)
+        registration = MirroringSessionCoordinator.acquire(MirroringSessionCoordinator.Protocol.ANDROID_AUTO) {
+            main.post { if (!isFinishing && registration?.current == false) finish() }
+        }
         shownAt = System.currentTimeMillis()
         val deviceId = intent?.getIntExtra(EXTRA_USB_DEVICE_ID, -1) ?: -1
         if (deviceId >= 0) {

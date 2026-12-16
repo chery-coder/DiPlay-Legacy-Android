@@ -14,7 +14,7 @@ import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLEngineResult
 import javax.net.ssl.SSLException
 import javax.net.ssl.X509ExtendedKeyManager
-import javax.net.ssl.X509ExtendedTrustManager
+import javax.net.ssl.X509TrustManager
 
 /**
  * TLS for an AAP session, from the head unit's side.
@@ -56,7 +56,7 @@ class AapTlsStream(
     private val assembler = AapMessageAssembler()
     private val trust = CapturingTrustManager()
 
-    private val engine: SSLEngine = SSLContext.getInstance("TLS").run {
+    private val engine: SSLEngine = aapTlsContext().run {
         init(arrayOf(FixedKeyManager(keyPair, arrayOf(certificate))), arrayOf(trust), null)
         createSSLEngine().apply {
             useClientMode = true
@@ -358,6 +358,20 @@ internal val AA_CIPHER_SUITES = arrayOf(
     "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384",
 )
 
+/**
+ * Some Android 4.x providers lack the ECDHE/GCM suites above. Use the bundled
+ * provider there without changing global TLS defaults or the peer fingerprint check.
+ * A plain X509TrustManager works with SSLEngine on API 17 (the extended type needs 24).
+ */
+internal fun aapTlsContext(sdk: Int = com.shilapi.xcertplay.compat.realSdkInt()): SSLContext {
+    if (sdk in 1..23) {
+        runCatching {
+            SSLContext.getInstance("TLSv1.2", org.conscrypt.Conscrypt.newProvider())
+        }.getOrNull()?.let { return it }
+    }
+    return SSLContext.getInstance("TLS")
+}
+
 /** Hands the engine the head unit's own key pair; there is only ever one identity here. */
 private class FixedKeyManager(
     private val keyPair: KeyPair,
@@ -396,7 +410,7 @@ private class FixedKeyManager(
  * authentication chip makes in hardware — no certificate authority on either side — realised in
  * trust-on-first-use instead of a fused key.
  */
-private class CapturingTrustManager : X509ExtendedTrustManager() {
+internal class CapturingTrustManager : X509TrustManager {
     var seen: X509Certificate? = null
         private set
 
@@ -407,9 +421,5 @@ private class CapturingTrustManager : X509ExtendedTrustManager() {
 
     override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = remember(chain)
     override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = remember(chain)
-    override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?, socket: Socket?) = remember(chain)
-    override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?, socket: Socket?) = remember(chain)
-    override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?, engine: SSLEngine?) = remember(chain)
-    override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?, engine: SSLEngine?) = remember(chain)
     override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
 }

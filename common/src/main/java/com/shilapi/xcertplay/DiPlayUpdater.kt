@@ -25,7 +25,7 @@ internal class DiPlayUpdater(private val activity: DiPlayActivity) {
     }
     @Volatile private var closed = false
     @Volatile private var busy = false
-    @Volatile private var cancelled = false
+    @Volatile private var activeDownload: UpdateDownload? = null
     private var awaitingInstallPermission: File? = null
     private var publicInstallCopy: File? = null
     private var downloadDialog: DiPlayUpdateDialogs.ProgressHandle? = null
@@ -120,13 +120,14 @@ internal class DiPlayUpdater(private val activity: DiPlayActivity) {
             showNotice(R.string.update_disconnect_first)
             return
         }
-        cancelled = false
+        val request = UpdateDownload()
+        activeDownload = request
         busy = true
         publicInstallCopy = null
         // The driver is already downloading it; the settings row has nothing left to offer.
         availableRelease = null
         onReleaseAvailable?.invoke(null)
-        downloadDialog = DiPlayUpdateDialogs.progress(activity) { cancelled = true }
+        downloadDialog = DiPlayUpdateDialogs.progress(activity) { request.cancel() }
         worker.execute {
             try {
                 var lastUiTime = 0L
@@ -134,9 +135,9 @@ internal class DiPlayUpdater(private val activity: DiPlayActivity) {
                 var lastSampleBytes = 0L
                 var downloadSpeed = 0L
                 val file = DiPlayUpdateClient.downloadWithDetails(
-                    release, File(activity.cacheDir, "diplay-updates"),
+                    release, File(activity.cacheDir, "diplay-updates"), request,
                 ) { percent, bytes ->
-                    if (cancelled || closed) throw IOException("Download cancelled")
+                    request.checkOpen()
                     val now = android.os.SystemClock.elapsedRealtime()
                     if (now - lastUiTime >= 180 || percent == 100) {
                         val duration = now - lastSampleTime
@@ -149,9 +150,10 @@ internal class DiPlayUpdater(private val activity: DiPlayActivity) {
                         onUi { downloadDialog?.update(percent, bytes, release.declaredSize, downloadSpeed) }
                     }
                 }
-                if (cancelled || closed) return@execute
+                if (request.cancelled || closed) return@execute
                 onUi { downloadDialog?.verifying(activity) }
                 verifyPackage(file, release)
+                request.checkOpen()
                 onUi { downloadDialog?.preparing(activity) }
                 // Legacy vendor installers may be unable to read FileProvider content://
                 // URIs. Keep a second verified copy in Downloads for file:// or manual use.
@@ -165,19 +167,26 @@ internal class DiPlayUpdater(private val activity: DiPlayActivity) {
                     android.util.Log.w("DiPlayUpdate", "Public APK copy unavailable", error)
                     null
                 }
-                if (cancelled || closed) return@execute
+                if (request.cancelled || closed) return@execute
                 onUi {
+                    if (request.cancelled) return@onUi
                     publicInstallCopy = sharedCopy
                     downloadDialog?.dismiss()
                     downloadDialog = null
                     showInstallPrompt(file, release.tag)
                 }
             } catch (error: Exception) {
-                android.util.Log.w("DiPlayUpdate", "Update download or verification failed", error)
-                if (!cancelled) onUi { showFailure(error) }
+                if (!request.cancelled) {
+                    android.util.Log.w("DiPlayUpdate", "Update download or verification failed", error)
+                    onUi { if (!request.cancelled) showFailure(error) }
+                }
             } finally {
-                busy = false
-                onUi { downloadDialog?.dismiss(); downloadDialog = null }
+                onUi {
+                    activeDownload = null
+                    downloadDialog?.dismiss()
+                    downloadDialog = null
+                    busy = false
+                }
             }
         }
     }
@@ -292,7 +301,7 @@ internal class DiPlayUpdater(private val activity: DiPlayActivity) {
 
     fun close() {
         closed = true
-        cancelled = true
+        activeDownload?.cancel()
         awaitingInstallPermission = null
         availableRelease = null
         onReleaseAvailable = null

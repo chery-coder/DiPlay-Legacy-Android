@@ -2,6 +2,8 @@ package com.shilapi.xcertplay.carlife
 
 import android.app.Activity
 import android.app.AlertDialog
+import com.shilapi.xcertplay.DiPlaySessionService
+import com.shilapi.xcertplay.MirroringSessionCoordinator
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -62,6 +64,7 @@ class CarLifeActivity : Activity() {
     private lateinit var touchStrip: View
     private lateinit var topHandle: View
 
+    @Volatile private var registration: MirroringSessionCoordinator.Registration? = null
     private val main = Handler(Looper.getMainLooper())
     private lateinit var audioFocus: com.shilapi.xcertplay.AapAudioFocusHelper
     private var decoder: AapVideoDecoder? = null
@@ -152,7 +155,9 @@ class CarLifeActivity : Activity() {
         decoder = AapVideoDecoder(
             log = { log("decoder: $it") },
             onFirstFrame = {
+                val owner = registration
                 main.post {
+                    if (owner?.current != true) return@post
                     projected = true
                     waitingPanel.visibility = View.GONE
                     // Keep control bar visible until continuous live video (>= 5 frames) flows,
@@ -171,17 +176,21 @@ class CarLifeActivity : Activity() {
                 surface = holder.surface
                 if (videoWidth > 0 && videoHeight > 0) {
                     decoder?.setSurface(holder.surface, videoWidth, videoHeight)
+                    carLifeSession?.requestVideoReset()
                 }
             }
 
             override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, width: Int, height: Int) {
                 surface = holder.surface
+                if (videoWidth > 0 && videoHeight > 0) {
+                    decoder?.setSurface(holder.surface, videoWidth, videoHeight)
+                }
                 layoutSurface()
             }
 
             override fun surfaceDestroyed(holder: android.view.SurfaceHolder) {
                 surface = null
-                decoder?.reset()
+                decoder?.detachSurface()
             }
         })
         scaleDetector = ScaleGestureDetector(
@@ -232,6 +241,7 @@ class CarLifeActivity : Activity() {
 
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
+        if (intent?.action == DiPlaySessionService.ACTION_RETURN) return
         intent?.let {
             stopSession()
             projected = false
@@ -263,6 +273,8 @@ class CarLifeActivity : Activity() {
     }
 
     private fun startFrom(intent: Intent?) {
+        intent?.let { setIntent(it) }
+        decoder?.beginSession()
         stopping = false
         requestedProfile = CarLifeProfile.fromId(intent?.getStringExtra(EXTRA_PROFILE))
         val explicitAudio = intent?.hasExtra(EXTRA_INDEPENDENT_AUDIO) == true
@@ -273,12 +285,12 @@ class CarLifeActivity : Activity() {
                 com.shilapi.xcertplay.browsercast.BrowserCastHub.isRunning()
         }
         val coordinatorProtocol = if (requestedProfile == CarLifeProfile.SAMSUNG_CARLINK) {
-            com.shilapi.xcertplay.MirroringSessionCoordinator.Protocol.SAMSUNG_CARLINK
+            MirroringSessionCoordinator.Protocol.SAMSUNG_CARLINK
         } else {
-            com.shilapi.xcertplay.MirroringSessionCoordinator.Protocol.CARLIFE
+            MirroringSessionCoordinator.Protocol.CARLIFE
         }
-        com.shilapi.xcertplay.MirroringSessionCoordinator.acquire(coordinatorProtocol) {
-            main.post { if (!isFinishing) finish() }
+        registration = MirroringSessionCoordinator.acquire(coordinatorProtocol) {
+            main.post { if (!isFinishing && registration?.current == false) finish() }
         }
         val deviceId = intent?.getIntExtra(EXTRA_USB_DEVICE_ID, -1) ?: -1
         if (deviceId >= 0) {
@@ -325,6 +337,7 @@ class CarLifeActivity : Activity() {
     }
 
     private fun connectWirelessOrDiscover(requestedHost: String?) {
+        val owner = registration ?: return
         val host = requestedHost?.takeIf { it.isNotBlank() }
             ?: getSharedPreferences("carlife", Context.MODE_PRIVATE).getString("manual_host", null)?.takeIf { it.isNotBlank() }
 
@@ -361,7 +374,7 @@ class CarLifeActivity : Activity() {
             timeoutMs = 6000L,
         ) { foundHost ->
             main.post {
-                if (!stopping) {
+                if (owner.current && !stopping) {
                     log("Discovered CarLife phone at $foundHost")
                     currentHost = foundHost
                     connectWireless(foundHost)
@@ -371,6 +384,7 @@ class CarLifeActivity : Activity() {
     }
 
     private fun connectLocalLoopback() {
+        val owner = registration ?: return
         currentHost = "127.0.0.1"
         showWaiting(getString(R.string.carlife_local_loopback_waiting))
         waitingTitle.text = getString(R.string.carlife_local_loopback_title)
@@ -380,16 +394,20 @@ class CarLifeActivity : Activity() {
             try {
                 val deadlineMs = System.currentTimeMillis() + LOCAL_LOOPBACK_WAIT_MS
                 var attempt = 0
-                while (!stopping && System.currentTimeMillis() < deadlineMs) {
+                while (owner.current && !stopping && System.currentTimeMillis() < deadlineMs) {
                     attempt++
                     if (CarLifeDiscovery.probePort("127.0.0.1", 7240, 260)) {
                         log("carlife-loopback: 127.0.0.1:7240 listening on attempt #$attempt")
                         main.post {
-                            if (!stopping) {
+                            if (owner.current && !stopping) {
                                 waitingStatus.text = getString(R.string.carlife_wireless_connecting, "127.0.0.1")
                             }
                         }
                         val transport = CarLifeSocketTransport("127.0.0.1") { log(it) }
+                        if (!owner.current) {
+                            transport.close()
+                            return@Thread
+                        }
                         this.transport = transport
                         val session = CarLifeSession(
                             transport = transport,
@@ -397,13 +415,13 @@ class CarLifeActivity : Activity() {
                             independentTcpAudio = independentTcpAudio,
                             preferV2Encryption = true,
                         ) { log(it) }
-                        runCarLifeSession(session)
+                        runCarLifeSession(session, owner)
                         return@Thread
                     }
                     if (attempt == 1 || attempt % 5 == 0) {
                         val n = attempt
                         main.post {
-                            if (!stopping) {
+                            if (owner.current && !stopping) {
                                 waitingStatus.text = getString(R.string.carlife_local_loopback_retrying, n)
                             }
                         }
@@ -414,13 +432,13 @@ class CarLifeActivity : Activity() {
                         return@Thread
                     }
                 }
-                if (!stopping) {
-                    onSessionFailed(getString(R.string.carlife_local_loopback_timeout))
+                if (owner.current && !stopping) {
+                    onSessionFailed(owner, getString(R.string.carlife_local_loopback_timeout))
                 }
             } catch (e: Exception) {
                 log("Local loopback CarLife connect failed: ${e.message}")
-                if (!stopping) {
-                    onSessionFailed(e.message ?: getString(R.string.carlife_local_loopback_timeout))
+                if (owner.current && !stopping) {
+                    onSessionFailed(owner, e.message ?: getString(R.string.carlife_local_loopback_timeout))
                 }
             }
         }, "carlife-local-loopback").start()
@@ -450,6 +468,7 @@ class CarLifeActivity : Activity() {
     }
 
     private fun connectWireless(host: String) {
+        val owner = registration ?: return
         currentHost = host
         showWaiting(getString(R.string.carlife_wireless_connecting, host))
         waitingTitle.text = if (requestedProfile == CarLifeProfile.SAMSUNG_CARLINK) {
@@ -461,70 +480,96 @@ class CarLifeActivity : Activity() {
             try {
                 log("Connecting Wireless ${requestedProfile.id} to $host (CMD: 7240, VIDEO: 8240, CTRL: 9340, tcpAudio=$independentTcpAudio)")
                 val transport = CarLifeSocketTransport(host) { log(it) }
+                if (!owner.current) {
+                    transport.close()
+                    return@Thread
+                }
                 this.transport = transport
                 val session = CarLifeSession(
                     transport = transport,
                     profile = requestedProfile,
                     independentTcpAudio = independentTcpAudio,
                 ) { log(it) }
-                runCarLifeSession(session)
+                runCarLifeSession(session, owner)
             } catch (e: Exception) {
                 log("Wireless CarLife connect failed: ${e.message}")
-                onSessionFailed(e.message ?: "Wireless connection failed")
+                onSessionFailed(owner, e.message ?: "Wireless connection failed")
             }
         }, "carlife-wireless").start()
     }
 
     private fun connectTcp(host: String, port: Int) {
+        val owner = registration ?: return
         showWaiting(getString(R.string.carlife_waiting_status))
         Thread({
             try {
                 log("Connecting ADB over TCP $host:$port")
                 val t = TcpAdbTransport.connect(host, port)
+                if (!owner.current) {
+                    t.close()
+                    return@Thread
+                }
                 this.transport = t
                 val keys = AdbKeys.load(this)
                 val adb = AdbSession(t, keys) { log("adb: $it") }
+                if (!owner.current) {
+                    adb.close()
+                    return@Thread
+                }
                 adbSession = adb
-                main.post { waitingStatus.text = getString(R.string.carlife_status_waiting) }
+                main.post { if (owner.current) waitingStatus.text = getString(R.string.carlife_status_waiting) }
                 val state = adb.connect()
                 if (state != AdbSession.State.READY) {
                     throw IOException("ADB handshake rejected or not ready ($state)")
                 }
                 val session = CarLifeAdbSession(adb, requestedProfile, independentTcpAudio) { log("carlife: $it") }
-                runCarLifeSession(session)
+                runCarLifeSession(session, owner)
             } catch (e: Exception) {
                 log("TCP connect failed: ${e.message}")
-                onSessionFailed(e.message ?: "Connection failed")
+                onSessionFailed(owner, e.message ?: "Connection failed")
             }
         }, "carlife-tcp").start()
     }
 
     private fun connectUsb(usb: UsbManager, device: android.hardware.usb.UsbDevice) {
+        val owner = registration ?: return
         showWaiting(getString(R.string.carlife_waiting_status))
         Thread({
             try {
                 val connection = usb.openDevice(device) ?: throw IOException("Could not open USB device")
                 val t = UsbAdbTransport.open(device, connection)
                     ?: throw IOException("No ADB bulk endpoints found")
+                if (!owner.current) {
+                    t.close()
+                    return@Thread
+                }
                 this.transport = t
                 val keys = AdbKeys.load(this)
                 val adb = AdbSession(t, keys) { log("adb: $it") }
+                if (!owner.current) {
+                    adb.close()
+                    return@Thread
+                }
                 adbSession = adb
-                main.post { waitingStatus.text = getString(R.string.carlife_status_waiting) }
+                main.post { if (owner.current) waitingStatus.text = getString(R.string.carlife_status_waiting) }
                 val state = adb.connect()
                 if (state != AdbSession.State.READY) {
                     throw IOException("ADB handshake rejected or not ready ($state)")
                 }
                 val session = CarLifeAdbSession(adb, requestedProfile, independentTcpAudio) { log("carlife: $it") }
-                runCarLifeSession(session)
+                runCarLifeSession(session, owner)
             } catch (e: Exception) {
                 log("USB connect failed: ${e.message}")
-                onSessionFailed(e.message ?: "USB connection failed")
+                onSessionFailed(owner, e.message ?: "USB connection failed")
             }
         }, "carlife-usb").start()
     }
 
-    private fun runCarLifeSession(carlife: CarLifeSession) {
+    private fun runCarLifeSession(carlife: CarLifeSession, owner: MirroringSessionCoordinator.Registration) {
+        if (!owner.current) {
+            carlife.close()
+            return
+        }
         carLifeSession = carlife
 
         val screenW = resources.displayMetrics.widthPixels
@@ -554,6 +599,10 @@ class CarLifeActivity : Activity() {
             frameRate = 30,
         )
 
+        if (!owner.current) {
+            carlife.close()
+            return
+        }
         if (!matched) {
             throw IOException("CarLife protocol handshake timed out or refused")
         }
@@ -562,7 +611,7 @@ class CarLifeActivity : Activity() {
         videoHeight = carlife.videoHeight.takeIf { it > 0 } ?: targetH
         carlife.onVideoSizeChanged = { newW, newH ->
             main.post {
-                if (!stopping && (newW != videoWidth || newH != videoHeight)) {
+                if (owner.current && !stopping && (newW != videoWidth || newH != videoHeight)) {
                     log("carlife video size changed: ${videoWidth}x$videoHeight -> ${newW}x$newH")
                     videoWidth = newW
                     videoHeight = newH
@@ -585,37 +634,40 @@ class CarLifeActivity : Activity() {
         carlife.onPeerIdentified = { peer ->
             if (peer.isSamsungDevice()) {
                 main.post {
+                    if (!owner.current) return@post
                     controlStatus.text = "三星车联 · ${peer.model ?: "Galaxy"}"
                 }
             }
         }
-        carlife.onTcpAudioActive = { audioFocus.requestFocus() }
+        carlife.onTcpAudioActive = { if (owner.current) audioFocus.requestFocus() }
         carlife.onAudioPcm = { rate, ch, data, off, len ->
             com.shilapi.xcertplay.browsercast.BrowserCastHub.publishPcmAudio(rate, ch, data, off, len)
         }
         registerBrowserCastTarget(carlife, sessionProtoId, sessionLabel)
 
         main.post {
+            if (!owner.current || isFinishing || isDestroyed) return@post
             layoutSurface()
             surface?.let { decoder?.setSurface(it, videoWidth, videoHeight) }
             waitingStatus.text = getString(R.string.carlife_status_connected)
             waitingDetail.text = getString(R.string.carlife_waiting_screen_permission)
             controlStatus.text = sessionLabel
-            com.shilapi.xcertplay.DiPlaySessionService.startForMode(
+            DiPlaySessionService.startForMode(
                 this,
                 if (sessionProtoId == "samsung_carlink") {
-                    com.shilapi.xcertplay.DiPlaySessionService.MODE_SAMSUNG_CARLINK
+                    DiPlaySessionService.MODE_SAMSUNG_CARLINK
                 } else {
-                    com.shilapi.xcertplay.DiPlaySessionService.MODE_CARLIFE
+                    DiPlaySessionService.MODE_CARLIFE
                 },
+                owner,
             ) {
-                main.post { finish() }
+                main.post { if (registration === owner) finish() }
             }
         }
 
         var videoFrames = 0
         carlife.pumpVideo { nal ->
-            if (!stopping) {
+            if (owner.current && !stopping) {
                 val frameNum = ++videoFrames
                 if (frameNum <= 10 || frameNum % 30 == 1) {
                     log("video frame #$frameNum ${nal.size}B dropped=${decoder?.dropped ?: 0} rendered=${decoder?.renderedFrames ?: 0}")
@@ -624,7 +676,7 @@ class CarLifeActivity : Activity() {
                 com.shilapi.xcertplay.browsercast.BrowserCastHub.publishAnnexBFrame(nal, videoWidth, videoHeight)
                 if (frameNum == 5) {
                     main.post {
-                        if (!stopping && projected && controlBarVisible) {
+                        if (owner.current && !stopping && projected && controlBarVisible) {
                             showControlBar(temporarily = true)
                         }
                     }
@@ -632,13 +684,14 @@ class CarLifeActivity : Activity() {
             }
         }
 
-        if (!stopping) {
+        if (owner.current && !stopping) {
             log("video stream ended, phone probably exited")
-            onSessionFailed(getString(R.string.carlife_disconnected))
+            onSessionFailed(owner, getString(R.string.carlife_disconnected))
         }
     }
 
-    private fun onSessionFailed(reason: String) {
+    private fun onSessionFailed(owner: MirroringSessionCoordinator.Registration, reason: String) {
+        if (!owner.current) return
         val current = carLifeSession
         com.shilapi.xcertplay.AapDiagnostics.updateSessionMetrics(
             resolution = "${videoWidth}x${videoHeight}",
@@ -650,12 +703,13 @@ class CarLifeActivity : Activity() {
         )
         com.shilapi.xcertplay.AapDiagnostics.recordSessionEnd(reason)
         main.post {
+            if (!owner.current) return@post
             projected = false
             controlBarVisible = false
             main.removeCallbacks(hideControlRunnable)
             controlBar.visibility = View.GONE
             topHandle.visibility = View.GONE
-            com.shilapi.xcertplay.DiPlaySessionService.stopAndroidSession(this)
+            DiPlaySessionService.stopAndroidSession(this, owner)
             waitingTitle.text = getString(R.string.carlife_disconnected)
             waitingStatus.text = reason
             waitingDetail.text = getString(R.string.carlife_xiaomi_hint)
@@ -736,14 +790,10 @@ class CarLifeActivity : Activity() {
         stopping = true
         browserCastTarget?.let { com.shilapi.xcertplay.browsercast.BrowserCastHub.unregisterTarget(it) }
         browserCastTarget = null
-        com.shilapi.xcertplay.MirroringSessionCoordinator.release(
-            if (requestedProfile == CarLifeProfile.SAMSUNG_CARLINK) {
-                com.shilapi.xcertplay.MirroringSessionCoordinator.Protocol.SAMSUNG_CARLINK
-            } else {
-                com.shilapi.xcertplay.MirroringSessionCoordinator.Protocol.CARLIFE
-            },
-        )
-        com.shilapi.xcertplay.DiPlaySessionService.stopAndroidSession(this)
+        val owner = registration
+        registration = null
+        owner?.release()
+        DiPlaySessionService.stopAndroidSession(this, owner)
         audioFocus.abandonFocus()
         discoveryCloser?.close()
         discoveryCloser = null
@@ -765,7 +815,7 @@ class CarLifeActivity : Activity() {
         adbSession = null
         runCatching { transport?.close() }
         transport = null
-        decoder?.release()
+        decoder?.endSession()
     }
 
     private fun onVideoTouch(view: View, event: MotionEvent): Boolean {
@@ -897,10 +947,11 @@ class CarLifeActivity : Activity() {
                         .edit()
                         .putString("manual_host", host)
                         .apply()
-                    currentHost = host
-                    discoveryCloser?.close()
                     stopSession()
-                    connectWireless(host)
+                    startFrom(intentForWireless(this, host).apply {
+                        putExtra(EXTRA_PROFILE, requestedProfile.id)
+                        putExtra(EXTRA_INDEPENDENT_AUDIO, independentTcpAudio)
+                    })
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)

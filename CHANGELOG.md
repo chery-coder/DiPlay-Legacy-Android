@@ -1,3 +1,11 @@
+# DiPlay 0.4.17 — 2026-12-16
+
+- Move direct USB negotiation off the UI thread, preserve wireless retry and Bluetooth state, and ignore stale CarPlay teardown callbacks. Keep multi-touch slots stable.
+- Fix notification returns, service ownership, video surface recreation, Android Auto reconnection, out-of-bounds touch release and audio focus recovery.
+- Use legacy-compatible TLS and HiCar authentication paths. Route HiCar audio through the playback and browser controls, and separate frame counters.
+- Register reverse camera broadcasts on Android 14+, align native libraries for 16 KB pages, bound private crash logs and respect update cancellation across mirrors.
+- Separate normal debug builds from local authentication material and verify release inputs, manifest, signature, checksums and Telegram delivery.
+
 # DiPlay 0.4.16 — 2026-12-16
 
 - Cap retry gaps at 10 seconds after a stable wireless session drops and the first AirPlay TCP connection times out. Keep all five retries and the 30-second listen window (GitHub #1).

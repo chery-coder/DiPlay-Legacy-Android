@@ -41,6 +41,26 @@ class T3LegacyRuntimeTest {
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
     private val context get() = instrumentation.targetContext
 
+    @Test fun hiCarAuthenticationChecksTheTagOnDalvik() {
+        // Exercise the implementation inside the installed release, including its packaged provider.
+        val type = Class.forName("io.github.gcbond.openhc.core.auth.crypto.AesGcm")
+        val cipher = type.getField("INSTANCE").get(null)
+        val bytes = ByteArray::class.java
+        val seal = type.getMethod("encrypt", bytes, bytes, bytes, bytes)
+        val open = type.getMethod("decrypt", bytes, bytes, bytes, bytes)
+        val key = ByteArray(16)
+        val nonce = ByteArray(12)
+        val aad = ByteArray(0)
+        val plain = ByteArray(16)
+        val sealed = seal.invoke(cipher, key, nonce, aad, plain) as ByteArray
+        val expected = "0388dace60b6a392f328c2b971b2fe78ab6e47d42cec13bdf53a67b21257bddf"
+            .chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        assertArrayEquals(expected, sealed)
+        assertArrayEquals(plain, open.invoke(cipher, key, nonce, aad, sealed) as ByteArray)
+        sealed[sealed.lastIndex] = 0
+        assertNull(open.invoke(cipher, key, nonce, aad, sealed))
+    }
+
     @Test fun settingsOpensEveryDriverCategoryOnKitKat() {
         val activity = instrumentation.startActivitySync(Intent(context, DiPlayActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

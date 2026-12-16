@@ -26,11 +26,13 @@ class HiCarVideoWatchdog(
         val renderedFrames: Long,
         val droppedFrames: Long,
         val stallRecoveries: Int,
+        val receivedFrames: Long = 0L,
     )
 
     private val lock = Any()
     private var projecting = false
     private var firstFrameReceived = false
+    private var receivedFrames = 0L
     private var renderedFrames = 0L
     private var droppedFrames = 0L
     private var stallRecoveries = 0
@@ -41,7 +43,7 @@ class HiCarVideoWatchdog(
         val now = clockMs()
         synchronized(lock) {
             projecting = true
-            firstFrameReceived = false
+            firstFrameReceived = receivedFrames > 0
             lastFrameMs = now
             lastRecoveryMs = 0L
         }
@@ -51,8 +53,15 @@ class HiCarVideoWatchdog(
         val now = clockMs()
         synchronized(lock) {
             firstFrameReceived = true
-            renderedFrames++
+            receivedFrames++
             lastFrameMs = now
+        }
+    }
+
+    /** Called only when MediaCodec has successfully released a frame to the output surface. */
+    fun onFrameRendered() {
+        synchronized(lock) {
+            renderedFrames++
         }
     }
 
@@ -90,6 +99,7 @@ class HiCarVideoWatchdog(
         VideoHealthSnapshot(
             projecting = projecting,
             firstFrameReceived = firstFrameReceived,
+            receivedFrames = receivedFrames,
             renderedFrames = renderedFrames,
             droppedFrames = droppedFrames,
             stallRecoveries = stallRecoveries,
@@ -100,6 +110,7 @@ class HiCarVideoWatchdog(
         synchronized(lock) {
             projecting = false
             firstFrameReceived = false
+            receivedFrames = 0L
             renderedFrames = 0L
             droppedFrames = 0L
             stallRecoveries = 0

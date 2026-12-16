@@ -72,6 +72,7 @@ class CarLinkActivity : Activity() {
     private lateinit var controlBar: View
     private lateinit var controlStatus: TextView
 
+    private var sessionOwner: com.shilapi.xcertplay.MirroringSessionCoordinator.Registration? = null
     private val main = Handler(Looper.getMainLooper())
     private lateinit var audioFocus: AapAudioFocusHelper
     private lateinit var engine: CarLinkEngine
@@ -200,8 +201,8 @@ class CarLinkActivity : Activity() {
         browserCastTarget = null
         engine.stop()
         audioFocus.abandonFocus()
-        CarLinkSessionBridge.stopForegroundKeepAlive(this)
-        CarLinkSessionBridge.releaseRadio()
+        CarLinkSessionBridge.stopForegroundKeepAlive(this, sessionOwner)
+        sessionOwner?.release()
         super.onDestroy()
     }
 
@@ -281,10 +282,11 @@ class CarLinkActivity : Activity() {
             return
         }
 
-        CarLinkSessionBridge.acquireRadio {
+        val owner = CarLinkSessionBridge.acquireRadio {
             main.post { finish() }
         }
-        CarLinkSessionBridge.startForegroundKeepAlive(this) {
+        sessionOwner = owner
+        CarLinkSessionBridge.startForegroundKeepAlive(this, owner) {
             main.post { finish() }
         }
 

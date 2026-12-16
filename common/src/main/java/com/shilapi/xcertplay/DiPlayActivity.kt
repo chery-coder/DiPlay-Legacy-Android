@@ -6367,9 +6367,9 @@ class DiPlayActivity : ComponentActivity() {
         appendLine("DiPlay ${version()} · private beta diagnostic report (core)")
         appendLine("Android ${Build.VERSION.RELEASE} / API ${Build.VERSION.SDK_INT}")
         appendLine("Head unit: ${Build.MANUFACTURER} ${Build.MODEL}")
-        appendLine("Full report build failed: ${buildError.javaClass.simpleName}: ${buildError.message}")
+        appendLine("Full report build failed: ${buildError.javaClass.simpleName}")
         appendLine()
-        val names = listOf("bluetooth-diagnostic.log") + SessionLogFile.REPORT_NAMES.toList()
+        val names = listOf("bluetooth-diagnostic.log") + PrivateCrashLog.reportNames + SessionLogFile.REPORT_NAMES
         names.forEach { name ->
             val file = File(filesDir, "logs/$name")
             if (file.isFile) {
@@ -6475,7 +6475,7 @@ class DiPlayActivity : ComponentActivity() {
         appendLine("--- Recent own-app process exits (Android 11+) ---")
         appendLine(ProcessExitDiagnostics.report(appContext))
         appendLine()
-        val logFiles = listOf("bluetooth-diagnostic.log") + SessionLogFile.REPORT_NAMES
+        val logFiles = listOf("bluetooth-diagnostic.log") + PrivateCrashLog.reportNames + SessionLogFile.REPORT_NAMES
         for (name in logFiles) {
             val file = File(appContext.filesDir, "logs/$name")
             if (file.isFile) {
