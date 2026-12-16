@@ -6,13 +6,22 @@ import android.content.Context
 internal object StartupDiagnosticSnapshot {
     private const val PREFS = "diplay_startup_diagnostics"
 
-    fun received(context: Context, launchEnabled: Boolean) {
+    fun received(
+        context: Context,
+        launchEnabled: Boolean,
+        elapsedSinceBootMs: Long,
+        ownTaskBeforeLaunch: Boolean?,
+        hostFocusBeforeLaunch: Boolean?,
+    ) {
         runCatching {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putLong("receivedAt", System.currentTimeMillis())
+                .putLong("elapsedSinceBootMs", elapsedSinceBootMs)
+                .putString("ownTaskBeforeLaunch", ownTaskBeforeLaunch?.toString())
+                .putString("hostFocusBeforeLaunch", hostFocusBeforeLaunch?.toString())
                 .putBoolean("launchEnabled", launchEnabled)
                 .putString("launchResult", if (launchEnabled) "pending" else "disabled")
-                .remove("failureClass").remove("bootWatchdog").apply()
+                .remove("failureClass").remove("bootWatchdog").remove("bluetoothMusic").apply()
         }
     }
 
@@ -50,6 +59,9 @@ internal object StartupDiagnosticSnapshot {
             "Boot diagnostics received=false; no boot delivery has been recorded by this version."
         } else {
             "Boot diagnostics received=true receivedAtEpochMs=$receivedAt " +
+                "elapsedSinceBootMs=${prefs.getLong("elapsedSinceBootMs", -1L).takeIf { it >= 0 } ?: "unknown"} " +
+                "ownTaskBeforeLaunch=${prefs.getString("ownTaskBeforeLaunch", "unknown")} " +
+                "hostFocusBeforeLaunch=${prefs.getString("hostFocusBeforeLaunch", "unknown")} " +
                 "launchEnabledAtBoot=${prefs.getBoolean("launchEnabled", false)} " +
                 "launchResult=${prefs.getString("launchResult", "unknown")} " +
                 "failureClass=${prefs.getString("failureClass", "none") ?: "none"} " +

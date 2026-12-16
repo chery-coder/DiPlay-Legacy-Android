@@ -14,21 +14,20 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
         val launchEnabled = AirPlayPersistence.loadAutoStartOnBoot(context)
-        StartupDiagnosticSnapshot.received(context, launchEnabled)
-        // IKTCRS: unconditionally persist one diagnostic line on BOOT_COMPLETED with
-        // elapsedRealtime so delayed or absent boot delivery is visible in the log file.
-        runCatching {
-            val elapsedSinceBootMs = android.os.SystemClock.elapsedRealtime()
-            val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", java.util.Locale.US)
-                .format(java.util.Date())
-            val logFile = java.io.File(java.io.File(context.filesDir, "logs"), "diplay.log")
-            logFile.parentFile?.mkdirs()
-            SessionLogFile(logFile).append(
-                "$stamp  BootReceiver onReceive action=${intent.action} " +
-                    "launchEnabled=$launchEnabled elapsedSinceBootMs=$elapsedSinceBootMs " +
-                    "pid=${android.os.Process.myPid()}",
-            )
-        }
+        // IKTCRS: the driver may have opened DiPlay minutes before BOOT_COMPLETED.
+        // A later "already-front" observation cannot tell us that by itself.
+        val elapsedSinceBootMs = android.os.SystemClock.elapsedRealtime()
+        val ownTask = if (launchEnabled) {
+            HomeScreenMonitor.foregroundPackage(context)?.let { it == context.packageName }
+        } else null
+        val hostFocus = if (launchEnabled) BootFrontingPolicy.ownWindowFocused else null
+        StartupDiagnosticSnapshot.received(context, launchEnabled, elapsedSinceBootMs, ownTask, hostFocus)
+        appendBootLog(
+            context,
+            "BootReceiver onReceive action=${intent.action} launchEnabled=$launchEnabled " +
+                "elapsedSinceBootMs=$elapsedSinceBootMs pid=${android.os.Process.myPid()} " +
+                "ownTaskBeforeLaunch=${ownTask ?: "unknown"} hostFocusBeforeLaunch=${hostFocus ?: "unknown"}",
+        )
         if (launchEnabled) {
             // REORDER_TO_FRONT: on some OEM launchers the started activity stays
             // covered by the desktop after boot. Bringing an existing instance
@@ -48,7 +47,7 @@ class BootReceiver : BroadcastReceiver() {
                 startBootFrontingWatchdog(context.applicationContext)
             } catch (error: RuntimeException) {
                 StartupDiagnosticSnapshot.launchResult(context, error)
-                appendBootLog(context, "BootReceiver startActivity failed=${error.javaClass.simpleName}:${error.message}")
+                appendBootLog(context, "BootReceiver startActivity failed=${error.javaClass.simpleName}")
                 Log.w(TAG, "Boot auto-start could not launch DiPlayActivity", error)
             }
             // With the Bluetooth-music switch on, open the car's Bluetooth
