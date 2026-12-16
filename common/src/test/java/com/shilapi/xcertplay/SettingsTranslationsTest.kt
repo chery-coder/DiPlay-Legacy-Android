@@ -24,7 +24,10 @@ class SettingsTranslationsTest {
 
     private fun placeholders(text: String) = placeholder.findAll(text).map { it.value }.toSet()
 
-    private fun strings(folder: File): Map<String, String> = folder.listFiles { file -> file.extension == "xml" }!!
+    // A macOS copy can leave binary AppleDouble files beside the XML resources.
+    private fun strings(folder: File): Map<String, String> = folder.listFiles { file ->
+        file.isFile && file.extension == "xml" && !file.name.startsWith("._")
+    }!!
         .flatMap { file ->
             val nodes = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file).getElementsByTagName("string")
             (0 until nodes.length).map { nodes.item(it) }.map { it.attributes.getNamedItem("name").nodeValue to it.textContent }
