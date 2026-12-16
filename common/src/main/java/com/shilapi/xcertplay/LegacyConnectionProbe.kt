@@ -8,6 +8,14 @@ import android.os.Build
 import android.util.Log
 import javax.net.ssl.SSLContext
 
+/**
+ * Dalvik can crash inside libdvm when a diagnostic thread and the activity resolve classes
+ * concurrently during cold start. The full probe remains available in manual reports.
+ */
+internal object LegacyProbePolicy {
+    fun runAtStartup(api: Int): Boolean = api >= Build.VERSION_CODES.LOLLIPOP
+}
+
 /** Read-only diagnostic: never logs identities, network addresses, credentials or USB serials. */
 internal object LegacyConnectionProbe {
     fun report(context: Context): String = buildString {

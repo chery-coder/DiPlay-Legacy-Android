@@ -324,8 +324,9 @@ class DiPlayActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) {
-            Thread({ LegacyConnectionProbe.log(applicationContext) }, "DiPlayProbeLog").apply { isDaemon = true }.start()
+        if (savedInstanceState == null && LegacyProbePolicy.runAtStartup(realSdkInt())) {
+            val app = applicationContext
+            Thread({ LegacyConnectionProbe.log(app) }, "DiPlayProbeLog").apply { isDaemon = true }.start()
         }
         // Back on the home page finishes this activity while the session runs on, so the icon lands here.
         if (savedInstanceState == null && isLauncherIntent(intent) && CarPlayBackgroundSession.hasSession()) {
