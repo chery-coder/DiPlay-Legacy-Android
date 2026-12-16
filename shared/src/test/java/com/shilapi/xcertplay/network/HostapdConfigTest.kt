@@ -241,6 +241,13 @@ class HostapdConfigTest {
         assertEquals("unknown", HostapdConfig.parseLogSizeProbe(toolbox.replace("137", "?")))
     }
 
+    @Test fun android42ToolboxPrintsOnlyTheLogBasename() {
+        val listing = "-rw-rw-rw- root     root            7 2026-12-16 04:05 hapd.log"
+        assertEquals("7", HostapdConfig.parseLogSizeProbe(listing))
+        assertEquals("unknown", HostapdConfig.parseLogSizeProbe(listing.replace("hapd.log", "other-hapd.log")))
+        assertEquals("unknown", HostapdConfig.parseLogSizeProbe(listing.replace("hapd.log", "/other/hapd.log")))
+    }
+
     @Test fun psLineForPidAcceptsBothPidColumnsAndRejectsSubstrings() {
         val toybox = "USER     PID   PPID  NAME\nroot     101   1     /system/bin/hostapd\n"
         val busybox = "PID   USER  VSZ   STAT  COMMAND\n101   root  1234  S     /system/bin/hostapd\n"

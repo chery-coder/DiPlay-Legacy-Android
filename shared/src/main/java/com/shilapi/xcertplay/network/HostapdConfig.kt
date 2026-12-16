@@ -195,9 +195,11 @@ object HostapdConfig {
                 "HAPD_EMPTY" -> return "0"
                 "HAPD_UNKNOWN" -> return "unknown"
             }
-            if (!line.startsWith("-") || !line.endsWith(HOSTAPD_LOG_PATH)) continue
+            if (!line.startsWith("-")) continue
             val fields = line.split(Regex("\\s+"))
-            if (fields.last() != HOSTAPD_LOG_PATH) continue
+            // API 17 toolbox prints just "hapd.log" even when given an absolute path.
+            val name = fields.last()
+            if (name != HOSTAPD_LOG_PATH && name != HOSTAPD_LOG_PATH.substringAfterLast('/')) continue
             val bytes = when {
                 // Android 4.2 toolbox omits the link count before owner/group.
                 fields.size == 7 -> fields[3]
