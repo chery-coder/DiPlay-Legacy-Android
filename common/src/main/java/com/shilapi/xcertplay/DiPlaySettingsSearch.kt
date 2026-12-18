@@ -69,7 +69,8 @@ private fun DiPlayActivity.descendants(view: View): Sequence<View> = sequence {
 
 internal fun DiPlayActivity.showSettingsSearch() {
     val index = indexSettingsPages()
-    val input = EditText(this).apply {
+    val dialogContext = themedDialogContext()
+    val input = dialogEditText {
         setSingleLine()
         hint = getString(R.string.settings_search_hint)
         // Landscape head units would otherwise cover the results with a full-screen editor.
@@ -77,8 +78,8 @@ internal fun DiPlayActivity.showSettingsSearch() {
             android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
     }
     val results = mutableListOf<SettingsSearchResult>()
-    val adapter = android.widget.ArrayAdapter<String>(this, android.R.layout.simple_list_item_1)
-    val list = android.widget.ListView(this).apply { this.adapter = adapter }
+    val adapter = android.widget.ArrayAdapter<String>(dialogContext, android.R.layout.simple_list_item_1)
+    val list = android.widget.ListView(dialogContext).apply { this.adapter = adapter }
     val empty = label(getString(R.string.settings_search_empty), 15, MUTED).apply {
         setPadding(dp(8), dp(12), dp(8), dp(12)); visibility = View.GONE
     }

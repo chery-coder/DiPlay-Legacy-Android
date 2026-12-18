@@ -11,6 +11,7 @@ import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -513,34 +514,45 @@ internal fun DiPlayActivity.hostapdChannelControl(parent: LinearLayout) {
 }
 
 internal fun DiPlayActivity.askHostapdCredentials(done: () -> Unit) {
-    val fields = column().apply { setPadding(dp(24), dp(12), dp(24), dp(12)) }
-    fields.addView(label(getString(R.string.hotspot_mode_hostapd_desc), 16, MUTED))
-    val ssid = EditText(this).apply {
+    val fields = column().apply { setPadding(dp(20), dp(8), dp(20), dp(8)) }
+    fields.addView(label(getString(R.string.hotspot_mode_hostapd_desc), 14, MUTED).apply {
+        setPadding(0, 0, 0, dp(8))
+    })
+    val ssid = dialogEditText {
         hint = getString(R.string.hotspot_name)
         setText(AirPlayPersistence.loadHostapdSsid(this@askHostapdCredentials))
         setSingleLine()
+        imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_NEXT or android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
     }
-    val password = EditText(this).apply {
+    val password = dialogEditText {
         hint = getString(R.string.hotspot_password)
         setText(AirPlayPersistence.loadHostapdPassphrase(this@askHostapdCredentials))
         setSingleLine()
         inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE or android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
     }
-    fields.addView(ssid); fields.addView(password)
-    fields.addView(CheckBox(this).apply {
-        text = getString(R.string.show_password)
-        setOnCheckedChangeListener { _, checked ->
-            password.transformationMethod = if (checked) null else android.text.method.PasswordTransformationMethod.getInstance()
-        }
+    ssid.setOnEditorActionListener { _, action, _ ->
+        if (action == android.view.inputmethod.EditorInfo.IME_ACTION_NEXT) { password.requestFocus(); true } else false
+    }
+    addCredentialFieldsRow(fields, ssid, password)
+    fields.addView(dialogCheckBox(getString(R.string.show_password)) { checked ->
+        password.transformationMethod = if (checked) null else android.text.method.PasswordTransformationMethod.getInstance()
+        password.setSelection(password.text.length)
+    }.apply {
+        setPadding(0, dp(4), 0, 0)
     })
     val error = label("", 14, WARNING)
     fields.addView(error)
     val dialog = themedAlertDialogBuilder().setTitle(getString(R.string.hotspot_mode_hostapd))
-        .setView(ScrollView(this).apply { addView(fields) })
+        .setView(ScrollView(themedDialogContext()).apply {
+            isScrollbarFadingEnabled = false
+            addView(fields)
+        })
         .setPositiveButton(getString(R.string.save_details), null)
         .setNegativeButton(getString(R.string.cancel), null)
         .create()
     dialog.setOnShowListener {
+        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val name = ssid.text.toString().trim()
             val secret = password.text.toString()
@@ -574,15 +586,43 @@ internal fun DiPlayActivity.saveHotspotCredentials(ssid: String, password: Strin
     AirPlayPersistence.saveManualHotspotChannel(this, 0)
 }
 
+/**
+ * Places SSID and password side-by-side on wide landscape head-unit screens so both fields stay
+ * simultaneously visible above the soft keyboard; stacks vertically on narrow portrait screens.
+ */
+private fun DiPlayActivity.addCredentialFieldsRow(
+    parent: LinearLayout,
+    ssid: EditText,
+    password: EditText,
+) {
+    if (resources.configuration.screenWidthDp >= 560) {
+        val row = LinearLayout(themedDialogContext()).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(ssid, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(10)
+            })
+            addView(password, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        parent.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    } else {
+        parent.addView(ssid, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(8)
+        })
+        parent.addView(password, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    }
+}
+
 internal fun DiPlayActivity.askHotspotCredentials(existingWifi: Boolean = false, done: (String, String) -> Unit) {
-    val fields = column().apply { setPadding(dp(24), dp(12), dp(24), dp(12)) }
-    fields.addView(label(getString(if (existingWifi) R.string.existing_wifi_instructions else R.string.copy_these_from_the_car_s_hotspot_settings_use_5_ghz_if_av), 16, MUTED))
-    val ssid = EditText(this).apply {
+    val fields = column().apply { setPadding(dp(20), dp(8), dp(20), dp(8)) }
+    fields.addView(label(getString(if (existingWifi) R.string.existing_wifi_instructions else R.string.copy_these_from_the_car_s_hotspot_settings_use_5_ghz_if_av), 14, MUTED).apply {
+        setPadding(0, 0, 0, dp(8))
+    })
+    val ssid = dialogEditText {
         hint = getString(if (existingWifi) R.string.existing_wifi_ssid else R.string.hotspot_name)
         setText(if (existingWifi) AirPlayPersistence.loadExistingWifiSsid(this@askHotspotCredentials) else storedSsid())
         setSingleLine()
     }
-    val password = EditText(this).apply {
+    val password = dialogEditText {
         hint = getString(if (existingWifi) R.string.existing_wifi_password else R.string.hotspot_password)
         setText(if (existingWifi) AirPlayPersistence.loadExistingWifiPassphrase(this@askHotspotCredentials) else storedPassword())
         setSingleLine()
@@ -602,13 +642,12 @@ internal fun DiPlayActivity.askHotspotCredentials(existingWifi: Boolean = false,
     password.setOnEditorActionListener { _, action, _ ->
         if (action == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) { hideKeyboard(); true } else false
     }
-    fields.addView(ssid); fields.addView(password)
-    fields.addView(CheckBox(this).apply {
-        text = getString(R.string.show_password)
-        setOnCheckedChangeListener { _, checked ->
-            password.transformationMethod = if (checked) null else android.text.method.PasswordTransformationMethod.getInstance()
-            password.setSelection(password.text.length)
-        }
+    addCredentialFieldsRow(fields, ssid, password)
+    fields.addView(dialogCheckBox(getString(R.string.show_password)) { checked ->
+        password.transformationMethod = if (checked) null else android.text.method.PasswordTransformationMethod.getInstance()
+        password.setSelection(password.text.length)
+    }.apply {
+        setPadding(0, dp(4), 0, 0)
     })
     val error = label("", 14, WARNING)
     // View.setAccessibilityLiveRegion is API 19+; on real API 17 (e.g. 4.2.2 head units)
@@ -618,7 +657,10 @@ internal fun DiPlayActivity.askHotspotCredentials(existingWifi: Boolean = false,
     }
     fields.addView(error)
     val dialog = themedAlertDialogBuilder().setTitle(getString(if (existingWifi) R.string.existing_wifi_details else R.string.car_hotspot_details))
-        .setView(ScrollView(this).apply { addView(fields) })
+        .setView(ScrollView(themedDialogContext()).apply {
+            isScrollbarFadingEnabled = false
+            addView(fields)
+        })
         .setPositiveButton(getString(R.string.save_details), null).setNegativeButton(getString(R.string.cancel)) { _, _ -> hideKeyboard() }
         .setNeutralButton(getString(R.string.hide_keyboard), null).create()
     dialog.setOnShowListener {

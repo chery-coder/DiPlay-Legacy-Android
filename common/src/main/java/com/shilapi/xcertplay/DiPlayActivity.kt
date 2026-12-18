@@ -144,6 +144,31 @@ class DiPlayActivity : ComponentActivity() {
     internal var appTheme: SettingsTheme = SettingsTheme.CARD
     internal var appliedAppNight: Boolean? = null
     internal fun themedAlertDialogBuilder(): AlertDialog.Builder = appTheme.alertDialogBuilder(this)
+    internal fun themedDialogContext(): Context = appTheme.dialogContext(this)
+
+    /** Creates a dialog EditText styled for the active light/dark dialog surface across API 17–37. */
+    internal fun dialogEditText(configure: EditText.() -> Unit = {}): EditText =
+        EditText(themedDialogContext()).apply {
+            setTextColor(TEXT)
+            setHintTextColor(MUTED)
+            textSize = 16f
+            background = GradientDrawable().apply {
+                setColor(BUTTON)
+                cornerRadius = dp(10).toFloat()
+                setStroke(dp(1), BORDER)
+            }
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            minHeight = dp(44)
+            configure()
+        }
+
+    /** Creates a dialog CheckBox styled for the active light/dark dialog surface across API 17–37. */
+    internal fun dialogCheckBox(labelText: String, onChanged: (Boolean) -> Unit): CheckBox =
+        CheckBox(themedDialogContext()).apply {
+            text = labelText
+            setTextColor(TEXT)
+            setOnCheckedChangeListener { _, checked -> onChanged(checked) }
+        }
     internal val BG get() = appTheme.background
     internal val SURFACE get() = appTheme.surface
     // One step lighter than a card, so a button reads as a button even where its 1 px border is faint.
@@ -1163,7 +1188,7 @@ class DiPlayActivity : ComponentActivity() {
 
 
     internal fun textInput(title: String, current: String, secret: Boolean, save: (String) -> Unit) {
-        val input = EditText(this).apply {
+        val input = dialogEditText {
             setText(current)
             setSingleLine()
             inputType = if (secret) {
@@ -1172,7 +1197,11 @@ class DiPlayActivity : ComponentActivity() {
                 android.text.InputType.TYPE_CLASS_TEXT
             }
         }
-        themedAlertDialogBuilder().setTitle(title).setView(input)
+        val box = column().apply {
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+            addView(input)
+        }
+        themedAlertDialogBuilder().setTitle(title).setView(box)
             .setPositiveButton(getString(R.string.save)) { _, _ -> save(input.text.toString().let { if (secret) it else it.trim() }) }
             .setNegativeButton(getString(R.string.cancel), null).show()
     }

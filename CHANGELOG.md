@@ -1,3 +1,9 @@
+# DiPlay 0.4.19 — 2026-12-18
+
+- Fix severe rhythmic stuttering on wireless CarPlay (`type=102` AAC-LC) when using the `100 ms` low-latency music buffer preset: raise `MediaAudioBuffer.LOW_LATENCY_SYNC_BACKLOG_MS` to `600 ms` so `AudioPacketQueue` no longer slices 4–6 packets off every 18-packet (`384–418 ms`) wireless burst, and keep media `AudioTrack` ring capacity at least `500 ms` (`MIN_MEDIA_TRACK_BUFFER_MILLIS`) while preserving the `100 ms` start threshold.
+- Fix unreadable white-on-white `EditText`/`CheckBox`/`ListView` widgets inside light-mode AlertDialogs (including Car Hotspot Details, hostapd credentials, Bluetooth MAC/rename, display/night-mode numeric dialogs, CarLife IP, and Settings Search) by introducing theme-matched `SettingsTheme.dialogContext()` and explicit primary/secondary text colors across API 17–37 (GitHub #2).
+- Optimize Car Hotspot Details and hostapd credential dialogs for wide landscape head-unit screens (`screenWidthDp >= 560`) by placing SSID and password side-by-side above the soft keyboard with persistent scrollbar visibility and `SOFT_INPUT_ADJUST_RESIZE` (GitHub #2).
+
 # DiPlay 0.4.18 — 2026-12-18
 
 - Fix native crash loop on 4 KiB-page legacy head units (e.g. Android 4.x–6.0 `arm64-v8a` / MT3561) introduced in v0.4.17: keep 16 KiB `PT_LOAD` alignment while rounding `PT_GNU_RELRO` to 4 KiB (`-Wl,-z,common-page-size=4096`) and verify both 4 KiB and 16 KiB RELRO coverage in `scripts/check_apk_layout.py` (Gitee IL3MOB).

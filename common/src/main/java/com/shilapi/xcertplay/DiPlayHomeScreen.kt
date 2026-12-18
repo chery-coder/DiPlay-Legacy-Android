@@ -716,14 +716,19 @@ internal class DiPlayHomeScreen(private val activity: DiPlayActivity) {
     }
 
     private fun DiPlayActivity.promptCarLifeManualIp(samsungMode: Boolean = false) {
-        val input = EditText(this).apply {
+        val input = dialogEditText {
             hint = "192.168.43.xxx"
             setText(getSharedPreferences("carlife", Context.MODE_PRIVATE).getString("manual_host", ""))
+            setSingleLine()
+        }
+        val box = column().apply {
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+            addView(input)
         }
         themedAlertDialogBuilder()
             .setTitle(R.string.carlife_wireless_ip_dialog_title)
             .setMessage(R.string.carlife_wireless_ip_dialog_message)
-            .setView(input)
+            .setView(box)
             .setPositiveButton(R.string.carlife_connect) { _, _ ->
                 val host = input.text.toString().trim()
                 if (host.isNotEmpty()) {

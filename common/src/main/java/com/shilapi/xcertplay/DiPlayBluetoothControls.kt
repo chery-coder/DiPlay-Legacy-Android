@@ -225,14 +225,18 @@ internal fun DiPlayActivity.showManageKnownPhoneDialog(phone: com.shilapi.xcertp
 }
 
 internal fun DiPlayActivity.promptRenamePhone(phone: com.shilapi.xcertplay.bluetooth.KnownPhone) {
-    val input = EditText(this).apply {
+    val input = dialogEditText {
         hint = getString(R.string.settings_phone_alias_hint)
         setText(phone.alias ?: "")
         setSingleLine()
     }
+    val box = column().apply {
+        setPadding(dp(20), dp(8), dp(20), dp(8))
+        addView(input)
+    }
     themedAlertDialogBuilder()
         .setTitle(getString(R.string.settings_rename_phone))
-        .setView(input)
+        .setView(box)
         .setPositiveButton(android.R.string.ok) { _, _ ->
             val newAlias = input.text.toString().trim()
             DiPlayPreferences.updatePhoneAlias(this, phone.address, newAlias)
@@ -243,32 +247,40 @@ internal fun DiPlayActivity.promptRenamePhone(phone: com.shilapi.xcertplay.bluet
 }
 
 internal fun DiPlayActivity.promptManualBluetoothInput() {
-    val fields = column().apply { setPadding(dp(24), dp(12), dp(24), dp(12)) }
-    fields.addView(label(getString(R.string.manual_bluetooth_input_mac_label), 14, MUTED))
-    val input = EditText(this).apply {
+    val fields = column().apply { setPadding(dp(20), dp(8), dp(20), dp(8)) }
+    fields.addView(label(getString(R.string.manual_bluetooth_input_mac_label), 14, MUTED).apply {
+        setPadding(0, 0, 0, dp(4))
+    })
+    val input = dialogEditText {
         hint = "00:11:22:33:44:55"
         setText(DiPlayPreferences.phoneAddress(this@promptManualBluetoothInput) ?: "")
         setSingleLine()
     }
-    val nameInput = EditText(this).apply {
+    val nameInput = dialogEditText {
         hint = "iPhone"
         setText(DiPlayPreferences.phoneName(this@promptManualBluetoothInput))
         setSingleLine()
     }
     fields.addView(input)
-    fields.addView(label(getString(R.string.manual_bluetooth_input_name_label), 14, MUTED))
+    fields.addView(label(getString(R.string.manual_bluetooth_input_name_label), 14, MUTED).apply {
+        setPadding(0, dp(8), 0, dp(4))
+    })
     fields.addView(nameInput)
     val error = label("", 14, WARNING)
     fields.addView(error)
 
     val dialog = themedAlertDialogBuilder()
         .setTitle(getString(R.string.choose_your_iphone))
-        .setView(ScrollView(this).apply { addView(fields) })
+        .setView(ScrollView(themedDialogContext()).apply {
+            isScrollbarFadingEnabled = false
+            addView(fields)
+        })
         .setPositiveButton(getString(R.string.save_details), null)
         .setNegativeButton(getString(R.string.cancel)) { _, _ -> pendingWireless = false }
         .create()
 
     dialog.setOnShowListener {
+        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val rawMac = input.text.toString().trim().uppercase(java.util.Locale.US)
             val name = nameInput.text.toString().trim().ifEmpty { "iPhone" }
@@ -288,7 +300,7 @@ internal fun DiPlayActivity.promptManualBluetoothInput() {
 }
 
 internal fun DiPlayActivity.promptCarBluetoothMac() {
-    val input = EditText(this).apply {
+    val input = dialogEditText {
         hint = "AA:BB:CC:DD:EE:FF"
         setText(AirPlayPersistence.loadCustomBluetoothMac(this@promptCarBluetoothMac).orEmpty())
         setSingleLine()

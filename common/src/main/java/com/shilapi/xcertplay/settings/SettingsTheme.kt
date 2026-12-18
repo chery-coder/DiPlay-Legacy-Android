@@ -130,18 +130,26 @@ enum class SettingsTheme(
         }
     }
 
+    fun dialogThemeResId(): Int = if (night) {
+        android.R.style.Theme_DeviceDefault_Dialog
+    } else {
+        android.R.style.Theme_DeviceDefault_Light_Dialog
+    }
+
+    /**
+     * Returns a [Context] wrapped with this theme's light/dark dialog style so widgets created
+     * programmatically for an [android.app.AlertDialog] (EditText, CheckBox, list items) match the
+     * dialog surface instead of inheriting the Activity's dark window theme.
+     */
+    fun dialogContext(context: Context): Context =
+        android.view.ContextThemeWrapper(context, dialogThemeResId())
+
     /**
      * Returns an [android.app.AlertDialog.Builder] styled to match this theme's light/dark polarity
      * on every Android version from API 17 to API 37 (including Android 4.4 Holo head units).
      */
-    fun alertDialogBuilder(context: Context): android.app.AlertDialog.Builder {
-        val styleRes = if (night) {
-            android.R.style.Theme_DeviceDefault_Dialog
-        } else {
-            android.R.style.Theme_DeviceDefault_Light_Dialog
-        }
-        return android.app.AlertDialog.Builder(context, styleRes)
-    }
+    fun alertDialogBuilder(context: Context): android.app.AlertDialog.Builder =
+        android.app.AlertDialog.Builder(context, dialogThemeResId())
 
     fun dp(context: Context, value: Int): Int =
         (value * context.resources.displayMetrics.density).toInt()

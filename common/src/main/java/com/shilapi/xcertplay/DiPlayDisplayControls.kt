@@ -25,7 +25,7 @@ internal fun DiPlayActivity.bindResolution(
     val control = button(summary(), false) {}
     control.setOnClickListener {
         val fields = column().apply { setPadding(dp(24), dp(8), dp(24), dp(8)) }
-        val input = EditText(this).apply {
+        val input = dialogEditText {
             setSingleLine()
             inputType = android.text.InputType.TYPE_CLASS_NUMBER
             setText(load().toString())
@@ -103,7 +103,7 @@ internal fun DiPlayActivity.bindNightDelay(
     val control = button(summary(), false) {}
     control.setOnClickListener {
         val fields = column().apply { setPadding(dp(24), dp(8), dp(24), dp(8)) }
-        val input = EditText(this).apply {
+        val input = dialogEditText {
             setSingleLine()
             inputType = android.text.InputType.TYPE_CLASS_NUMBER
             setText(load().toString())
@@ -152,7 +152,7 @@ internal fun DiPlayActivity.bindAmbientLightThreshold(parent: LinearLayout) {
     control.setOnClickListener {
         val fields = column().apply { setPadding(dp(24), dp(8), dp(24), dp(8)) }
         fields.addView(label(getString(R.string.ambient_light_threshold_value), 16, MUTED))
-        val input = EditText(this).apply {
+        val input = dialogEditText {
             setSingleLine()
             inputType = android.text.InputType.TYPE_CLASS_NUMBER
             setText(AirPlayPersistence.loadAmbientLightThreshold(this@bindAmbientLightThreshold).lux.toString())
