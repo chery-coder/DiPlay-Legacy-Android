@@ -24,13 +24,33 @@ object BluetoothStackReset {
             onDiagnostic("$tag: bluetooth reset skipped (no adapter)")
             return
         }
+        try {
+            resetAdapter(adapter, tag, isCancelled, onDiagnostic)
+        } catch (_: SecurityException) {
+            onDiagnostic("$tag: bluetooth reset stopped (permission unavailable)")
+        }
+    }
+
+    private fun resetAdapter(
+        adapter: BluetoothAdapter,
+        tag: String,
+        isCancelled: () -> Boolean,
+        onDiagnostic: (String) -> Unit,
+    ) {
         if (!adapter.isEnabled) {
             onDiagnostic("$tag: bluetooth reset skipped (adapter off)")
             return
         }
         var disabled = RootShell.run("svc bluetooth disable", 10_000).success
         if (!disabled) {
-            disabled = runCatching { adapter.disable() }.getOrDefault(false)
+            disabled = try {
+                adapter.disable()
+            } catch (_: SecurityException) {
+                onDiagnostic("$tag: bluetooth reset skipped (disable permission unavailable)")
+                return
+            } catch (_: Throwable) {
+                false
+            }
         }
         if (!disabled) {
             onDiagnostic("$tag: bluetooth reset unavailable (neither root nor adapter.disable succeeded)")
@@ -49,7 +69,13 @@ object BluetoothStackReset {
             val enabled = runCatching { RootShell.run("svc bluetooth enable", 10_000).success }
                 .getOrDefault(false)
             if (!enabled) {
-                runCatching { adapter.enable() }
+                try {
+                    adapter.enable()
+                } catch (_: SecurityException) {
+                    onDiagnostic("$tag: bluetooth re-enable denied; check Bluetooth permission")
+                } catch (_: Throwable) {
+                    onDiagnostic("$tag: bluetooth re-enable unavailable")
+                }
             }
         }
         val onDeadline = System.nanoTime() + 10_000_000_000L

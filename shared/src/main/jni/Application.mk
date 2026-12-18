@@ -1,6 +1,8 @@
 APP_PLATFORM := android-19
 APP_STL := none
 
-# Keep r25c for legacy Android. Larger LOAD alignment works on both 4 KiB and
-# 16 KiB pages. Kept at the app level so every ndk-build shared library gets it.
-APP_LDFLAGS += -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384
+# Keep 16 KiB LOAD alignment. On 4 KiB Dalvik devices the linker protects
+# GNU_RELRO up to its declared end, even when that would cross the final
+# mapped LOAD page into adjacent heap memory. Round RELRO to 4 KiB here and
+# let the runtime round it up to its own page size.
+APP_LDFLAGS += -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=4096

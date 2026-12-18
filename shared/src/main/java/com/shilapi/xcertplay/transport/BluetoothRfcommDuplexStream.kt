@@ -256,7 +256,7 @@ class BluetoothRfcommDuplexStream internal constructor(
             val failure = if (error is BluetoothRfcommStreamException) error else
                 BluetoothRfcommStreamException(operation, BluetoothRfcommStreamException.Reason.STREAM_ACCESS_FAILED, error)
             reportFailure(failure)
-            closeSocketOnce()?.let(failure::addSuppressed)
+            closeSocketOnce()?.let { if (it !== failure) failure.addSuppressed(it) }
             if (error is Error) throw error
             throw failure
         }

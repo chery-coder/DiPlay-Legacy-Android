@@ -69,7 +69,19 @@ class UsbAutoConfirmServiceTest {
         assertFalse(UsbAutoConfirmService.isTargetPrompt("Allow FakeDiPlay USB access?", "DiPlay"))
         assertFalse(UsbAutoConfirmService.isTargetPrompt("Allow USB access?", ""))
     }
-    @Test fun systemUsbPromptClicksOnlyWhenTheNamedAppMatches() {
+    @Test fun systemUsbPromptClicksOnlyWhenTheNamedAppMatches() = verifyUsbPrompt(legacy = false)
+
+    @Test fun android42NeverQueriesResourceIdsAndAcceptsOnlyExactConfirmLabels() {
+        val release = android.os.Build.VERSION.RELEASE
+        try {
+            org.robolectric.shadows.ShadowBuild.setVersionRelease("4.2.2")
+            verifyUsbPrompt(legacy = true)
+        } finally {
+            org.robolectric.shadows.ShadowBuild.setVersionRelease(release)
+        }
+    }
+
+    private fun verifyUsbPrompt(legacy: Boolean) {
         val service = org.mockito.Mockito.spy(org.robolectric.Robolectric.buildService(UsbAutoConfirmService::class.java).create().get())
         val root = org.mockito.Mockito.mock(android.view.accessibility.AccessibilityNodeInfo::class.java)
         val button = org.mockito.Mockito.mock(android.view.accessibility.AccessibilityNodeInfo::class.java)
@@ -93,8 +105,16 @@ class UsbAutoConfirmServiceTest {
             org.mockito.Mockito.verify(button, org.mockito.Mockito.never()).performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
             val label = service.applicationInfo.loadLabel(service.packageManager)
             org.mockito.Mockito.`when`(root.text).thenReturn("Allow $label to access this USB device?")
+            if (legacy) {
+                // A negative label containing "allow" must never be treated as confirmation.
+                org.mockito.Mockito.`when`(button.text).thenReturn("Don't allow")
+                service.onAccessibilityEvent(event)
+                org.mockito.Mockito.verify(button, org.mockito.Mockito.never()).performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
+                org.mockito.Mockito.`when`(button.text).thenReturn("  AlLoW  ")
+            }
             service.onAccessibilityEvent(event)
             org.mockito.Mockito.verify(button).performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
+            if (legacy) org.mockito.Mockito.verify(button, org.mockito.Mockito.never()).viewIdResourceName
         } finally {
             event.recycle()
         }

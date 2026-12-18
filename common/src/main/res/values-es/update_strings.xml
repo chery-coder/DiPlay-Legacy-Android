@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_section">Actualizaciones de software</string>
+    <string name="update_auto_check">Buscar actualizaciones automáticamente</string>
+    <string name="update_auto_description">Al abrir DiPlay, busca actualizaciones en GitHub Releases como máximo una vez al día. No se instalan automáticamente.</string>
+    <string name="update_check_now">Buscar actualizaciones</string>
+    <string name="update_checking">Buscando actualizaciones…</string>
+    <string name="update_up_to_date">Ya tienes la versión más reciente.</string>
+    <string name="update_available">DiPlay %1$s está disponible</string>
+    <string name="update_no_notes">No hay notas para esta versión.</string>
+    <string name="update_parked_notice">Aparca en un lugar seguro y desconecta CarPlay antes de instalar la actualización. Android te pedirá que confirmes la instalación.</string>
+    <string name="update_download">Descargar actualización</string>
+    <string name="update_downloading">Descargando y verificando el APK…</string>
+    <string name="update_install_title">Instalar DiPlay %1$s</string>
+    <string name="update_install_notice">Se han verificado el hash SHA-256, el nombre del paquete y el certificado de firma del APK descargado. ¿Quieres abrir el instalador de Android ahora?</string>
+    <string name="update_install">Abrir instalador</string>
+    <string name="update_permission_title">Permitir la instalación de actualizaciones</string>
+    <string name="update_permission_message">Android necesita tu autorización para que DiPlay pueda instalar archivos APK. Concede este permiso en los ajustes del sistema y vuelve a DiPlay.</string>
+    <string name="update_open_settings">Abrir ajustes del sistema</string>
+    <string name="update_disconnect_first">Desconecta CarPlay y aparca en un lugar seguro antes de descargar o instalar una actualización.</string>
+    <string name="update_install_unavailable">El instalador del sistema no está disponible en este dispositivo.</string>
+    <string name="update_failed">Error al actualizar</string>
+    <string name="update_verifying">Verificando el hash SHA-256 y el certificado de firma del APK…</string>
+    <string name="update_downloading_phase">Descargando el paquete de actualización firmado</string>
+    <string name="update_manual_saved">También se guardó una copia verificada para la instalación manual:\n%1$s</string>
+    <string name="update_manual_install_help">El equipo no pudo abrir el instalador de APK del sistema. El APK descargado y verificado se guardó en:\n\n%1$s\n\nUna vez aparcado, abre el gestor de archivos y selecciona este APK en Descargas. Si el equipo no tiene instalador, usa un ordenador con ADB o el instalador del fabricante.</string>
+    <string name="update_manual_install_no_copy">El equipo no pudo abrir el instalador de APK del sistema y la carpeta pública de descargas no está disponible. Descarga el APK en un ordenador desde la página oficial de DiPlay en GitHub Releases. Con el coche aparcado, instálalo mediante ADB o el instalador del fabricante.</string>
+    <string name="update_notes_heading">Novedades</string>
+    <string name="update_available_heading">Actualización disponible</string>
+    <string name="update_available_subtitle">Versión %1$s disponible</string>
+    <string name="update_available_description">Ya puedes descargar las nuevas funciones y correcciones.</string>
+    <string name="update_ready_heading">Paquete de actualización listo</string>
+    <string name="update_ready_subtitle">%1$s · Descarga y verificación completadas</string>
+    <string name="update_dialog_subtitle">Actualización de DiPlay</string>
+    <string name="update_progress_step_download">Descargando el paquete de actualización</string>
+    <string name="update_progress_step_verify">Verificar el hash SHA-256 y el certificado de firma</string>
+    <string name="update_progress_step_prepare">Preparar el paquete de instalación</string>
+    <string name="update_preparing">Preparando el paquete de instalación…</string>
+    <string name="update_continue_background">Continuar en segundo plano</string>
+    <string name="update_tls_unavailable">Este dispositivo no puede establecer una conexión TLS segura con el servidor de actualizaciones. Usa otro navegador o un ordenador para descargar el APK de la versión oficial en GitHub e instálalo manualmente.</string>
+    <string name="update_network_timeout">Se agotó el tiempo de espera al conectar con el servidor de actualizaciones. Es posible que la red actual no tenga acceso a GitHub. Puedes descargar el APK manualmente:\n\n%1$s</string>
+</resources>

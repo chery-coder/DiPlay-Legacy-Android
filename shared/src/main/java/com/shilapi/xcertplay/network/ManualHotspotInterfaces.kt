@@ -7,7 +7,8 @@ import android.net.NetworkCapabilities
 import android.net.TetheringInterface
 import android.net.TetheringManager
 import android.os.Build
-import com.shilapi.xcertplay.compat.realSdkInt
+import com.shilapi.xcertplay.compat.compatIndex
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 import androidx.annotation.RequiresApi
 import java.io.Closeable
 import java.io.File
@@ -18,7 +19,7 @@ internal class ManualHotspotInterfaces(
     private val context: Context,
     private val onDiagnostic: (String) -> Unit = {},
 ) : Closeable {
-    private val connectivity = if (realSdkInt() >= Build.VERSION_CODES.M) {
+    private val connectivity = if (isRealSdkAtLeast(Build.VERSION_CODES.M)) {
         context.getSystemService(ConnectivityManager::class.java)
     } else {
         @Suppress("DEPRECATION")
@@ -32,21 +33,21 @@ internal class ManualHotspotInterfaces(
         val before = runCatching { networkToken() }
         val upstreams = runCatching {
             checkNotNull(connectivity)
-            if (realSdkInt() < 21) legacyWifiUpstreams() else connectivity.allNetworks.mapNotNull { network ->
+            if (!isRealSdkAtLeast(21)) legacyWifiUpstreams() else connectivity.allNetworks.mapNotNull { network ->
                 val caps = checkNotNull(connectivity.getNetworkCapabilities(network))
                 val links = checkNotNull(connectivity.getLinkProperties(network))
                 links.interfaceName?.takeIf { caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) }
             }.toSet()
         }.getOrNull()
         val defaultName = runCatching {
-            if (realSdkInt() >= 23) connectivity?.activeNetwork?.let { connectivity?.getLinkProperties(it)?.interfaceName }
+            if (isRealSdkAtLeast(23)) connectivity?.activeNetwork?.let { connectivity?.getLinkProperties(it)?.interfaceName }
             else if (connectivity?.activeNetworkInfo?.type == ConnectivityManager.TYPE_WIFI) upstreams?.singleOrNull() else null
         }.getOrNull()
         val interfaces = runCatching {
             Collections.list(NetworkInterface.getNetworkInterfaces()).mapNotNull { iface ->
                 runCatching {
                     if (iface.isLoopback) null else HotspotInterfaceSnapshot(
-                        iface.name, iface.index, iface.isUp, Collections.list(iface.inetAddresses),
+                        iface.name, iface.compatIndex(), iface.isUp, Collections.list(iface.inetAddresses),
                         wirelessInterfaceName(iface.name) || File("/sys/class/net/${iface.name}/wireless").isDirectory,
                     )
                 }.getOrNull()
@@ -62,7 +63,7 @@ internal class ManualHotspotInterfaces(
         )
     }
 
-    private fun networkToken(): Any? = if (realSdkInt() >= 23) connectivity?.activeNetwork
+    private fun networkToken(): Any? = if (isRealSdkAtLeast(23)) connectivity?.activeNetwork
         else connectivity?.activeNetworkInfo?.let { "${it.type}:${it.isConnected}:${it.extraInfo}" }
 
     private fun legacyWifiUpstreams(): Set<String> {

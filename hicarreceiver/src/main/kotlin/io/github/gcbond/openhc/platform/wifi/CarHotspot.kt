@@ -54,7 +54,7 @@ class CarHotspot(
         handler.post {
             stopped = true
             handler.removeCallbacksAndMessages(null)
-            thread.quitSafely()
+            thread.quitWifiWorker()
         }
     }
 

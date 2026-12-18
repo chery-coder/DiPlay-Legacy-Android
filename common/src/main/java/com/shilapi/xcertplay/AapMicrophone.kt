@@ -6,7 +6,7 @@ import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.NoiseSuppressor
 import android.os.Build
-import com.shilapi.xcertplay.compat.realSdkInt
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 
 /**
  * The car's microphone, sent up the Android Auto link.
@@ -67,7 +67,7 @@ class AapMicrophone(private val log: (String) -> Unit = {}) {
         }
         val bufferSize = maxOf(minBuffer, chunkBytes * 4)
         val created = try {
-            createRecord(sampleRate, channelMask, encoding, bufferSize)
+            createRecord(sampleRate, channelMask, encoding, bufferSize) ?: return
         } catch (e: Exception) {
             log("microphone unavailable: ${e.message}")
             return
@@ -98,6 +98,12 @@ class AapMicrophone(private val log: (String) -> Unit = {}) {
                     chunks++
                     runCatching { onChunk(chunk, read) }
                 }
+            } catch (denied: SecurityException) {
+                // A failed start must not block another attempt once permission has been granted.
+                synchronized(this@AapMicrophone) {
+                    if (record === created) stop()
+                }
+                log("microphone permission denied: ${denied.message}")
             } catch (e: Exception) {
                 log("microphone stopped: ${e.message}")
             }
@@ -140,8 +146,8 @@ class AapMicrophone(private val log: (String) -> Unit = {}) {
         channelMask: Int,
         encoding: Int,
         bufferSize: Int,
-    ): AudioRecord =
-        if (realSdkInt() >= Build.VERSION_CODES.M) {
+    ): AudioRecord? = try {
+        if (isRealSdkAtLeast(Build.VERSION_CODES.M)) {
             AudioRecord.Builder()
                 .setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
                 .setAudioFormat(
@@ -163,4 +169,9 @@ class AapMicrophone(private val log: (String) -> Unit = {}) {
                 bufferSize,
             )
         }
+    } catch (denied: SecurityException) {
+        // The user can revoke RECORD_AUDIO after the activity's initial permission check.
+        log("microphone permission denied: ${denied.message}")
+        null
+    }
 }

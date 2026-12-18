@@ -45,14 +45,6 @@ android {
         isCoreLibraryDesugaringEnabled = true
     }
 
-    lint {
-        // Upstream code is not lint-clean; the module's own correctness is covered by the
-        // shared JVM tests in :common and by the DiPlay CI builds.
-        abortOnError = false
-        checkReleaseBuilds = false
-        checkDependencies = false
-    }
-
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }

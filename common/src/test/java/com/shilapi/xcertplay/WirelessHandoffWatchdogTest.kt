@@ -10,6 +10,7 @@ import com.shilapi.xcertplay.airplay.*
 import com.shilapi.xcertplay.network.WirelessHotspotInfo
 import com.shilapi.xcertplay.network.WirelessHotspotManager
 import com.shilapi.xcertplay.orchestration.*
+import com.shilapi.xcertplay.transport.BlockingDuplexByteStream
 import com.shilapi.xcertplay.transport.Iap2IdentificationConfig
 import java.net.Socket
 import java.util.concurrent.CountDownLatch
@@ -34,6 +35,8 @@ import org.robolectric.util.ReflectionHelpers
 @LooperMode(LooperMode.Mode.PAUSED)
 class WirelessHandoffWatchdogTest {
     private lateinit var controller: CarPlayController
+    private val wireless: Any get() = ReflectionHelpers.getField(controller, "wireless")
+    private val handoff: Any get() = ReflectionHelpers.getField(wireless, "handoff")
     private lateinit var session: AirPlaySession
     private lateinit var bootstrap: BluetoothSocket
     private val statuses = mutableListOf<CarPlayStatus>()
@@ -57,15 +60,15 @@ class WirelessHandoffWatchdogTest {
             config, identity, PairingStore(), listener, object : AirPlayMediaHandler {}, statuses::add)
         session = AirPlaySession(Socket(), config, identity, PairingStore(), null, listener, object : AirPlayMediaHandler {})
         val phase = controller.javaClass.getDeclaredField("phase").apply { isAccessible = true }
-        phase.set(controller, phase.type.enumConstants.first { it.toString() == "WIRELESS" })
+        phase.set(controller, checkNotNull(phase.type.enumConstants).first { it.toString() == "WIRELESS" })
         flag("wirelessHandoffRequested").set(true)
         ReflectionHelpers.setField(controller, "activeSession", session)
-        proof = ReflectionHelpers.getField(controller, "wirelessConnectionProof")
+        proof = ReflectionHelpers.getField(wireless, "wirelessConnectionProof")
         proofCall("begin", 0, { confirmations++ })
         proofCall("activate", 0, session)
         bootstrap = mock(BluetoothSocket::class.java)
-        ReflectionHelpers.setField(controller, "bluetoothSocket", bootstrap)
-        ReflectionHelpers.setField(controller, "hotspot", object : WirelessHotspotManager {
+        ReflectionHelpers.setField(handoff, "bluetoothSocket", bootstrap)
+        ReflectionHelpers.setField(wireless, "hotspot", object : WirelessHotspotManager {
             override fun start(timeoutMillis: Long): WirelessHotspotInfo = error("Not started")
             override fun close() { hotspotCloses++ }
         })
@@ -104,8 +107,8 @@ class WirelessHandoffWatchdogTest {
         val closed = CountDownLatch(1)
         val release = CountDownLatch(1)
         doAnswer { closed.countDown(); assertTrue(release.await(2, TimeUnit.SECONDS)); null }.`when`(bootstrap).close()
-        controller.javaClass.getDeclaredMethod("onWirelessTunnelReady", Int::class.javaPrimitiveType)
-            .apply { isAccessible = true }.invoke(controller, 0)
+        handoff.javaClass.getDeclaredMethod("onWirelessTunnelReady", Int::class.javaPrimitiveType)
+            .apply { isAccessible = true }.invoke(handoff, 0)
         assertTrue(closed.await(2, TimeUnit.SECONDS))
         val handoff = Thread.getAllStackTraces().keys.single { it.name == "xcertplay-wireless-handoff" }
         release.countDown()
@@ -133,14 +136,28 @@ class WirelessHandoffWatchdogTest {
         assertEquals(0, hotspotCloses)
     }
 
+    @Test fun fallbackRetainsTheRfcommStreamUntilTheTunnelTakesOver() {
+        val stream = mock(BlockingDuplexByteStream::class.java)
+        ReflectionHelpers.setField(handoff, "bluetoothStream", stream)
+        proofCall("rendered", 0, session)
+        timeout()
+        verify(stream, never()).close()
+        tunnelReady(0)
+        awaitHandoff()
+        verify(stream, times(1)).close()
+        controller.close()
+        assertTrue(controller.awaitClosed(5_000))
+        verify(stream, times(1)).close()
+    }
+
     @Test fun aQueuedTunnelCompletionCannotCloseTheNextGenerationsBootstrap() {
         val replacement = mock(BluetoothSocket::class.java)
-        val lock = ReflectionHelpers.getField<Any>(controller, "wirelessResourceLock")
+        val lock = ReflectionHelpers.getField<Any>(wireless, "wirelessResourceLock")
         synchronized(lock) {
             tunnelReady(0)
             // Force replacement to win before the queued completion can claim its resources.
-            ReflectionHelpers.getField<AtomicInteger>(controller, "wirelessGeneration").set(1)
-            ReflectionHelpers.setField(controller, "bluetoothSocket", replacement)
+            ReflectionHelpers.getField<AtomicInteger>(wireless, "wirelessGeneration").set(1)
+            ReflectionHelpers.setField(handoff, "bluetoothSocket", replacement)
             flag("wirelessActiveReported").set(false)
             flag("wirelessTunnelReady").set(false)
         }
@@ -183,7 +200,7 @@ class WirelessHandoffWatchdogTest {
 
     @Test fun oldGenerationCannotCloseReplacementResources() {
         proofCall("rendered", 0, session)
-        ReflectionHelpers.getField<AtomicInteger>(controller, "wirelessGeneration").set(1)
+        ReflectionHelpers.getField<AtomicInteger>(wireless, "wirelessGeneration").set(1)
         timeout()
         assertFalse(flag("wirelessActiveReported").get())
         assertEquals(0, hotspotCloses)
@@ -213,18 +230,19 @@ class WirelessHandoffWatchdogTest {
     }
 
     private fun timeout() {
-        controller.javaClass.getDeclaredMethod("handleWirelessHandoffTimeout", Int::class.javaPrimitiveType)
-            .apply { isAccessible = true }.invoke(controller, 0)
+        handoff.javaClass.getDeclaredMethod("handleWirelessHandoffTimeout", Int::class.javaPrimitiveType)
+            .apply { isAccessible = true }.invoke(handoff, 0)
         shadowOf(Looper.getMainLooper()).idle()
     }
-    private fun flag(name: String): AtomicBoolean = ReflectionHelpers.getField(controller, name)
+    private fun flag(name: String): AtomicBoolean =
+        ReflectionHelpers.getField(if (name == "wirelessFailureReported") wireless else handoff, name)
     private fun tunnelReady(generation: Int) {
-        controller.javaClass.getDeclaredMethod("onWirelessTunnelReady", Int::class.javaPrimitiveType)
-            .apply { isAccessible = true }.invoke(controller, generation)
+        handoff.javaClass.getDeclaredMethod("onWirelessTunnelReady", Int::class.javaPrimitiveType)
+            .apply { isAccessible = true }.invoke(handoff, generation)
     }
     private fun keepControlAlive(generation: Int): Boolean =
-        controller.javaClass.getDeclaredMethod("keepBluetoothControlAlive", Int::class.javaPrimitiveType)
-            .apply { isAccessible = true }.invoke(controller, generation) as Boolean
+        handoff.javaClass.getDeclaredMethod("keepBluetoothControlAlive", Int::class.javaPrimitiveType)
+            .apply { isAccessible = true }.invoke(handoff, generation) as Boolean
     private fun awaitHandoff() {
         for (thread in Thread.getAllStackTraces().keys.filter { it.name == "xcertplay-wireless-handoff" }) {
             thread.join(2_000)

@@ -164,26 +164,6 @@
             android:theme="@style/Theme.Xcertplay"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- ICCOA CarLink background connection & transport services -->
-        <service
-            android:name="com.share.connect.ShareLinkService"
-            android:exported="false" />
-        <service
-            android:name="com.share.connect.ble.BluetoothLeService"
-            android:exported="false" />
-        <service
-            android:name="com.share.connect.wifiap.WifiApService"
-            android:exported="false" />
-        <service
-            android:name="com.share.connect.wifip2p.WifiP2pService"
-            android:exported="false" />
-        <receiver
-            android:name="com.share.connect.wifip2p.WifiP2pStateReceiver"
-            android:exported="false" />
-        <receiver
-            android:name="com.ucar.connect.aoa.AOAAccessoryReceiver"
-            android:exported="false" />
-
         <!-- OpenHC Huawei HiCar receiver activity (Huawei / HarmonyOS / Honor). -->
         <activity
             android:name="com.shilapi.xcertplay.hicar.HiCarActivity"

@@ -6,7 +6,8 @@ import android.hardware.usb.UsbDeviceConnection
 import android.hardware.usb.UsbEndpoint
 import android.os.Build
 import android.util.Log
-import com.shilapi.xcertplay.compat.realSdkInt
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
+import com.shilapi.xcertplay.transport.bulkTransferCompat
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -40,7 +41,7 @@ class UsbAdbTransport(
             // Re-submitting once a second keeps close() able to end the read on kernels where a
             // pending request cannot be cancelled.
             while (open.get()) {
-                val count = connection.bulkTransfer(inbound, b, off, len, READ_TIMEOUT_MS)
+                val count = bulkTransferCompat(connection, inbound, b, off, len, READ_TIMEOUT_MS)
                 if (count > 0) return count
                 if (!open.get()) return -1
             }
@@ -58,7 +59,7 @@ class UsbAdbTransport(
             while (sent < len) {
                 if (!open.get()) throw IOException("USB transport closed")
                 // bulkTransfer may accept less than asked; the remainder goes in the next request.
-                val count = connection.bulkTransfer(outbound, b, off + sent, len - sent, WRITE_TIMEOUT_MS)
+                val count = bulkTransferCompat(connection, outbound, b, off + sent, len - sent, WRITE_TIMEOUT_MS)
                 if (count <= 0) throw IOException("USB write failed ($count)")
                 sent += count
             }
@@ -109,7 +110,7 @@ class UsbAdbTransport(
                 Log.i(TAG, "${device.deviceName}: ADB interface is claimed by someone else")
                 return null
             }
-            val product = if (realSdkInt() >= Build.VERSION_CODES.LOLLIPOP) {
+            val product = if (isRealSdkAtLeast(Build.VERSION_CODES.LOLLIPOP)) {
                 device.productName ?: "android"
             } else {
                 "android"

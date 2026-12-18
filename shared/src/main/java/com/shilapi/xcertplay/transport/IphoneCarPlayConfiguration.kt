@@ -8,7 +8,7 @@ import android.hardware.usb.UsbEndpoint
 import android.hardware.usb.UsbInterface
 import android.os.Build
 import android.util.Log
-import com.shilapi.xcertplay.compat.realSdkInt
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 
 data class CarPlayUsbConfiguration(
     val id: Int,
@@ -37,7 +37,7 @@ object IphoneCarPlayConfiguration {
     private const val PREFERRED_USBMUX_IN = 0x85
 
     fun find(device: UsbDevice, connection: UsbDeviceConnection? = null): CarPlayUsbConfiguration? {
-        val configurations = if (realSdkInt() >= Build.VERSION_CODES.LOLLIPOP) {
+        val configurations = if (isRealSdkAtLeast(Build.VERSION_CODES.LOLLIPOP)) {
             val platform = platformConfigurations(device)
             if (platform.any { usbMuxInterface(it) != null && hasCdcNcm(it) }) platform
             else listOf(CarPlayUsbConfiguration(1, (0 until device.interfaceCount).map(device::getInterface)))
@@ -114,7 +114,7 @@ object IphoneCarPlayConfiguration {
         }
 
     fun alternateSetting(usbInterface: UsbInterface): Int =
-        if (realSdkInt() >= Build.VERSION_CODES.LOLLIPOP) usbInterface.alternateSetting
+        if (isRealSdkAtLeast(Build.VERSION_CODES.LOLLIPOP)) usbInterface.alternateSetting
         else KitKatUsbDescriptors.alternate(usbInterface)
             ?: if (usbInterface.interfaceClass == 0x0a && usbInterface.endpointCount > 0) 1 else 0
 

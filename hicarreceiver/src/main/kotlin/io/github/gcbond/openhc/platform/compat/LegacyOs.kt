@@ -2,6 +2,7 @@ package io.github.gcbond.openhc.platform.compat
 
 import android.annotation.SuppressLint
 import android.os.Build
+import io.github.gcbond.openhc.platform.hiCarSdkAtLeast
 import java.io.FileDescriptor
 import java.io.IOException
 import java.lang.reflect.InvocationTargetException
@@ -155,7 +156,7 @@ internal object LegacyOs {
 
     /** 这个系统能不能走反射这条路（能的话有线连接在 4.x 上可用）。 */
     val available: Boolean by lazy {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+        if (hiCarSdkAtLeast(Build.VERSION_CODES.LOLLIPOP)) {
             true
         } else {
             try {

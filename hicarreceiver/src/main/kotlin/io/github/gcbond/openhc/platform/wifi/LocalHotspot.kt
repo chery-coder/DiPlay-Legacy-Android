@@ -7,6 +7,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
+import io.github.gcbond.openhc.platform.hiCarSdkAtLeast
+import io.github.gcbond.openhc.platform.hiCarSdkInt
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** 本地热点开好以后交出的实际信息，原样写进给手机的连接串。toString 不含网络名和密码。 */
@@ -85,7 +87,7 @@ class LocalHotspotOwner private constructor(context: Context) {
 
     /** 安卓 13 起尝试读系统回报的热点实际频率和 BSSID（读不到就推测）；回报在工作线程上交付。 */
     private val infoWatcher: HotspotInfoWatcher? = wifi
-        ?.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU }
+        ?.takeIf { hiCarSdkAtLeast(Build.VERSION_CODES.TIRAMISU) }
         ?.let { manager -> HotspotInfoWatcher(manager, { handler.post(it) }) { note(it) } }
 
     // ---------------------------------------------------------------- 以下只在工作线程上访问
@@ -315,7 +317,7 @@ class LocalHotspotOwner private constructor(context: Context) {
                 HotspotEffect.Request -> requestNow()
                 HotspotEffect.Release -> releaseNow()
                 is HotspotEffect.Started -> {
-                    if (LegacyHotspot.isLegacy(Build.VERSION.SDK_INT)) {
+                    if (LegacyHotspot.isLegacy(hiCarSdkInt())) {
                         // 旧接口没有系统给的热点对象，配置是我们自己给的那份，读回来的结果在 legacyInfo。
                         runs[effect.owner]?.onLegacyStarted()
                     } else {
@@ -362,7 +364,7 @@ class LocalHotspotOwner private constructor(context: Context) {
         val stationOn = stationEnabled()
         if (stationOn) stationNote = true
         // 安卓 8.0 以下没有「只供本地通信」的热点，走旧的 setWifiApEnabled（普通个人热点），见 LegacyHotspot。
-        if (LegacyHotspot.isLegacy(Build.VERSION.SDK_INT)) return requestLegacy(manager, stationOn)
+        if (LegacyHotspot.isLegacy(hiCarSdkInt())) return requestLegacy(manager, stationOn)
         note("向系统申请本地热点（车机 WiFi ${if (stationOn) "开着，当前连接 ${stationFrequency()} MHz" else "关着"}）")
         // 看门狗在另一条线程上跑：写到哪个日志在这里先取好，调用返回后它不再记、也不再排下一次。
         val log = currentLog()
@@ -433,7 +435,7 @@ class LocalHotspotOwner private constructor(context: Context) {
             LegacyHotspot.enable(manager, config, true)
         } catch (e: SecurityException) {
             return rejected(
-                if (LegacyHotspot.needsWriteSettings(Build.VERSION.SDK_INT)) {
+                if (LegacyHotspot.needsWriteSettings(hiCarSdkInt())) {
                     "系统不让开热点（${e.message}）：安卓 6～7 还要在系统设置里给本应用「修改系统设置」权限"
                 } else {
                     "系统不让开热点（${e.message}）"
@@ -541,7 +543,7 @@ class LocalHotspotOwner private constructor(context: Context) {
     private fun releaseNow() {
         infoWatcher?.unregister()
         // 安卓 8.0 以下没有本地热点，走旧的 setWifiApEnabled（见 LegacyHotspot），关法也不一样。
-        if (LegacyHotspot.isLegacy(Build.VERSION.SDK_INT)) {
+        if (LegacyHotspot.isLegacy(hiCarSdkInt())) {
             handler.removeCallbacks(legacyPollTask)
             legacyConfig = null
             return releaseLegacy()
@@ -559,7 +561,7 @@ class LocalHotspotOwner private constructor(context: Context) {
 
     private fun closeQuietly(held: Any) {
         // 只有安卓 8.0 起才会拿到系统给的热点。
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        if (!hiCarSdkAtLeast(Build.VERSION_CODES.O)) return
         try {
             (held as? WifiManager.LocalOnlyHotspotReservation)?.close()
         } catch (e: RuntimeException) {
@@ -589,9 +591,9 @@ class LocalHotspotOwner private constructor(context: Context) {
     private fun readReservation(held: Any): ReservationInfo {
         val unknown = ReservationInfo(null, null, null, HotspotSecurity.UNKNOWN, null)
         // 只有安卓 8.0 起才会拿到系统给的热点。
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return unknown
+        if (!hiCarSdkAtLeast(Build.VERSION_CODES.O)) return unknown
         val reservation = held as? WifiManager.LocalOnlyHotspotReservation ?: return unknown
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        if (hiCarSdkAtLeast(Build.VERSION_CODES.R)) {
             val config = reservation.softApConfiguration
             @Suppress("DEPRECATION")
             val ssid = config.ssid
@@ -628,7 +630,7 @@ class LocalHotspotOwner private constructor(context: Context) {
         null
     }
 
-    private fun reasonText(reason: Int): String = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) "原因 $reason" else when (reason) {
+    private fun reasonText(reason: Int): String = if (!hiCarSdkAtLeast(Build.VERSION_CODES.O)) "原因 $reason" else when (reason) {
         WifiManager.LocalOnlyHotspotCallback.ERROR_NO_CHANNEL -> "没有可用的信道"
         WifiManager.LocalOnlyHotspotCallback.ERROR_GENERIC ->
             "系统内部错误（刚关掉热点又马上申请、或安卓 8～12 系统定位开关没开时常见）"
@@ -651,7 +653,7 @@ class LocalHotspotOwner private constructor(context: Context) {
     private fun stationFrequency(): Int = try {
         val info = wifi?.connectionInfo
         // getFrequency 是 API 21 才有；安卓 4.1～4.4 上读不到，返回 0（只影响日志）。
-        if (info == null || info.networkId == -1 || Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
+        if (info == null || info.networkId == -1 || !hiCarSdkAtLeast(Build.VERSION_CODES.LOLLIPOP)) {
             0
         } else {
             info.frequency.coerceAtLeast(0)

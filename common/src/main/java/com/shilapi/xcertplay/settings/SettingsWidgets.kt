@@ -1,7 +1,7 @@
 package com.shilapi.xcertplay.settings
 
 import android.content.Context
-import com.shilapi.xcertplay.compat.realSdkInt
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
@@ -161,14 +161,14 @@ object SettingsWidgets {
             // head units. showText only exists on Lollipop and above.
             textOn = ""
             textOff = ""
-            if (realSdkInt() >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+            if (isRealSdkAtLeast(android.os.Build.VERSION_CODES.LOLLIPOP)) {
                 showText = false
             }
             if (theme.isOverlay) {
                 styleSwitch(this, context, theme)
             } else {
                 minHeight = theme.dp(context, 56)
-                if (realSdkInt() < android.os.Build.VERSION_CODES.M) {
+                if (!isRealSdkAtLeast(android.os.Build.VERSION_CODES.M)) {
                     // Below API 23 the platform cannot tint the switch, so
                     // draw it in theme colors like the menu instead of the
                     // ROM's stock switch.
@@ -216,7 +216,7 @@ object SettingsWidgets {
             row.isFocusable = true
             row.background = com.shilapi.xcertplay.compatibleRipple(
                 ColorStateList.valueOf(ROW_RIPPLE), null, android.graphics.drawable.ColorDrawable(Color.WHITE))
-            if (realSdkInt() >= 23) row.foreground = android.graphics.drawable.StateListDrawable().apply {
+            if (isRealSdkAtLeast(23)) row.foreground = android.graphics.drawable.StateListDrawable().apply {
                 addState(intArrayOf(android.R.attr.state_focused), android.graphics.drawable.GradientDrawable().apply {
                     setColor(Color.TRANSPARENT)
                     cornerRadius = theme.dp(context, 12).toFloat()
@@ -374,7 +374,7 @@ object SettingsWidgets {
             max = CarPlayDisplayScale.MAX_PERCENT - CarPlayDisplayScale.MIN_PERCENT
             progress = initial - CarPlayDisplayScale.MIN_PERCENT
             styleSeekBarThumb(this, context, theme)
-            if (realSdkInt() >= 21) {
+            if (isRealSdkAtLeast(21)) {
                 splitTrack = false
                 progressTintList = ColorStateList.valueOf(theme.accent)
                 thumbTintList = ColorStateList.valueOf(theme.accent)

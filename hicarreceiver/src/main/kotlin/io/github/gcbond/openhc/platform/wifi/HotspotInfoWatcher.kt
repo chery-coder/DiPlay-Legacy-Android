@@ -2,6 +2,7 @@ package io.github.gcbond.openhc.platform.wifi
 
 import android.net.wifi.WifiManager
 import android.os.Build
+import io.github.gcbond.openhc.platform.hiCarSdkAtLeast
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
@@ -53,7 +54,7 @@ internal class HotspotInfoWatcher(
 
     /** 挂上回调；已经挂上、安卓 13 以前、或者之前挂不上的，不再尝试。 */
     fun register() {
-        if (registered || unavailable || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (registered || unavailable || !hiCarSdkAtLeast(Build.VERSION_CODES.TIRAMISU)) return
         try {
             val type = Class.forName(CALLBACK_CLASS)
             val method = WifiManager::class.java.getMethod(REGISTER, Executor::class.java, type)
@@ -63,9 +64,8 @@ internal class HotspotInfoWatcher(
             callbackClass = type
             registered = true
             log("热点信息回调已挂上：系统会回报热点实际的频率和 BSSID")
-        } catch (e: ReflectiveOperationException) {
-            giveUp(e)
-        } catch (e: RuntimeException) {
+        } catch (e: Exception) {
+            // Includes reflection and runtime failures without referencing an API 19 exception type.
             giveUp(e)
         } catch (e: LinkageError) {
             giveUp(e)
@@ -80,10 +80,8 @@ internal class HotspotInfoWatcher(
         registered = false
         try {
             WifiManager::class.java.getMethod(UNREGISTER, type).invoke(wifi, held)
-        } catch (e: ReflectiveOperationException) {
+        } catch (e: Exception) {
             // 摘不掉也无妨：进程退出时系统会清掉。
-        } catch (e: RuntimeException) {
-            // 同上。
         }
     }
 
@@ -123,17 +121,13 @@ internal class HotspotInfoWatcher(
 
     private fun frequencyOf(info: Any?): Int = try {
         (info?.javaClass?.getMethod("getFrequency")?.invoke(info) as? Int) ?: 0
-    } catch (e: ReflectiveOperationException) {
-        0
-    } catch (e: RuntimeException) {
+    } catch (e: Exception) {
         0
     }
 
     private fun bssidOf(info: Any?): String? = try {
         info?.javaClass?.getMethod("getBssid")?.invoke(info)?.toString()
-    } catch (e: ReflectiveOperationException) {
-        null
-    } catch (e: RuntimeException) {
+    } catch (e: Exception) {
         null
     }
 

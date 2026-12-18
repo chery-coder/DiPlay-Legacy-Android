@@ -67,6 +67,7 @@ jobs:
           set -euo pipefail
           ./gradlew :carlinkcontract:testDebugUnitTest :carlinkreceiver:testDebugUnitTest :hicarreceiver:testDebugUnitTest \
             :shared:testDebugUnitTest :common:testDebugUnitTest :home:testDebugUnitTest \
+            :shared:lintDebug :common:lintDebug :hicarreceiver:lintDebug \
             :mobile:lintDebug :home:lintDebug :maphost:lintDebug \
             :mobile:assembleDebug :home:assembleDebug :maphost:assembleDebug
           python3 scripts/check_apk_layout.py mobile/build/outputs/apk/debug/mobile-debug.apk

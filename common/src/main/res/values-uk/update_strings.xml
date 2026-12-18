@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_section">Оновлення ПЗ</string>
+    <string name="update_auto_check">Автоматично перевіряти наявність оновлень</string>
+    <string name="update_auto_description">Під час запуску DiPlay перевіряє наявність оновлень у GitHub Releases щонайбільше раз на день. Автоматичного встановлення немає.</string>
+    <string name="update_check_now">Перевірити наявність оновлень</string>
+    <string name="update_checking">Перевірка наявності оновлень…</string>
+    <string name="update_up_to_date">У вас уже встановлено останню версію.</string>
+    <string name="update_available">Доступна версія DiPlay %1$s</string>
+    <string name="update_no_notes">Для цієї версії немає опису змін.</string>
+    <string name="update_parked_notice">Перед встановленням припаркуйтеся в безпечному місці та від’єднайте CarPlay. Android попросить підтвердити встановлення.</string>
+    <string name="update_download">Завантажити оновлення</string>
+    <string name="update_downloading">Завантаження та перевірка APK…</string>
+    <string name="update_install_title">Установити DiPlay %1$s</string>
+    <string name="update_install_notice">Перевірено контрольну суму SHA-256, назву пакета й сертифікат підпису завантаженого APK. Відкрити програму встановлення Android?</string>
+    <string name="update_install">Відкрити програму встановлення</string>
+    <string name="update_permission_title">Дозволити встановлення оновлень</string>
+    <string name="update_permission_message">Для встановлення APK в Android потрібно надати DiPlay відповідний дозвіл. Надайте дозвіл у налаштуваннях системи та поверніться до DiPlay.</string>
+    <string name="update_open_settings">Відкрити налаштування системи</string>
+    <string name="update_disconnect_first">Перед завантаженням або встановленням оновлення від’єднайте CarPlay та припаркуйтеся в безпечному місці.</string>
+    <string name="update_install_unavailable">Системна програма встановлення недоступна на цьому пристрої.</string>
+    <string name="update_failed">Не вдалося оновити застосунок</string>
+    <string name="update_verifying">Перевірка контрольної суми SHA-256 і сертифіката підпису APK…</string>
+    <string name="update_downloading_phase">Завантаження підписаного пакета оновлення</string>
+    <string name="update_manual_saved">Також збережено перевірену копію для встановлення вручну:\n%1$s</string>
+    <string name="update_manual_install_help">Не вдалося відкрити системну програму встановлення APK. Завантажений і перевірений APK збережено тут:\n\n%1$s\n\nПрипаркуйтеся, відкрийте файловий менеджер і виберіть цей APK у папці «Завантаження». Якщо на пристрої немає програми встановлення, скористайтеся комп’ютером з ADB або програмою встановлення від виробника.</string>
+    <string name="update_manual_install_no_copy">Не вдалося відкрити системну програму встановлення APK, а спільна папка «Завантаження» недоступна. Завантажте APK на комп’ютер зі сторінки офіційного випуску DiPlay на GitHub. Припаркуйтеся й установіть APK через ADB або за допомогою програми встановлення від виробника.</string>
+    <string name="update_notes_heading">Що нового</string>
+    <string name="update_available_heading">Доступне оновлення</string>
+    <string name="update_available_subtitle">Доступна версія %1$s</string>
+    <string name="update_available_description">Нові функції та виправлення готові до завантаження.</string>
+    <string name="update_ready_heading">Пакет оновлення готовий</string>
+    <string name="update_ready_subtitle">%1$s · Завантаження та перевірку завершено</string>
+    <string name="update_dialog_subtitle">Оновлення DiPlay</string>
+    <string name="update_progress_step_download">Завантаження пакета оновлення</string>
+    <string name="update_progress_step_verify">Перевірка SHA-256 і сертифіката підпису</string>
+    <string name="update_progress_step_prepare">Підготовка пакета встановлення</string>
+    <string name="update_preparing">Підготовка пакета встановлення…</string>
+    <string name="update_continue_background">Продовжити у фоновому режимі</string>
+    <string name="update_tls_unavailable">Цей пристрій не може встановити захищене з’єднання TLS із сервером оновлень. Завантажте APK зі сторінки офіційного випуску на GitHub через інший браузер або комп’ютер і встановіть його вручну.</string>
+    <string name="update_network_timeout">Час очікування підключення до сервера оновлень вичерпано. Можливо, у поточній мережі немає доступу до GitHub. Ви можете завантажити APK вручну:\n\n%1$s</string>
+</resources>

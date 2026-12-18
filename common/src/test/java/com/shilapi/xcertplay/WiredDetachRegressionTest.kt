@@ -27,6 +27,8 @@ import org.robolectric.util.ReflectionHelpers
 @Config(sdk = [28], manifest = Config.NONE)
 @LooperMode(LooperMode.Mode.PAUSED)
 class WiredDetachRegressionTest {
+    private val CarPlayController.wired: Any get() = ReflectionHelpers.getField(this, "wired")
+
     private fun controller() = CarPlayController(RuntimeEnvironment.getApplication(),
             CarPlayRuntimeConfig(mfiTarget = MfiTarget.LOCAL, identification = Iap2IdentificationConfig(
                 name = "test", modelIdentifier = "test", manufacturer = "test", serialNumber = "test",
@@ -41,7 +43,7 @@ class WiredDetachRegressionTest {
         val session = mock(Iap2UsbSession::class.java)
         val device = SysfsUsbDevice("usb1", 0x05ac, 1, 1, 1, null, null, null)
         val phase = ReflectionHelpers.getField<Enum<*>>(controller, "phase")
-        ReflectionHelpers.setField(controller, "phase", phase.javaClass.enumConstants.first { it.name == "IPHONE" })
+        ReflectionHelpers.setField(controller, "phase", checkNotNull(phase.javaClass.enumConstants).first { it.name == "IPHONE" })
         val control = ReflectionHelpers.getField<ExecutorService>(controller, "executor")
         val timer = ReflectionHelpers.getField<ScheduledThreadPoolExecutor>(controller, "startupTimer")
         val generation = ReflectionHelpers.getField<AtomicInteger>(controller, "availabilityPollGeneration")
@@ -56,7 +58,7 @@ class WiredDetachRegressionTest {
         val closedOn = AtomicReference<Thread>()
         doAnswer { closedOn.set(Thread.currentThread()); null }.`when`(session).close()
         try {
-            ReflectionHelpers.callInstanceMethod<Unit>(controller, "onDirectSessionConnected",
+            ReflectionHelpers.callInstanceMethod<Unit>(controller.wired, "onDirectSessionConnected",
                 from(Iap2UsbSession::class.java, session), from(SysfsUsbDevice::class.java, device),
                 from(Int::class.javaPrimitiveType, generation.get()))
             assertTrue(timer.queue.isNotEmpty())
@@ -80,30 +82,30 @@ class WiredDetachRegressionTest {
         val second = mock(NcmUsbBridge::class.java)
         val usb = mock(Iap2UsbSession::class.java)
         val staleReader = mock(AirPlaySession::class.java)
-        val listener = ReflectionHelpers.callInstanceMethod<AirPlaySessionListener>(controller, "wiredSessionListener",
+        val listener = ReflectionHelpers.callInstanceMethod<AirPlaySessionListener>(controller.wired, "wiredSessionListener",
             from(Int::class.javaPrimitiveType, 0))
         val waiting = CountDownLatch(1)
         val resume = CountDownLatch(1)
         val oldClosed = CountDownLatch(1)
-        val pending = ReflectionHelpers.getField<AtomicBoolean>(controller, "wiredTeardownPending")
-        val generations = ReflectionHelpers.getField<AtomicInteger>(controller, "wiredGeneration")
+        val pending = ReflectionHelpers.getField<AtomicBoolean>(controller.wired, "wiredTeardownPending")
+        val generations = ReflectionHelpers.getField<AtomicInteger>(controller.wired, "wiredGeneration")
         val main = shadowOf(Looper.getMainLooper())
         ReflectionHelpers.setField(controller, "vpnService", service)
-        ReflectionHelpers.setField(controller, "wiredNcm", first)
-        ReflectionHelpers.setField(controller, "wiredUsbSession", usb)
-        ReflectionHelpers.setField(controller, "csm", csm)
+        ReflectionHelpers.setField(controller.wired, "wiredNcm", first)
+        ReflectionHelpers.setField(controller.wired, "wiredUsbSession", usb)
+        ReflectionHelpers.setField(controller.wired, "csm", csm)
         doAnswer { waiting.countDown(); resume.await(5, TimeUnit.SECONDS); null }.`when`(csm).close()
         doAnswer { oldClosed.countDown(); null }.`when`(usb).close()
         try {
-            ReflectionHelpers.callInstanceMethod<Unit>(controller, "beginWiredTeardown")
+            ReflectionHelpers.callInstanceMethod<Unit>(controller.wired, "beginWiredTeardown")
             val firstGeneration = generations.get()
             assertTrue(waiting.await(2, TimeUnit.SECONDS))
             main.idleFor(2499, TimeUnit.MILLISECONDS)
             assertTrue(pending.get())
             main.idleFor(1, TimeUnit.MILLISECONDS)
             assertFalse(pending.get())
-            ReflectionHelpers.callInstanceMethod<Int>(controller, "startWiredDataPaths")
-            ReflectionHelpers.setField(controller, "wiredNcm", second)
+            ReflectionHelpers.callInstanceMethod<Int>(controller.wired, "startWiredDataPaths")
+            ReflectionHelpers.setField(controller.wired, "wiredNcm", second)
             listener.onSessionActive(staleReader)
             verify(staleReader).close()
             assertNull(ReflectionHelpers.getField<AirPlaySession?>(controller, "activeSession"))
@@ -113,10 +115,10 @@ class WiredDetachRegressionTest {
             verify(service).detachWired(first, true)
             verify(service, never()).detachWired(second, true)
             verify(second, never()).close()
-            assertSame(second, ReflectionHelpers.getField<NcmUsbBridge>(controller, "wiredNcm"))
+            assertSame(second, ReflectionHelpers.getField<NcmUsbBridge>(controller.wired, "wiredNcm"))
             assertEquals("DATAPATHS", ReflectionHelpers.getField<Enum<*>>(controller, "phase").name)
-            ReflectionHelpers.callInstanceMethod<Unit>(controller, "beginWiredTeardown")
-            ReflectionHelpers.callInstanceMethod<Unit>(controller, "finishWiredTeardown",
+            ReflectionHelpers.callInstanceMethod<Unit>(controller.wired, "beginWiredTeardown")
+            ReflectionHelpers.callInstanceMethod<Unit>(controller.wired, "finishWiredTeardown",
                 from(Int::class.javaPrimitiveType, firstGeneration), from(Boolean::class.javaPrimitiveType, false))
             assertTrue(pending.get())
             verify(second).markAborted()
@@ -145,20 +147,20 @@ class WiredDetachRegressionTest {
         val mux = mock(Iap2UsbMuxHost::class.java)
         val ncm = mock(NcmUsbBridge::class.java)
         val service = mock(CarPlayVpnService::class.java)
-        ReflectionHelpers.setField(controller, "csm", csm)
-        ReflectionHelpers.setField(controller, "mux", mux)
-        ReflectionHelpers.setField(controller, "wiredNcm", ncm)
+        ReflectionHelpers.setField(controller.wired, "csm", csm)
+        ReflectionHelpers.setField(controller.wired, "mux", mux)
+        ReflectionHelpers.setField(controller.wired, "wiredNcm", ncm)
         ReflectionHelpers.setField(controller, "vpnService", service)
         doAnswer { cleaned.countDown(); null }.`when`(csm).close()
         control.execute { entered.countDown(); unblock.await(5, TimeUnit.SECONDS) }
         try {
             assertTrue(entered.await(2, TimeUnit.SECONDS))
-            ReflectionHelpers.callInstanceMethod<Unit>(controller, "beginWiredTeardown")
+            ReflectionHelpers.callInstanceMethod<Unit>(controller.wired, "beginWiredTeardown")
             verify(mux).markAborted()
             verify(ncm).markAborted()
             verify(service).markWiredAborted()
             assertTrue("cleanup must not queue behind the live control loop", cleaned.await(2, TimeUnit.SECONDS))
-            assertTrue(ReflectionHelpers.getField<AtomicBoolean>(controller, "wiredTeardownPending").get())
+            assertTrue(ReflectionHelpers.getField<AtomicBoolean>(controller.wired, "wiredTeardownPending").get())
             unblock.countDown()
             control.submit {}.get(3, TimeUnit.SECONDS)
         } finally {

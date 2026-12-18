@@ -1,6 +1,6 @@
 package com.shilapi.xcertplay.network
 
-import com.shilapi.xcertplay.compat.realSdkInt
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.util.concurrent.TimeUnit
@@ -73,7 +73,7 @@ object RootShell {
 
     /** Process.waitFor(long, TimeUnit) is API 26+; poll exitValue on older releases. */
     private fun waitForProcess(process: Process, timeoutMillis: Long): Boolean {
-        if (realSdkInt() >= 26) {
+        if (isRealSdkAtLeast(26)) {
             return process.waitFor(timeoutMillis, TimeUnit.MILLISECONDS)
         }
         val deadline = System.nanoTime() + timeoutMillis * 1_000_000L

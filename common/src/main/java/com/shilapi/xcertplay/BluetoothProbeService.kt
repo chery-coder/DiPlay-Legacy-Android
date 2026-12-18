@@ -2,15 +2,13 @@ package com.shilapi.xcertplay
 
 import android.annotation.SuppressLint
 import android.app.Service
-import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothSocket
-import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.os.Process
 import android.os.ResultReceiver
+import com.shilapi.xcertplay.compat.BluetoothCompat
 import java.util.UUID
 
 /** Runs in the app's dedicated :btprobe process, so a stuck vendor call can be discarded. */
@@ -31,13 +29,7 @@ class BluetoothProbeService : Service() {
             var socket: BluetoothSocket? = null
             var result = "no result"
             try {
-                // Context.getSystemService(Class) 需要 API 23；4.4 线走字符串常量。
-                val adapter = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    getSystemService(BluetoothManager::class.java)?.adapter
-                } else {
-                    @Suppress("DEPRECATION")
-                    (getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
-                } ?: error("Android Bluetooth adapter absent")
+                val adapter = BluetoothCompat.getAdapter(this) ?: error("Android Bluetooth adapter absent")
                 val peer = adapter.getRemoteDevice(address)
                 send(1, "socket-create")
                 val uuid = UUID.fromString("00000000-deca-fade-deca-deafdecacafe")

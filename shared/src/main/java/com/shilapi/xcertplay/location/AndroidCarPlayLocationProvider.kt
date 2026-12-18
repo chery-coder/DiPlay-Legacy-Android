@@ -34,12 +34,22 @@ class AndroidCarPlayLocationProvider(
         }
         add(LocationManager.NETWORK_PROVIDER)
     }.filter { it in locationManager.allProviders }
-    private val latestFixes = ConcurrentHashMap<String, Location>()
+    private data class RecordedFix(
+        val location: Location,
+        val receivedAtNanos: Long,
+        val liveUpdate: Boolean,
+    )
+
+    private val latestFixes = ConcurrentHashMap<String, RecordedFix>()
     private val listener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
             val provider = location.provider ?: return
             if (provider in preferredProviders) {
-                latestFixes[provider] = location
+                latestFixes[provider] = RecordedFix(
+                    location = location,
+                    receivedAtNanos = System.nanoTime(),
+                    liveUpdate = true,
+                )
             }
         }
 
@@ -88,7 +98,11 @@ class AndroidCarPlayLocationProvider(
                 Log.w(TAG, "Could not read last known location from $provider", error)
                 null
             } ?: continue
-            latestFixes[provider] = location
+            latestFixes[provider] = RecordedFix(
+                location = location,
+                receivedAtNanos = System.nanoTime(),
+                liveUpdate = false,
+            )
             Log.i(
                 TAG,
                 "Seeded $provider location ageMs=${(System.currentTimeMillis() - location.time).coerceAtLeast(0)}",
@@ -131,11 +145,19 @@ class AndroidCarPlayLocationProvider(
     }
 
     private fun latestFix(): Location? {
-        val now = System.currentTimeMillis()
+        val nowMillis = System.currentTimeMillis()
+        val nowNanos = System.nanoTime()
         return preferredProviders.asSequence()
             .mapNotNull(latestFixes::get)
-            .filter { now - it.time <= preferredLocationAgeMillis }
-            .maxByOrNull { it.time }
+            .filter { fix ->
+                if (fix.liveUpdate) {
+                    (nowNanos - fix.receivedAtNanos).coerceAtLeast(0L) / 1_000_000L <= preferredLocationAgeMillis
+                } else {
+                    nowMillis - fix.location.time <= preferredLocationAgeMillis
+                }
+            }
+            .maxByOrNull { it.receivedAtNanos }
+            ?.location
     }
 
     companion object {

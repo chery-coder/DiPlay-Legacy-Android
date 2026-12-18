@@ -8,6 +8,7 @@ import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbRequest
 import android.os.Build
 import androidx.annotation.RequiresApi
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 import com.shilapi.xcertplay.compat.realSdkInt
 import java.nio.ByteBuffer
 
@@ -17,7 +18,7 @@ internal fun queueUsbRequest(request: UsbRequest, buffer: ByteBuffer): Boolean {
     // would select the API 26+ overload that doesn't exist on the real framework.
     val sdk = realSdkInt()
     buffer.limit(buffer.position() + usbTransferSize(sdk, buffer.remaining()))
-    return if (sdk >= Build.VERSION_CODES.O) request.queue(buffer)
+    return if (isRealSdkAtLeast(Build.VERSION_CODES.O)) request.queue(buffer)
     else {
         @Suppress("DEPRECATION")
         request.queue(buffer, buffer.remaining())
@@ -35,7 +36,7 @@ internal fun usbTransferSize(sdk: Int, requested: Int): Int =
  * Some head units (e.g. AC8317 / Zebra) fake SDK_INT or lack the 5-arg overload in their
  * framework build; catch NoSuchMethodError and safely fallback to the 4-arg overload.
  */
-internal fun bulkTransferCompat(
+fun bulkTransferCompat(
     connection: UsbDeviceConnection,
     endpoint: UsbEndpoint,
     data: ByteArray,
@@ -43,15 +44,41 @@ internal fun bulkTransferCompat(
     count: Int,
     timeout: Int,
 ): Int {
-    if (realSdkInt() >= Build.VERSION_CODES.JELLY_BEAN_MR2) {
-        try {
-            return connection.bulkTransfer(endpoint, data, offset, count, timeout)
-        } catch (_: NoSuchMethodError) {
-            // Fall through to 4-arg overload on older/faked frameworks
-        }
+    return bulkTransferWithFallback(
+        data, offset, count,
+        isInput = { endpoint.direction == UsbConstants.USB_DIR_IN },
+        withOffset = {
+            if (isRealSdkAtLeast(Build.VERSION_CODES.JELLY_BEAN_MR2)) {
+                connection.bulkTransfer(endpoint, data, offset, count, timeout)
+            } else null
+        },
+        legacy = { bytes, size -> connection.bulkTransfer(endpoint, bytes, size, timeout) },
+    )
+}
+
+internal inline fun bulkTransferWithFallback(
+    data: ByteArray,
+    offset: Int,
+    count: Int,
+    isInput: () -> Boolean,
+    withOffset: () -> Int?,
+    legacy: (ByteArray, Int) -> Int,
+): Int {
+    require(offset >= 0 && count >= 0 && offset <= data.size - count)
+    try {
+        withOffset()?.let { return it }
+    } catch (_: NoSuchMethodError) {
+        // Some vendor frameworks omit the offset overload even on API 18+.
     }
-    val slice = if (offset == 0 && count == data.size) data else data.copyOfRange(offset, offset + count)
-    return connection.bulkTransfer(endpoint, slice, slice.size, timeout)
+    if (offset == 0) return legacy(data, count)
+    val input = isInput()
+    val slice = if (input) ByteArray(count) else data.copyOfRange(offset, offset + count)
+    val transferred = legacy(slice, count)
+    if (input && transferred > 0) {
+        // Short reads must leave the unfilled part of the caller's buffer untouched.
+        slice.copyInto(data, offset, 0, minOf(transferred, count))
+    }
+    return transferred
 }
 
 /** Preserve the full USBMUX/NCM byte stream when old Android truncates large bulk writes. */
@@ -76,13 +103,13 @@ internal fun writeUsbChunks(
 }
 
 internal fun waitForUsbRequest(connection: UsbDeviceConnection, timeoutMillis: Long): UsbRequest? =
-    if (realSdkInt() >= Build.VERSION_CODES.O) connection.requestWait(timeoutMillis.coerceAtLeast(1))
+    if (isRealSdkAtLeast(Build.VERSION_CODES.O)) connection.requestWait(timeoutMillis.coerceAtLeast(1))
     else connection.requestWait()
 
 internal fun selectUsbConfiguration(
     connection: UsbDeviceConnection,
     configuration: CarPlayUsbConfiguration,
-): Boolean = if (realSdkInt() >= Build.VERSION_CODES.LOLLIPOP) {
+): Boolean = if (isRealSdkAtLeast(Build.VERSION_CODES.LOLLIPOP)) {
     selectUsbConfiguration21(connection, configuration.platformConfiguration)
 } else {
     connection.controlTransfer(
@@ -120,7 +147,7 @@ internal fun selectUsbConfiguration(
 }
 
 internal fun selectUsbInterface(connection: UsbDeviceConnection, usbInterface: UsbInterface): Boolean {
-    if (realSdkInt() >= Build.VERSION_CODES.LOLLIPOP) {
+    if (isRealSdkAtLeast(Build.VERSION_CODES.LOLLIPOP)) {
         try {
             return connection.setInterface(usbInterface)
         } catch (_: NoSuchMethodError) {

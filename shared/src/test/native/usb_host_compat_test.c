@@ -6,9 +6,10 @@
 #include <unistd.h>
 #include <linux/usbdevice_fs.h>
 #include <assert.h>
+#include <stdarg.h>
 #include <stdio.h>
 
-static int mock_ioctl(int fd, unsigned long request, void *argument);
+static int mock_ioctl(int fd, unsigned long request, ...);
 #define ioctl mock_ioctl
 #include "../../main/jni/usb_host_compat.c"
 #undef ioctl
@@ -29,21 +30,30 @@ static void reset(void) {
     reset_calls = reset_error = 0;
 }
 
-static int mock_ioctl(int fd, unsigned long request, void *argument) {
+static int mock_ioctl(int fd, unsigned long request, ...) {
     assert(fd == 42);
+    /* USBDEVFS_RESET has no third argument. Read each payload using its actual pointer type. */
+    va_list args;
     if (request == USBDEVFS_SETCONFIGURATION) {
-        assert(*(unsigned int *) argument == 6);
+        va_start(args, request);
+        unsigned int *configuration = va_arg(args, unsigned int *);
+        va_end(args);
+        assert(*configuration == 6);
         errno = config_calls++ == 0 ? initial_error : final_error;
         return errno == 0 ? 0 : -1;
     }
     if (request == USBDEVFS_GETDRIVER) {
-        struct usbdevfs_getdriver *driver = argument;
+        va_start(args, request);
+        struct usbdevfs_getdriver *driver = va_arg(args, struct usbdevfs_getdriver *);
+        va_end(args);
         if (driver->interface > 0) { errno = ENODATA; return -1; }
         strcpy(driver->driver, userspace_owner ? "usbfs" : "ipheth");
         return 0;
     }
     if (request == USBDEVFS_IOCTL) {
-        struct usbdevfs_ioctl *operation = argument;
+        va_start(args, request);
+        struct usbdevfs_ioctl *operation = va_arg(args, struct usbdevfs_ioctl *);
+        va_end(args);
         assert(operation->ifno == 0);
         if (operation->ioctl_code == USBDEVFS_DISCONNECT) {
             assert(!userspace_owner);
@@ -94,6 +104,7 @@ int main(void) {
     reset_error = ENODEV;
     assert(Java_com_shilapi_xcertplay_transport_LegacyUsbHostNative_resetDevice(NULL, NULL, 42) == ENODEV &&
            reset_calls == 1);
+    reset();
     assert(Java_com_shilapi_xcertplay_transport_LegacyUsbHostNative_resetDevice(NULL, NULL, -1) == EINVAL &&
            reset_calls == 0);
     puts("PASS: nine native USB configuration/driver/reset recovery scenarios (mocked ioctls)");

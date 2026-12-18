@@ -7,7 +7,7 @@ import android.content.IntentFilter
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.os.Build
-import com.shilapi.xcertplay.compat.realSdkInt
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 import android.util.Log
 import com.shilapi.xcertplay.bluetooth.CarPlayBluetooth
 import com.shilapi.xcertplay.bluetooth.CarPlayBluetoothDevice
@@ -137,7 +137,7 @@ class UsbBtBluetoothAdapter(
     private val aclRefCount = ConcurrentHashMap<Int, AtomicInteger>()
 
     /** BD_ADDRs in most-recently-connected order (for getConnectedDevice). */
-    private val connectedOrder = java.util.concurrent.ConcurrentLinkedDeque<String>()
+    private val connectedOrder = java.util.concurrent.LinkedBlockingDeque<String>()
 
     /** ACL handle -> whether link encryption has been verified on this ACL. */
     private val encryptedHandles = ConcurrentHashMap<Int, Boolean>()
@@ -271,7 +271,7 @@ class UsbBtBluetoothAdapter(
             override fun onReceive(context: Context, intent: Intent) {
                 when (intent.action) {
                     permissionAction -> {
-                        val device = if (realSdkInt() >= Build.VERSION_CODES.TIRAMISU) {
+                        val device = if (isRealSdkAtLeast(Build.VERSION_CODES.TIRAMISU)) {
                             intent.getParcelableExtra(
                                 UsbManager.EXTRA_DEVICE,
                                 UsbDevice::class.java,
@@ -301,7 +301,7 @@ class UsbBtBluetoothAdapter(
                         }
                     }
                     UsbManager.ACTION_USB_DEVICE_ATTACHED -> {
-                        val device = if (realSdkInt() >= Build.VERSION_CODES.TIRAMISU) {
+                        val device = if (isRealSdkAtLeast(Build.VERSION_CODES.TIRAMISU)) {
                             intent.getParcelableExtra(
                                 UsbManager.EXTRA_DEVICE,
                                 UsbDevice::class.java,
@@ -322,7 +322,7 @@ class UsbBtBluetoothAdapter(
                         }
                     }
                     UsbManager.ACTION_USB_DEVICE_DETACHED -> {
-                        val device = if (realSdkInt() >= Build.VERSION_CODES.TIRAMISU) {
+                        val device = if (isRealSdkAtLeast(Build.VERSION_CODES.TIRAMISU)) {
                             intent.getParcelableExtra(
                                 UsbManager.EXTRA_DEVICE,
                                 UsbDevice::class.java,
@@ -354,7 +354,7 @@ class UsbBtBluetoothAdapter(
             addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
             addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
         }
-        val registered = if (realSdkInt() >= Build.VERSION_CODES.TIRAMISU) {
+        val registered = if (isRealSdkAtLeast(Build.VERSION_CODES.TIRAMISU)) {
             appContext.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
             appContext.registerReceiver(receiver, filter)
@@ -433,8 +433,8 @@ class UsbBtBluetoothAdapter(
 
             if (isInbound) {
                 // If peer just connected inbound, give iOS a brief window (up to 2.5s) to open its inbound iAP2 DLC
-                val waitDeadline = System.currentTimeMillis() + 2500L
-                while (System.currentTimeMillis() < waitDeadline && isEnabled()) {
+                val waitDeadlineNanos = System.nanoTime() + 2_500_000_000L
+                while (System.nanoTime() < waitDeadlineNanos && isEnabled()) {
                     liveCachedStream(handle, deviceAddress)?.let { existing ->
                         UsbBtLog.log(appContext, TAG, "openRfcommStream: peer opened inbound iAP2 stream for $deviceAddress; reusing")
                         activeStreams.remove(handle, existing)

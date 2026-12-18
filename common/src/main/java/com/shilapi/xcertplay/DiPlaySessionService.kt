@@ -14,7 +14,7 @@ import android.os.Build
 import android.os.IBinder
 import com.shilapi.xcertplay.carlife.CarLifeActivity
 import com.shilapi.xcertplay.carlink.CarLinkActivity
-import com.shilapi.xcertplay.compat.realSdkInt
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 import com.shilapi.xcertplay.hicar.HiCarActivity
 import com.shilapi.xcertplay.host.R
 
@@ -48,7 +48,7 @@ class DiPlaySessionService : Service() {
         activeId = id
 
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (realSdkInt() >= Build.VERSION_CODES.O) {
+        if (isRealSdkAtLeast(Build.VERSION_CODES.O)) {
             manager.createNotificationChannel(
                 NotificationChannel(CHANNEL, "DiPlay connection", NotificationManager.IMPORTANCE_LOW),
             )
@@ -77,7 +77,7 @@ class DiPlaySessionService : Service() {
                 .putExtra(EXTRA_GENERATION, id),
             pendingFlags,
         )
-        val builder = if (realSdkInt() >= Build.VERSION_CODES.O) {
+        val builder = if (isRealSdkAtLeast(Build.VERSION_CODES.O)) {
             Notification.Builder(this, CHANNEL)
         } else {
             @Suppress("DEPRECATION")
@@ -89,16 +89,16 @@ class DiPlaySessionService : Service() {
             .setContentText(notificationText(mode))
             .setContentIntent(open)
             .setOngoing(true)
-        if (realSdkInt() >= Build.VERSION_CODES.M) {
+        if (isRealSdkAtLeast(Build.VERSION_CODES.M)) {
             builder.addAction(Notification.Action.Builder(null, "Disconnect", stop).build())
         } else {
             @Suppress("DEPRECATION")
             builder.addAction(0, "Disconnect", stop)
         }
         val notification = builder.build()
-        if (realSdkInt() >= 29) {
+        if (isRealSdkAtLeast(29)) {
             var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-            if (realSdkInt() >= 30 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            if (isRealSdkAtLeast(30) && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                 types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
             }
             if (mode == MODE_CARPLAY &&
@@ -204,7 +204,7 @@ class DiPlaySessionService : Service() {
                 .putExtra(EXTRA_MODE, mode)
                 .putExtra(EXTRA_GENERATION, next)
             if (returnArgs != null) intent.putExtra(EXTRA_RETURN_ARGS, returnArgs)
-            val component = if (realSdkInt() >= Build.VERSION_CODES.O) {
+            val component = if (isRealSdkAtLeast(Build.VERSION_CODES.O)) {
                 app.startForegroundService(intent)
             } else {
                 app.startService(intent)

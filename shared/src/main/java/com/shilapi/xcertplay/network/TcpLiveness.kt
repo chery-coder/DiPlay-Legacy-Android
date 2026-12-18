@@ -3,6 +3,7 @@ package com.shilapi.xcertplay.network
 import android.os.ParcelFileDescriptor
 import android.system.Os
 import android.system.OsConstants
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 import com.shilapi.xcertplay.compat.realSdkInt
 import java.net.Socket
 
@@ -16,9 +17,8 @@ internal object TcpLiveness {
     fun configure(socket: Socket, channel: String = "control", diagnostic: (String) -> Unit) {
         socket.keepAlive = true
         // Before 29, fromSocket owns the original descriptor rather than a duplicate.
-        val api = realSdkInt()
-        if (api < 29) {
-            diagnostic("TCP peer health tuning skipped channel=$channel api=$api; relying on video idle watchdog")
+        if (!isRealSdkAtLeast(29)) {
+            diagnostic("TCP peer health tuning skipped channel=$channel api=${realSdkInt()}; relying on video idle watchdog")
             return
         }
         try {

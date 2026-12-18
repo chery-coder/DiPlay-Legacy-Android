@@ -1,6 +1,8 @@
 package io.github.gcbond.openhc.platform.usb
 
 import android.hardware.usb.UsbDevice
+import android.os.Build
+import io.github.gcbond.openhc.platform.hiCarSdkAtLeast
 
 /** 安卓 `UsbDevice` → [UsbDeviceDescription]。 */
 object UsbDescriber {
@@ -12,7 +14,7 @@ object UsbDescriber {
                 index = i,
                 id = iface.id,
                 // getAlternateSetting 是 API 21 才有；低版本按 0 处理（只用于描述/日志）。
-                alternateSetting = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+                alternateSetting = if (hiCarSdkAtLeast(Build.VERSION_CODES.LOLLIPOP)) {
                     iface.alternateSetting
                 } else {
                     0

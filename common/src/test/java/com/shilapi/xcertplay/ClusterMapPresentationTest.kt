@@ -18,6 +18,23 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], manifest = Config.NONE)
 class ClusterMapPresentationTest {
+    @Test fun waitingTextAndVideoUseIndependentButIdenticalLayoutParameters() {
+        fun checkLayout(presentation: ClusterMapPresentation) {
+            val video: android.view.View = org.robolectric.util.ReflectionHelpers.getField(presentation, "videoView")
+            val label: android.widget.TextView = org.robolectric.util.ReflectionHelpers.getField(presentation, "waitingLabel")
+            val image = video.layoutParams as android.widget.FrameLayout.LayoutParams
+            val text = label.layoutParams as android.widget.FrameLayout.LayoutParams
+            org.junit.Assert.assertNotSame(image, text)
+            assertEquals(image.width, text.width)
+            assertEquals(image.height, text.height)
+            assertEquals(image.gravity, text.gravity)
+            assertEquals(image.leftMargin, text.leftMargin)
+            assertEquals(image.topMargin, text.topMargin)
+        }
+        withPresentation(block = ::checkLayout)
+        withMeasuredPresentation(::checkLayout)
+    }
+
     @Test fun repeatedActiveNotificationsDoNotRestartTheFade() = withMeasuredPresentation { presentation ->
         presentation.setStreamActive(true)
         val video: android.view.View = org.robolectric.util.ReflectionHelpers.getField(presentation, "videoView")

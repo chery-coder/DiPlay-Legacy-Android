@@ -4,7 +4,7 @@ import android.media.MediaCodec
 import android.media.MediaFormat
 import android.os.Build
 import android.view.Surface
-import com.shilapi.xcertplay.compat.realSdkInt
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 import java.nio.ByteBuffer
 
 /**
@@ -301,7 +301,7 @@ class AapVideoDecoder(
     private var lastOutputNanos = 0L
 
     private fun getInputBuffer(codec: MediaCodec, index: Int): ByteBuffer? =
-        if (realSdkInt() >= Build.VERSION_CODES.LOLLIPOP) {
+        if (isRealSdkAtLeast(Build.VERSION_CODES.LOLLIPOP)) {
             codec.getInputBuffer(index)
         } else {
             @Suppress("DEPRECATION")
@@ -321,14 +321,14 @@ class AapVideoDecoder(
             format.setByteBuffer("csd-1", ByteBuffer.wrap(pps))
             // The stream is already low-latency; asking the decoder to hold frames back would only
             // add latency the driver feels on every touch.
-            if (realSdkInt() >= Build.VERSION_CODES.M) {
+            if (isRealSdkAtLeast(Build.VERSION_CODES.M)) {
                 format.setInteger(MediaFormat.KEY_PRIORITY, 0)
             }
             val created = MediaCodec.createDecoderByType(MIME)
             try {
                 created.configure(format, surface, null, 0)
                 created.start()
-                if (realSdkInt() < Build.VERSION_CODES.LOLLIPOP) {
+                if (!isRealSdkAtLeast(Build.VERSION_CODES.LOLLIPOP)) {
                     @Suppress("DEPRECATION")
                     inputBuffers = created.inputBuffers
                 }

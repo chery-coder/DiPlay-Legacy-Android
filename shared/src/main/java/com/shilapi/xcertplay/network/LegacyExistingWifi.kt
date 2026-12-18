@@ -3,6 +3,7 @@ package com.shilapi.xcertplay.network
 import android.net.ConnectivityManager
 import android.net.wifi.WifiManager
 import android.os.Looper
+import com.shilapi.xcertplay.compat.compatIndex
 import com.shilapi.xcertplay.transport.Iap2WirelessSecurity
 import java.io.Closeable
 import java.io.IOException
@@ -72,13 +73,18 @@ internal class LegacyExistingWifi(
             if (station != null && iface != null) {
                 val address = station.address
                 val viaUsbNetwork = station.viaUsbNetwork
-                val addresses = existingWifiHostAddresses(Collections.list(iface.inetAddresses), iface.index)
+                val addresses = existingWifiHostAddresses(Collections.list(iface.inetAddresses), iface.compatIndex())
                 val info = if (viaUsbNetwork) null else wifi.connectionInfo
                 val bssid = info?.bssid
                 val apBssid = parseAccessPointAddress(bssid)
-                val frequency = if (viaUsbNetwork) null else runCatching {
+                val frequency = if (viaUsbNetwork) null else try {
                     wifi.scanResults?.firstOrNull { it.BSSID.equals(bssid, ignoreCase = true) }?.frequency
-                }.getOrNull()
+                } catch (_: SecurityException) {
+                    log("Existing Wi-Fi scan permission unavailable; using automatic channel")
+                    null
+                } catch (_: Throwable) {
+                    null
+                }
                 val channel = frequency?.let(::wifiFrequencyMhzToChannel) ?: 0
                 val band = when {
                     viaUsbNetwork -> "Auto"

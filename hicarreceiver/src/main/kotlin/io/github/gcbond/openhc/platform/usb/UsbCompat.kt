@@ -10,6 +10,7 @@ import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.os.Build
 import android.os.Handler
+import io.github.gcbond.openhc.platform.hiCarSdkAtLeast
 
 /** 不同安卓版本上 USB 授权与广播的写法差异，集中放在这里。 */
 internal object UsbCompat {
@@ -20,7 +21,7 @@ internal object UsbCompat {
      */
     fun permissionIntent(context: Context, action: String): PendingIntent {
         val intent = Intent(action).setPackage(context.packageName)
-        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val flags = if (hiCarSdkAtLeast(Build.VERSION_CODES.S)) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
         } else {
             PendingIntent.FLAG_UPDATE_CURRENT
@@ -35,7 +36,7 @@ internal object UsbCompat {
      */
     @SuppressLint("UnspecifiedRegisterReceiverFlag")
     fun register(context: Context, receiver: BroadcastReceiver, filter: IntentFilter, handler: Handler) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (hiCarSdkAtLeast(Build.VERSION_CODES.TIRAMISU)) {
             context.registerReceiver(receiver, filter, null, handler, Context.RECEIVER_NOT_EXPORTED)
         } else {
             context.registerReceiver(receiver, filter, null, handler)
@@ -44,7 +45,7 @@ internal object UsbCompat {
 
     /** 取广播里的设备。安卓 13 的带类型版本有缺陷，从 14 起才用。 */
     fun deviceExtra(intent: Intent): UsbDevice? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        if (hiCarSdkAtLeast(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)) {
             intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
         } else {
             @Suppress("DEPRECATION")

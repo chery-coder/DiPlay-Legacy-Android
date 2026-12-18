@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_section">تحديثات البرنامج</string>
+    <string name="update_auto_check">البحث عن التحديثات تلقائيًا</string>
+    <string name="update_auto_description">عند فتح DiPlay، يجري البحث عن التحديثات في GitHub Releases مرة واحدة يوميًا على الأكثر. لا تُثبّت التحديثات تلقائيًا.</string>
+    <string name="update_check_now">البحث عن تحديثات</string>
+    <string name="update_checking">جارٍ البحث عن تحديثات…</string>
+    <string name="update_up_to_date">لديك أحدث إصدار.</string>
+    <string name="update_available">يتوفر الإصدار DiPlay %1$s</string>
+    <string name="update_no_notes">لا تتوفر ملاحظات لهذا الإصدار.</string>
+    <string name="update_parked_notice">اركن السيارة في مكان آمن وافصل CarPlay قبل التثبيت. سيطلب منك Android تأكيد التثبيت.</string>
+    <string name="update_download">تنزيل التحديث</string>
+    <string name="update_downloading">جارٍ تنزيل ملف APK والتحقّق منه…</string>
+    <string name="update_install_title">تثبيت DiPlay %1$s</string>
+    <string name="update_install_notice">تم التحقّق من قيمة SHA-256 واسم الحزمة وشهادة توقيع ملف APK الذي نزّلته. هل تريد فتح أداة التثبيت في Android الآن؟</string>
+    <string name="update_install">فتح أداة التثبيت</string>
+    <string name="update_permission_title">السماح بتثبيت التحديثات</string>
+    <string name="update_permission_message">يتطلّب Android منح DiPlay إذنًا لتثبيت ملفات APK. امنح هذا الإذن في إعدادات النظام ثم عُد إلى DiPlay.</string>
+    <string name="update_open_settings">فتح إعدادات النظام</string>
+    <string name="update_disconnect_first">افصل CarPlay واركن السيارة في مكان آمن قبل تنزيل أي تحديث أو تثبيته.</string>
+    <string name="update_install_unavailable">أداة تثبيت النظام غير متاحة على هذا الجهاز.</string>
+    <string name="update_failed">تعذّر التحديث</string>
+    <string name="update_verifying">جارٍ التحقّق من قيمة SHA-256 وشهادة توقيع ملف APK…</string>
+    <string name="update_downloading_phase">جارٍ تنزيل حزمة التحديث الموقّعة</string>
+    <string name="update_manual_saved">تم أيضًا حفظ نسخة تم التحقّق منها للتثبيت اليدوي في المسار التالي:\n%1$s</string>
+    <string name="update_manual_install_help">تعذّر فتح أداة تثبيت ملفات APK في النظام. تم تنزيل ملف APK والتحقّق منه وحفظه في المسار التالي:\n\n%1$s\n\nاركن السيارة ثم افتح مدير الملفات واختر ملف APK هذا من مجلّد التنزيلات. إذا لم تتوفر أداة تثبيت على الجهاز، فاستخدم كمبيوتر مزوّدًا بـ ADB أو أداة التثبيت من الشركة المصنّعة.</string>
+    <string name="update_manual_install_no_copy">تعذّر فتح أداة تثبيت ملفات APK في النظام، ومجلّد التنزيلات المشترك غير متاح. نزّل ملف APK على كمبيوتر من صفحة الإصدار الرسمي لـ DiPlay على GitHub. بعد ركن السيارة، ثبّته باستخدام ADB أو أداة التثبيت من الشركة المصنّعة لوحدة السيارة.</string>
+    <string name="update_notes_heading">الجديد في هذا الإصدار</string>
+    <string name="update_available_heading">يتوفر تحديث</string>
+    <string name="update_available_subtitle">يتوفر الإصدار %1$s</string>
+    <string name="update_available_description">الميزات الجديدة والإصلاحات جاهزة للتنزيل.</string>
+    <string name="update_ready_heading">حزمة التحديث جاهزة</string>
+    <string name="update_ready_subtitle">%1$s · اكتمل التنزيل والتحقّق</string>
+    <string name="update_dialog_subtitle">تحديث برنامج DiPlay</string>
+    <string name="update_progress_step_download">جارٍ تنزيل حزمة التحديث</string>
+    <string name="update_progress_step_verify">التحقّق من قيمة SHA-256 وشهادة التوقيع</string>
+    <string name="update_progress_step_prepare">تحضير حزمة التثبيت</string>
+    <string name="update_preparing">جارٍ تحضير حزمة التثبيت…</string>
+    <string name="update_continue_background">المتابعة في الخلفية</string>
+    <string name="update_tls_unavailable">يتعذّر على هذا الجهاز إنشاء اتصال TLS آمن بخادم التحديثات. نزّل ملف APK من صفحة الإصدار الرسمي على GitHub باستخدام متصفّح آخر أو كمبيوتر، ثم ثبّته يدويًا.</string>
+    <string name="update_network_timeout">انتهت مهلة الاتصال بخادم التحديثات. قد يتعذّر الوصول إلى GitHub عبر الشبكة الحالية. يمكنك تنزيل ملف APK يدويًا:\n\n%1$s</string>
+</resources>

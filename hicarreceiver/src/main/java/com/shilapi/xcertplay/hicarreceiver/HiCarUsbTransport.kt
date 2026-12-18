@@ -11,6 +11,8 @@ package com.shilapi.xcertplay.hicarreceiver
 import android.content.Context
 import android.hardware.usb.UsbManager
 import android.os.Build
+import io.github.gcbond.openhc.platform.hiCarSdkAtLeast
+import io.github.gcbond.openhc.platform.hiCarSdkInt
 import java.security.SecureRandom
 
 /**
@@ -40,11 +42,11 @@ interface HiCarUsbPortBackend {
 }
 
 /**
- * Android [UsbManager] backend guarded safely for `minSdk = 17` (active on API 23+).
+ * Android [UsbManager] backend guarded safely for `minSdk = 17` (product names require API 21).
  */
 class AndroidHiCarUsbPortBackend(
     private val context: Context,
-    private val sdkIntProvider: () -> Int = { Build.VERSION.SDK_INT },
+    private val sdkIntProvider: () -> Int = { hiCarSdkInt() },
 ) : HiCarUsbPortBackend {
 
     @Volatile
@@ -60,7 +62,10 @@ class AndroidHiCarUsbPortBackend(
                     deviceId = device.deviceId,
                     vendorId = device.vendorId,
                     productId = device.productId,
-                    productName = if (sdkIntProvider() >= 21) device.productName else null,
+                    productName = if (hiCarSdkAtLeast(Build.VERSION_CODES.LOLLIPOP) && sdkIntProvider() >= 21) {
+                        // A missing descriptor or a vendor permission check must not hide other devices.
+                        runCatching { device.productName }.getOrNull()
+                    } else null,
                     hasPermission = manager.hasPermission(device),
                 )
             }
@@ -79,7 +84,7 @@ class AndroidHiCarUsbPortBackend(
 }
 
 /**
- * Wired USB transport for OpenHC (Huawei HiCar), gated to Android 6.0 (API 23+).
+ * Wired USB transport for OpenHC (Huawei HiCar), available from Android 4.2 (API 17).
  *
  * Handles device discovery (filtering Huawei/Honor USB VIDs), 6-digit PIN pairing initiation,
  * handshake profile logging, and clean channel teardown on stop or detach.
@@ -109,7 +114,7 @@ class HiCarUsbTransport(
     ): Boolean {
         if (!compatibility.isModeSupported(HiCarTransportMode.USB)) {
             val reason = compatibility.unsupportedReason(HiCarTransportMode.USB)
-                ?: "USB HiCar requires Android 6.0 (API 23+)"
+                ?: "USB HiCar requires Android 4.2 (API 17+)"
             callback.onTransportError(HiCarError(HiCarError.CODE_UNSUPPORTED_SDK, reason, recoverable = false))
             return false
         }

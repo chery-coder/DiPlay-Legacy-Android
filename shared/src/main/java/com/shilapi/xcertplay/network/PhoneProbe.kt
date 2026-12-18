@@ -47,9 +47,9 @@ object PhoneProbe {
 
     private fun probe(interfaceName: String, log: (String) -> Unit) {
         // 1. DHCP completeness, via the kernel ARP table (readable on this Android version).
-        val deadline = System.currentTimeMillis() + ARP_WATCH_MILLIS
+        val deadlineNanos = System.nanoTime() + ARP_WATCH_MILLIS * 1_000_000L
         var phone: InetAddress? = null
-        while (phone == null && System.currentTimeMillis() < deadline) {
+        while (phone == null && System.nanoTime() < deadlineNanos) {
             phone = arpEntryOn(interfaceName)
             if (phone == null) Thread.sleep(ARP_POLL_MILLIS)
         }
@@ -70,8 +70,12 @@ object PhoneProbe {
         // 2. L3 reachability. Connection refused = the phone's IP stack answered with a RST —
         //    that is a SUCCESS for this check.
         val tcpOutcome = runCatching {
-            Socket().use { socket ->
+            // Socket and DatagramSocket don't implement Closeable until API 19.
+            val socket = Socket()
+            try {
                 socket.connect(InetSocketAddress(phone, 5353), TCP_PROBE_TIMEOUT_MILLIS)
+            } finally {
+                socket.close()
             }
         }
         log(
@@ -87,11 +91,11 @@ object PhoneProbe {
         )
 
         // 3. Is the phone's mDNS stack alive? Legacy unicast query from an ephemeral port.
-        val asked = System.currentTimeMillis()
+        val askedNanos = System.nanoTime()
         val answered = runCatching { legacyQuery(phone) }.getOrDefault(false)
         log(
             if (answered) {
-                "wireless phone probe mdns=answered in ${System.currentTimeMillis() - asked}ms " +
+                "wireless phone probe mdns=answered in ${(System.nanoTime() - askedNanos) / 1_000_000L}ms " +
                     "→ 手机 mDNS 栈活着且单播双向都通，问题不在网络层"
             } else {
                 "wireless phone probe mdns=no-answer in ${MDNS_ANSWER_TIMEOUT_MILLIS}ms " +
@@ -133,12 +137,15 @@ object PhoneProbe {
             // QTYPE=PTR(12), QCLASS=IN(1).
             0x00, 0x0C, 0x00, 0x01,
         )
-        DatagramSocket().use { socket ->
+        val socket = DatagramSocket()
+        try {
             socket.soTimeout = MDNS_ANSWER_TIMEOUT_MILLIS
             socket.send(DatagramPacket(query, query.size, InetSocketAddress(phone, 5353)))
             val buffer = ByteArray(1500)
             socket.receive(DatagramPacket(buffer, buffer.size))
             return true
+        } finally {
+            socket.close()
         }
     }
 }

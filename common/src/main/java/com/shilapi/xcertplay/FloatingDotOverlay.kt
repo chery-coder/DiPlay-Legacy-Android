@@ -10,7 +10,7 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Bundle
-import com.shilapi.xcertplay.compat.realSdkInt
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
@@ -70,7 +70,7 @@ object FloatingDotOverlay {
     }
 
     fun permitted(context: Context): Boolean {
-        return if (realSdkInt() >= 23) {
+        return if (isRealSdkAtLeast(23)) {
             Settings.canDrawOverlays(context)
         } else {
             true
@@ -107,7 +107,7 @@ object FloatingDotOverlay {
         val size = (48 * density).toInt()
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-        val type = if (realSdkInt() >= 26) {
+        val type = if (isRealSdkAtLeast(26)) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         } else {
             @Suppress("DEPRECATION")

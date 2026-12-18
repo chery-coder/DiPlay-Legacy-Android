@@ -8,7 +8,8 @@ import android.net.wifi.p2p.WifiP2pGroup
 import android.net.wifi.p2p.WifiP2pInfo
 import android.net.wifi.p2p.WifiP2pManager
 import android.os.Build
-import com.shilapi.xcertplay.compat.realSdkInt
+import com.shilapi.xcertplay.compat.compatIndex
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 import android.os.HandlerThread
 import android.os.Looper
 import android.os.SystemClock
@@ -128,7 +129,7 @@ internal class LegacyWifiP2pGroupManager(
                 val hostAddress = networkInterface?.let { iface ->
                     wirelessHostAddress(
                         addresses = Collections.list(iface.inetAddresses),
-                        interfaceIndex = iface.index,
+                        interfaceIndex = iface.compatIndex(),
                         preferIpv4 = true,
                     )
                 } ?: connectionAddress
@@ -199,13 +200,13 @@ internal class LegacyWifiP2pGroupManager(
         activeChannel?.let { ch ->
             runCatching { ch.javaClass.getMethod("close").invoke(ch) }
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR2) thread?.quitSafely() else thread?.quit()
+        if (isRealSdkAtLeast(Build.VERSION_CODES.JELLY_BEAN_MR2)) thread?.quitSafely() else thread?.quit()
         thread = null
     }
 
     private fun checkPrerequisites() {
         if (
-            realSdkInt() >= 23 && appContext.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) !=
+            isRealSdkAtLeast(23) && appContext.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) !=
             PackageManager.PERMISSION_GRANTED
         ) {
             throw IOException("Allow precise Location for DiPlay before using Wi-Fi Direct")

@@ -1,0 +1,11 @@
+<resources>
+    <string name="contrib_audio_home_channel_preview_unavailable">На этом устройстве нельзя прослушать аудиопоток Android с номером %1$d.</string>
+    <string name="contrib_audio_home_choice_summary">%1$s · %2$s</string>
+    <string name="contrib_audio_home_media_channel_label">Аудиопоток мультимедиа</string>
+    <string name="contrib_audio_home_nav_channel_label">Аудиопоток навигации</string>
+    <string name="contrib_audio_home_nav_channel_note">0 — автоматический выбор выхода. Значения 1–20 задают номера аудиопотоков старого формата, в том числе выходов производителя, если головное устройство их поддерживает. Нажмите значение для прослушивания. Изменения вступят в силу после переподключения.</string>
+    <string name="contrib_audio_home_toggle_audio_focus">Аудиофокус</string>
+    <string name="contrib_audio_home_toggle_audio_focus_desc">Для воспроизведения мультимедиа CarPlay запрашивает аудиофокус. Некоторые головные устройства обрабатывают его некорректно. Если при включении пропадает звук, отключите эту опцию. Изменения вступят в силу после переподключения.</string>
+    <string name="audio_focus_auto_yield">Отключать звук мультимедиа при временной потере аудиофокуса</string>
+    <string name="audio_focus_auto_yield_desc">Если аудиофокус включён, звук мультимедиа отключается при прерываниях звука в Android, в том числе во время звонков. Звук восстанавливается при возврате фокуса. Отключите эту опцию, если головное устройство не возвращает фокус. Изменения вступят в силу после переподключения.</string>
+</resources>

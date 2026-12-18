@@ -8,6 +8,7 @@ import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.content.pm.ResolveInfo
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.View
@@ -40,6 +41,38 @@ import org.robolectric.util.ReflectionHelpers
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28, 33], qualifiers = "en", manifest = Config.NONE)
 class CarButtonImagePickerTest {
+    @Test
+    @Config(sdk = [28])
+    fun jellyBeanHeadUnitWithInflatedSdkOnlyLaunchesGetContent() {
+        val original = Build.VERSION.RELEASE
+        try {
+            ReflectionHelpers.setStaticField(Build.VERSION::class.java, "RELEASE", "4.2.2")
+            withHome { activity ->
+                assertNull(ReflectionHelpers.getField<Any?>(activity, "iconDocumentPicker"))
+                assertNull(ReflectionHelpers.getField<Any?>(activity, "export"))
+                assertFalse(activity.documentPickerIsSystem())
+                homeButtons(activity).single { it.text == activity.getString(R.string.choose_image) }.performClick()
+                val intent = shadowOf(activity).nextStartedActivityForResult.intent
+                assertEquals(Intent.ACTION_GET_CONTENT, intent.action)
+                assertEquals("image/*", intent.type)
+                assertNull(shadowOf(activity).nextStartedActivityForResult)
+            }
+            withHost { activity ->
+                assertNull(ReflectionHelpers.getField<Any?>(activity, "imageDocumentPicker"))
+                var requests = 0
+                ReflectionHelpers.setField(activity, "imagePicker", launcher(ActivityResultContracts.GetContent()) {
+                    assertEquals("image/*", it)
+                    requests++
+                })
+                hostButtons(activity).single { it.text == activity.getString(R.string.choose_image) }.performClick()
+                assertEquals(1, requests)
+                assertTrue(externalActivity(activity))
+            }
+        } finally {
+            ReflectionHelpers.setStaticField(Build.VERSION::class.java, "RELEASE", original)
+        }
+    }
+
     @Test fun carButtonHasOneImageChoiceThatOpensDocumentLocations() = withHome { activity ->
         val buttons = homeButtons(activity)
         val choose = buttons.single { it.text == activity.getString(R.string.choose_image) }

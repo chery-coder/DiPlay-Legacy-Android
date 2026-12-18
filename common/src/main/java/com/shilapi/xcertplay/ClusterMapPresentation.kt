@@ -14,7 +14,7 @@ import android.view.WindowManager
 import android.graphics.Point
 import android.hardware.display.DisplayManager
 import android.os.Build
-import com.shilapi.xcertplay.compat.realSdkInt
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 import android.os.Bundle
 import android.util.Log
 import android.view.Display
@@ -66,7 +66,7 @@ internal class ClusterMapPresentation(
             window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         }
-        val videoParams = if (plan == null) FrameLayout.LayoutParams(-1, -1) else
+        fun videoParams() = if (plan == null) FrameLayout.LayoutParams(-1, -1) else
             FrameLayout.LayoutParams(plan.width, plan.height, Gravity.TOP or Gravity.LEFT).apply {
                 leftMargin = plan.left; topMargin = plan.top
             }
@@ -94,7 +94,7 @@ internal class ClusterMapPresentation(
                     return true
                 }
             }
-            root.addView(textureView, videoParams)
+            root.addView(textureView, videoParams())
             videoView = textureView
             if (plan.fullMap) root.addView(InstrumentContrastView(context, plan, backdrop), FrameLayout.LayoutParams(-1, -1))
             Log.i(TAG, "layout=$theme viewport=$plan source=${plan.sourceLeft},${plan.sourceTop} dark=$dark")
@@ -119,7 +119,7 @@ internal class ClusterMapPresentation(
                     outputSurface = null
                 }
             })
-            root.addView(surfaceView, videoParams)
+            root.addView(surfaceView, videoParams())
             videoView = surfaceView
         }
         waitingLabel = TextView(context).apply {
@@ -129,7 +129,7 @@ internal class ClusterMapPresentation(
             textSize = 26f
             gravity = Gravity.CENTER
         }
-        root.addView(waitingLabel, FrameLayout.LayoutParams(videoParams))
+        root.addView(waitingLabel, videoParams())
         turnCardView = ClusterTurnCardView(context).apply { visibility = View.GONE }
         root.addView(turnCardView, FrameLayout.LayoutParams(-1, -1))
         // Start with the placeholder visible; SurfaceView would otherwise cover the light
@@ -218,7 +218,7 @@ internal class ClusterMapPresentation(
 
         private fun displayManager(context: Context): DisplayManager? =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
-                if (realSdkInt() >= Build.VERSION_CODES.M) {
+                if (isRealSdkAtLeast(Build.VERSION_CODES.M)) {
                     context.getSystemService(DisplayManager::class.java)
                 } else {
                     @Suppress("DEPRECATION")

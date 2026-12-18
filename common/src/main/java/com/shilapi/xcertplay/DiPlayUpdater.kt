@@ -7,7 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
-import com.shilapi.xcertplay.compat.realSdkInt
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 import com.shilapi.xcertplay.host.R
 import java.io.File
 import java.io.IOException
@@ -231,7 +231,7 @@ internal class DiPlayUpdater(private val activity: DiPlayActivity) {
             showNotice(R.string.update_disconnect_first)
             return
         }
-        if (realSdkInt() >= 26 && !activity.packageManager.canRequestPackageInstalls()) {
+        if (isRealSdkAtLeast(26) && !activity.packageManager.canRequestPackageInstalls()) {
             awaitingInstallPermission = file
             DiPlayUpdateDialogs.confirm(
                 activity,
@@ -289,7 +289,7 @@ internal class DiPlayUpdater(private val activity: DiPlayActivity) {
         // activity — which happens on every boot, every return from CarPlay — must not raise a
         // dialog over whatever the driver was doing.
         val file = awaitingInstallPermission ?: return
-        if (realSdkInt() >= 26 && activity.packageManager.canRequestPackageInstalls()) {
+        if (isRealSdkAtLeast(26) && activity.packageManager.canRequestPackageInstalls()) {
             awaitingInstallPermission = null
             DiPlayUpdateDialogs.installReady(
                 activity, "", activity.getString(R.string.update_install_notice),

@@ -39,8 +39,14 @@ internal fun selectHotspotInterface(snapshot: HotspotNetworkSnapshot, log: (Stri
         val address = wirelessHostAddress(iface.addresses.filter {
             it is Inet6Address && it.isLinkLocalAddress || it is Inet4Address && it.isSiteLocalAddress
         }, iface.index)
+        // On Android 4.2 the kernel index can be unreadable even on a working IPv4 AP.
+        // IPv4 needs no scope, but give up that identity check only with independent evidence.
+        val verifiedLegacyIpv4 = iface.index == 0 && owned && snapshot.apEnabled == true &&
+            snapshot.wifiUpstreams != null && !upstream && snapshot.defaultInterface != iface.name &&
+            address is Inet4Address && address.isSiteLocalAddress
         val reason = when {
-            !iface.up || iface.index <= 0 -> "interface_down"
+            !iface.up -> "interface_down"
+            iface.index <= 0 && !verifiedLegacyIpv4 -> "index_unavailable"
             address == null -> "address_unavailable"
             owned -> "platform_ap"
             snapshot.apInterfaces != null -> "not_platform_ap"
@@ -56,7 +62,14 @@ internal fun selectHotspotInterface(snapshot: HotspotNetworkSnapshot, log: (Stri
             "ap=${snapshot.apInterfaces?.let { if (owned) "yes" else "no" } ?: "unobservable"} " +
             "defaultConflict=${owned && (upstream || snapshot.defaultInterface == iface.name)}")
         if (reason != "platform_ap" && reason != "wireless_non_upstream") null
-        else (if (owned) 100 else 0) to HotspotSelection(iface.name, iface.index, address!!)
+        else {
+            val priority = when {
+                verifiedLegacyIpv4 -> 90
+                owned -> 100
+                else -> 0
+            }
+            priority to HotspotSelection(iface.name, iface.index, address!!)
+        }
     }.sortedWith(compareByDescending<Pair<Int, HotspotSelection>> { it.first }.thenBy { it.second.name })
         .firstOrNull()?.second
 }

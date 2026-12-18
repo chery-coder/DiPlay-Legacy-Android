@@ -9,6 +9,10 @@ internal object HotspotJoinLock {
     fun <T> run(directory: File, action: () -> T): T? = RandomAccessFile(File(directory, "lock"), "rw").use { file ->
         val lock = try { file.channel.tryLock() } catch (_: OverlappingFileLockException) { null }
             ?: return null
-        lock.use { action() }
+        try {
+            action()
+        } finally {
+            lock.release()
+        }
     }
 }

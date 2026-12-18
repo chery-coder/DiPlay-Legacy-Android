@@ -9,7 +9,7 @@ import android.net.NetworkRequest
 import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import android.os.Build
-import com.shilapi.xcertplay.compat.realSdkInt
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 import android.os.Looper
 import com.shilapi.xcertplay.orchestration.ManualHotspotValidation
 import com.shilapi.xcertplay.transport.Iap2WirelessSecurity
@@ -37,13 +37,13 @@ class ExistingWifiManager(
         /** Poll interval while waiting for the lost network to come back. */
         const val LOST_POLL_MILLIS = 200L
     }
-    private val connectivity = if (realSdkInt() >= Build.VERSION_CODES.M) {
+    private val connectivity = if (isRealSdkAtLeast(Build.VERSION_CODES.M)) {
         context.applicationContext.getSystemService(ConnectivityManager::class.java)
     } else {
         @Suppress("DEPRECATION")
         context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
     } ?: throw IllegalStateException("ConnectivityManager is unavailable")
-    private val wifi = if (realSdkInt() >= Build.VERSION_CODES.M) {
+    private val wifi = if (isRealSdkAtLeast(Build.VERSION_CODES.M)) {
         context.applicationContext.getSystemService(WifiManager::class.java)
     } else {
         @Suppress("DEPRECATION")
@@ -62,7 +62,7 @@ class ExistingWifiManager(
     private var callbackRegistered = false
     private var legacy: LegacyExistingWifi? = null
 
-    private val callback by lazy { if (realSdkInt() >= 21) modernCallback() else null }
+    private val callback by lazy { if (isRealSdkAtLeast(21)) modernCallback() else null }
 
     @androidx.annotation.RequiresApi(21)
     private fun modernCallback() = object : ConnectivityManager.NetworkCallback() {
@@ -82,7 +82,7 @@ class ExistingWifiManager(
     }
 
     override fun start(timeoutMillis: Long): WirelessHotspotInfo {
-        if (realSdkInt() < 21) {
+        if (!isRealSdkAtLeast(21)) {
             val adapter = synchronized(lock) {
                 check(!closed) { "Existing Wi-Fi attachment was cancelled" }
                 LegacyExistingWifi(connectivity, wifi, ssid, passphrase,
@@ -268,6 +268,7 @@ class ExistingWifiManager(
      * genuine disconnect stays gone, so its restart is delayed by the
      * grace at most.
      */
+    @androidx.annotation.RequiresApi(21)
     private fun onSelectedNetworkLost() {
         if (closed || invalidated.get() || !lossGracePending.compareAndSet(false, true)) return
         Thread({
@@ -346,7 +347,7 @@ class ExistingWifiManager(
         synchronized(lock) {
             closed = true
             legacy?.close()
-            if (realSdkInt() >= 21 && callbackRegistered) {
+            if (isRealSdkAtLeast(21) && callbackRegistered) {
                 connectivity.unregisterNetworkCallback(checkNotNull(callback))
                 callbackRegistered = false
             }

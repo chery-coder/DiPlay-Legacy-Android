@@ -5,7 +5,7 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
-import com.shilapi.xcertplay.compat.realSdkInt
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 
 /**
  * Coordinates Android system audio focus for Android Auto (AAP) and CarLife sessions.
@@ -64,7 +64,7 @@ class AapAudioFocusHelper(
         val am = audioManager ?: return false
         if (hasFocus) return true
         val granted = runCatching {
-            if (realSdkInt() >= Build.VERSION_CODES.O) {
+            if (isRealSdkAtLeast(Build.VERSION_CODES.O)) {
                 val attrs = AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
@@ -96,7 +96,7 @@ class AapAudioFocusHelper(
         val am = audioManager ?: return
         hasFocus = false
         runCatching {
-            if (realSdkInt() >= Build.VERSION_CODES.O) {
+            if (isRealSdkAtLeast(Build.VERSION_CODES.O)) {
                 (focusRequestObj as? AudioFocusRequest)?.let { am.abandonAudioFocusRequest(it) }
                 focusRequestObj = null
             } else {

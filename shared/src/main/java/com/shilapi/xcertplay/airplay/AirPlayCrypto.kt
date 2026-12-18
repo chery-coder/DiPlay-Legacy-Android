@@ -1,6 +1,7 @@
 package com.shilapi.xcertplay.airplay
 
 import android.os.Build
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 import com.shilapi.xcertplay.compat.realSdkInt
 import org.bouncycastle.crypto.Digest
 import org.bouncycastle.crypto.digests.SHA512Digest
@@ -158,9 +159,10 @@ object AirPlayCrypto {
     }
 
     /** Dynamically detected whether the platform Cipher supports updateAAD(byte[]). */
-    internal var hasUpdateAAD: Boolean = runCatching {
-        Cipher::class.java.getMethod("updateAAD", ByteArray::class.java) != null
-    }.getOrDefault(false)
+    private val updateAadMethod = runCatching {
+        Cipher::class.java.getMethod("updateAAD", ByteArray::class.java)
+    }.getOrNull()
+    internal var hasUpdateAAD: Boolean = updateAadMethod != null
 
     /**
      * Null when the platform has no ChaCha20-Poly1305 or refuses this use of it (a desktop JDK rejects
@@ -184,7 +186,15 @@ object AirPlayCrypto {
         return try {
             val cipher = state.cipher
             cipher.init(mode, SecretKeySpec(key, "ChaCha20"), IvParameterSpec(nonce))
-            if (aad.isNotEmpty()) cipher.updateAAD(aad)
+            if (aad.isNotEmpty()) {
+                if (isRealSdkAtLeast(Build.VERSION_CODES.KITKAT)) {
+                    cipher.updateAAD(aad)
+                } else {
+                    // The desktop JCE has no Android API level (SDK 0). Never omit the AAD.
+                    if (realSdkInt() != 0) return null
+                    checkNotNull(updateAadMethod).invoke(cipher, aad)
+                }
+            }
             if (!useDirectBuffers) return cipher.doFinal(input).also { state.implementation = cipher.provider.name }
             val source = sized(state.input, input.size).also {
                 if (it.capacity() <= MAX_RETAINED_BUFFER) state.input = it

@@ -390,6 +390,12 @@
     <string name="use_usage_content_type_routing_instead_of_stream_type">使用 usage / content-type 路由取代串流類型</string>
     <string name="use_your_last_connection_type_and_selected_iphone">使用上次的連線方式和已選擇的 iPhone。</string>
     <string name="vpn_consent_was_denied">VPN 授權遭拒</string>
+    <string name="vpn_consent_denied_retry_hint">有線 CarPlay 需要 VPN 權限才能建立本機資料通道。請點選「重新授權」，並在系統對話框中選擇允許。</string>
+    <string name="vpn_consent_retry">重新授權</string>
+    <string name="floating_dot">懸浮按鈕</string>
+    <string name="floating_dot_description">顯示可拖曳的懸浮按鈕，點選即可開啟 DiPlay，適用於無法在主螢幕新增捷徑的車機。</string>
+    <string name="vpn_consent_launch_failed">無法開啟 VPN 授權視窗，正在嘗試直接以 USB 連線。</string>
+    <string name="vpn_consent_unavailable">此車機缺少系統 VPN 授權視窗，無法授予 VPN 權限。有線 CarPlay 需要此權限，請檢查系統更新或改用其他 ROM。</string>
     <string name="waiting_for_iphone_over_usb">正在等待透過 USB 連線的 iPhone</string>
     <string name="waiting_for_mfi_coprocessor">正在等待 MFi 協同處理器</string>
     <string name="waiting_for_paired_iphone">正在等待 iPhone — 請在 iPhone 設定 > 通用 > CarPlay 裡點 DiPlay</string>
@@ -588,6 +594,7 @@
     <string name="copy_all">全部複製</string>
     <string name="diagnostic_report_copied">全文已複製到剪貼簿。</string>
     <string name="clipboard_copy_failed">這台車機不支援複製。</string>
+    <string name="diagnostic_report_preview_unavailable">此裝置無法顯示報告預覽，完整報告已儲存至裝置。</string>
     <string name="wheel_map_zoom">用方向盤按鍵縮放儀表板地圖</string>
     <string name="wheel_map_zoom_description">儀表板顯示 CarPlay 地圖時，比亞迪自訂按鍵可在音量和儀表板地圖縮放之間切換音量鍵。通話時按鍵始終調整音量。部分車型的中控音量與方向盤傳送相同按鍵，因此縮放模式下它也會縮放地圖。使用 DiPlay 方向盤按鍵服務；儀表板上的提示需要 ADB。</string>
     <string name="wheel_keys_service_on">方向盤按鍵服務：已開啟</string>
@@ -753,6 +760,10 @@
     <string name="settings_harman_fullscreen_experimental_description">讓 CarPlay 佔用受支援 Harman 車機的原廠側欄區域。下次開啟 CarPlay 視窗時生效；其他韌體可能顯示異常。</string>
     <string name="settings_legacy_reverse_cold_start">倒車退出延遲冷啟動（實驗性）</string>
     <string name="settings_legacy_reverse_cold_start_description">針對老舊晶片（如 MTK 8227L）：掛倒檔時徹底釋放視訊解碼器，退出倒檔 2.5 秒後再冷啟動並索取全新關鍵幀。僅在倒車退出黑屏的車機上開啟。</string>
+    <string name="usb_bt_dongle_status">USB 藍牙介面卡</string>
+    <string name="usb_bt_dongle_connected">已連接 USB 藍牙介面卡（%1$s）</string>
+    <string name="usb_bt_dongle_not_found">找不到 USB 藍牙介面卡，請插入介面卡。</string>
+    <string name="usb_bt_dongle_permission_needed">點選以授予藍牙介面卡 USB 存取權限</string>
     <string name="settings_usb_bluetooth_title">外置 USB 藍牙</string>
     <string name="settings_usb_bluetooth_subtitle">直接驅動外置 USB 藍牙適配器（支援綠聯 CM591/CM390、Realtek、炬芯 ATS2851 等），用於無線 CarPlay 數據通道。</string>
     <string name="settings_usb_bluetooth_not_detected">未檢測到外置 USB 藍牙適配器 — 請插入相容的 USB 藍牙裝置。</string>
@@ -799,6 +810,8 @@
     <string name="settings_safe_area_right">右側邊距</string>
     <string name="settings_safe_area_reset">重設為 0</string>
     <string name="settings_stream_volume_description">當車機只有一個總音量時，在 DiPlay 內部調整媒體與導航的相對音量。</string>
+    <string name="settings_duck_volume">導航播報時音樂音量</string>
+    <string name="settings_duck_volume_description">導航或 Siri 播報時音樂保留的音量比例（預設 20%，0% 為靜音，100% 為不壓低），調整後立即生效。</string>
     <string name="settings_direct_usbfs_mode_description">適用於系統 USB 列表始終看不到 iPhone 的車機：繞過系統列表直接列舉並開啟裝置節點，可能需要 root。會在下次連接時生效，並重新連接 CarPlay。</string>
     <string name="settings_root_hotspot_mode">Root 熱點（hostapd）（實驗性）</string>
     <string name="settings_root_hotspot_mode_description">適用於已 root、且應用完全無法打開熱點的車機。DiPlay 以 root 身份運行系統 hostapd 並自行建立熱點；在連接設定中選擇 Root 熱點模式並設定名稱與密碼。下次連接時生效。</string>

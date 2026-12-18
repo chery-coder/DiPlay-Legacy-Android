@@ -116,10 +116,10 @@ class RfcommLayer(
 
         fun takeTxCredit(timeoutMs: Long = 1000L): Boolean {
             if (!creditBased) return true
-            val deadline = System.currentTimeMillis() + timeoutMs
+            val deadlineNanos = System.nanoTime() + timeoutMs * 1_000_000L
             synchronized(lock) {
                 while (txCredits <= 0) {
-                    val wait = deadline - System.currentTimeMillis()
+                    val wait = (deadlineNanos - System.nanoTime()) / 1_000_000L
                     if (wait <= 0) return false
                     try {
                         lock.wait(wait)

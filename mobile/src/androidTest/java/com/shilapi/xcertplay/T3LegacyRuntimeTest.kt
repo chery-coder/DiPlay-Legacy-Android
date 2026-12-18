@@ -9,6 +9,7 @@ import android.opengl.EGL14
 import android.os.Build
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -59,6 +60,28 @@ class T3LegacyRuntimeTest {
         assertArrayEquals(plain, open.invoke(cipher, key, nonce, aad, sealed) as ByteArray)
         sealed[sealed.lastIndex] = 0
         assertNull(open.invoke(cipher, key, nonce, aad, sealed))
+    }
+
+    @Test fun settingsWindowPassesBackThroughToTheActivityOnDalvik() {
+        val activity = instrumentation.startActivitySync(Intent(context, DiPlayActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        try {
+            instrumentation.runOnMainSync {
+                val settings = texts(activity.window.decorView).first { it.text.toString() == activity.getString(R.string.settings) }
+                assertTrue(settings.performClick())
+            }
+            instrumentation.waitForIdleSync()
+            instrumentation.runOnMainSync {
+                val callback = requireNotNull(activity.window.callback)
+                assertTrue(callback.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK)))
+                assertTrue(callback.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK)))
+            }
+            instrumentation.waitForIdleSync()
+            assertFalse("Back should close settings without closing DiPlay", activity.isFinishing)
+            instrumentation.runOnMainSync {
+                assertTrue(texts(activity.window.decorView).any { it.text.toString() == activity.getString(R.string.settings) })
+            }
+        } finally { instrumentation.runOnMainSync { activity.finish() } }
     }
 
     @Test fun settingsOpensEveryDriverCategoryOnKitKat() {

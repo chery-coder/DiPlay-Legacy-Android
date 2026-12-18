@@ -67,6 +67,33 @@ class ManualHotspotReadinessTest {
         assertEquals(500L, now)
     }
 
+    @Test fun verifiedLegacyApCanUsePrivateIpv4WithoutAnIndexAfterStableSamples() {
+        val ap = snapshot(iface(index = 0, addresses = listOf(ipv4, ipv6)), ap = setOf("wlan0"))
+        val selected = await { ap }
+        assertEquals(500L, now)
+        assertEquals(0, selected.index)
+        assertEquals(ipv4, selected.address)
+        assertEquals(listOf(ipv4), existingWifiHostAddresses(ap.interfaces.single().addresses, selected.index))
+        assertFalse(selected.sameAddress(selected.copy(index = 7)))
+        assertEquals("wlan1", select(snapshot(iface(index = 0), iface("wlan1", 7),
+            ap = setOf("wlan0", "wlan1")))?.name)
+    }
+
+    @Test fun anUnknownIndexNeverAuthorizesAmbiguousUpstreamOrUnscopedAddresses() {
+        val candidate = iface(index = 0)
+        val ap = snapshot(candidate, ap = setOf("wlan0"))
+        for (sample in listOf(
+            ap.copy(apEnabled = null), ap.copy(apEnabled = false), ap.copy(consistent = false),
+            ap.copy(apInterfaces = null), ap.copy(apInterfaces = setOf("wlan1")),
+            ap.copy(wifiUpstreams = null), ap.copy(wifiUpstreams = setOf("wlan0")),
+            ap.copy(defaultInterface = "wlan0"),
+            ap.copy(interfaces = listOf(candidate.copy(up = false))),
+            ap.copy(interfaces = listOf(candidate.copy(index = -1))),
+            ap.copy(interfaces = listOf(candidate.copy(addresses = listOf(ipv6)))),
+            ap.copy(interfaces = listOf(candidate.copy(addresses = listOf(InetAddress.getByName("203.0.113.1"))))),
+        )) assertNull(sample.toString(), select(sample))
+    }
+
     @Test fun dualStackPrefersIpv4AndKeepsTheScopedLinkLocalFallback() {
         assertEquals(ipv4, select(snapshot(iface()))?.address)
         val onlyIpv6 = select(snapshot(iface(index = 9, addresses = listOf(ipv6))))!!

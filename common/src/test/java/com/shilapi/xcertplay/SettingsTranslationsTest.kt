@@ -1,28 +1,32 @@
 package com.shilapi.xcertplay
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
-// Lint does not check this library module's translations, so Settings copy is guarded here.
 class SettingsTranslationsTest {
     private val res = File("src/main/res")
-    private val placeholder = Regex("%\\d+\\$[sd]")
+    // Include unnumbered arguments, widths and precision. A literal "% steps" also
+    // needs checking because Formatter reads its first three characters as "% s".
+    private val placeholder = Regex("%(?:\\d+\\$)? ?\\d*(?:\\.\\d+)?[sdf]")
 
-    @Test fun everySettingsStringIsTranslatedWithTheSamePlaceholders() {
-        val base = strings(File(res, "values")).filterKeys { it.startsWith("settings_") }
+    @Test fun everyStringIsTranslatedWithTheSamePlaceholders() {
+        val base = strings(File(res, "values"))
         val locales = res.listFiles { file -> file.name.matches(Regex("values-[a-z]{2}(-r[A-Z]{2})?")) }!!
         for (locale in locales) {
             val translated = strings(locale)
             assertEquals(locale.name, emptySet<String>(), base.keys - translated.keys)
             for ((name, text) in base) {
-                assertEquals("${locale.name}/$name", placeholders(text), placeholders(translated.getValue(name)))
+                val translation = translated.getValue(name)
+                assertTrue("${locale.name}/$name", translation.isNotBlank())
+                assertEquals("${locale.name}/$name", placeholders(text), placeholders(translation))
             }
         }
     }
 
-    private fun placeholders(text: String) = placeholder.findAll(text).map { it.value }.toSet()
+    private fun placeholders(text: String) = placeholder.findAll(text.replace("%%", "")).map { it.value }.sorted().toList()
 
     // A macOS copy can leave binary AppleDouble files beside the XML resources.
     private fun strings(folder: File): Map<String, String> = folder.listFiles { file ->

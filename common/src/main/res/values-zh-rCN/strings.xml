@@ -810,6 +810,8 @@
     <string name="settings_safe_area_right">右侧边距</string>
     <string name="settings_safe_area_reset">重置为 0</string>
     <string name="settings_stream_volume_description">当车机只有一个总音量时，在 DiPlay 内部调整媒体与导航的相对音量。</string>
+    <string name="settings_duck_volume">导航播报时音乐音量</string>
+    <string name="settings_duck_volume_description">导航或 Siri 播报时音乐保留的音量比例（默认 20%，0% 为静音，100% 为不压低），调节后立即生效。</string>
     <string name="settings_direct_usbfs_mode_description">适用于系统 USB 列表始终看不到 iPhone 的车机：绕过系统列表直接枚举并打开设备节点，可能需要 root。会在下次连接时生效，并重新连接 CarPlay。</string>
     <string name="settings_root_hotspot_mode">Root 热点（hostapd）（实验性）</string>
     <string name="settings_root_hotspot_mode_description">适用于已 root、且应用完全无法打开热点的车机。DiPlay 以 root 身份运行系统 hostapd 并自行创建热点；在连接设置中选择 Root 热点模式并设置名称与密码。下次连接时生效。</string>

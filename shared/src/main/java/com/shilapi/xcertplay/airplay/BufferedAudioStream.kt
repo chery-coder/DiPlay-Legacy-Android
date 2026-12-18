@@ -1,6 +1,7 @@
 package com.shilapi.xcertplay.airplay
 
 import android.util.Log
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 import java.io.Closeable
 import java.io.DataInputStream
 import java.math.BigInteger
@@ -27,7 +28,8 @@ internal class BufferedAudioStream(
     private val sink: MediaSink,
     private val log: (String) -> Unit = {},
     private val nanoTime: () -> Long = System::nanoTime,
-    private val expectedPeer: InetAddress = InetAddress.getLoopbackAddress(),
+    private val expectedPeer: InetAddress = if (isRealSdkAtLeast(19)) InetAddress.getLoopbackAddress()
+        else InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)),
 ) : Closeable {
     internal class Frame(val sequence: Int, val timestamp: Long, val rtp: ByteArray)
 

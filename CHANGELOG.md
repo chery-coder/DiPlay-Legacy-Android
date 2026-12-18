@@ -1,3 +1,10 @@
+# DiPlay 0.4.18 — 2026-12-18
+
+- Fix native crash loop on 4 KiB-page legacy head units (e.g. Android 4.x–6.0 `arm64-v8a` / MT3561) introduced in v0.4.17: keep 16 KiB `PT_LOAD` alignment while rounding `PT_GNU_RELRO` to 4 KiB (`-Wl,-z,common-page-size=4096`) and verify both 4 KiB and 16 KiB RELRO coverage in `scripts/check_apk_layout.py` (Gitee IL3MOB).
+- Add live-applied music ducking ratio slider (`0%–100%`, default `20%`) in **Settings → Audio** (`settings_duck_volume`) so drivers can tune music attenuation during navigation/Siri prompts across different head-unit mixers without reconnecting (Gitee IL2357).
+- Switch wireless iAP2 `StartSession` resend intervals, late Bluetooth bootstrap deadlines, ARP/Bluetooth/RFCOMM/SDP wait loops, and live GPS fix freshness checks from wall-clock `System.currentTimeMillis()` to monotonic `System.nanoTime()` to avoid premature timeouts or spurious resends when head-unit RTC clocks jump forward on boot sync (Gitee IL3K5F).
+- Refactor large monolithic activity and controller files (`CarPlayHostActivity`, `DiPlayActivity`, `CarPlayController`, `AapService`, `AndroidMediaSink`) into cohesive helper modules while preserving Dalvik compatibility and test contracts.
+
 # DiPlay 0.4.17 — 2026-12-16
 
 - Move direct USB negotiation off the UI thread, preserve wireless retry and Bluetooth state, and ignore stale CarPlay teardown callbacks. Keep multi-touch slots stable.

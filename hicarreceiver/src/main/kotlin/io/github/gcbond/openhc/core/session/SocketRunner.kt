@@ -571,9 +571,14 @@ class SocketRunner(
 
         fun describe(e: Throwable): String = e.javaClass.simpleName + (e.message?.let { "：$it" } ?: "")
 
-        fun closeQuietly(closeable: Closeable) {
+        // Socket and ServerSocket do not implement Closeable before API 19.
+        fun closeQuietly(socket: Socket) = ignoreCloseFailure { socket.close() }
+
+        fun closeQuietly(server: ServerSocket) = ignoreCloseFailure { server.close() }
+
+        private inline fun ignoreCloseFailure(close: () -> Unit) {
             try {
-                closeable.close()
+                close()
             } catch (e: IOException) {
                 // 关闭时的错误没有意义。
             }

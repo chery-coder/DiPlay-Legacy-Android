@@ -1,6 +1,7 @@
 package com.shilapi.xcertplay.compat
 
 import android.os.Build
+import androidx.annotation.ChecksSdkIntAtLeast
 
 /**
  * Returns the real API level, working around head units (e.g. Allwinner T3) that fake
@@ -13,6 +14,13 @@ import android.os.Build
  * netd rejects).
  */
 fun realSdkInt(): Int = realSdkInt(Build.VERSION.SDK_INT, Build.VERSION.RELEASE)
+
+/**
+ * A version check for guarded framework calls. The correction above can only lower the
+ * reported SDK. A successful check therefore also guarantees SDK_INT >= api.
+ */
+@ChecksSdkIntAtLeast(parameter = 0)
+fun isRealSdkAtLeast(api: Int): Boolean = realSdkInt() >= api
 
 internal fun realSdkInt(reported: Int, release: String?): Int {
     if (release == null) return reported

@@ -1,6 +1,7 @@
 package com.shilapi.xcertplay
 
 import android.content.Context
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 import com.shilapi.xcertplay.compat.realSdkInt
 import android.content.pm.ApplicationInfo
 import android.os.Build
@@ -31,7 +32,7 @@ internal object CarHotspotSetup {
     // ConnectivityManager.mService.startTethering with WRITE_SETTINGS and optional ADB fallback)
     // as well as verified legacy ECARX units. BYD head units keep the dedicated BYD ADB flow.
     fun isDirectHotspotSupported(context: Context): Boolean =
-        (realSdkInt() < 37 && !isBydHeadUnit(context)) || isLegacyEcarxHeadUnit(context)
+        (!isRealSdkAtLeast(37) && !isBydHeadUnit(context)) || isLegacyEcarxHeadUnit(context)
 
     fun bootLaunchNeedsAdb(context: Context): Boolean =
         CarHotspotSettings.shouldEnable(context, true, AirPlayPersistence.loadWirelessHotspotMode(context)) &&
@@ -42,8 +43,8 @@ internal object CarHotspotSetup {
         HOTSPOT("WRITE_SETTINGS"), BOOT_LAUNCH("SYSTEM_ALERT_WINDOW");
 
         fun granted(context: Context): Boolean = when (this) {
-            HOTSPOT -> realSdkInt() < 23 || Settings.System.canWrite(context)
-            BOOT_LAUNCH -> realSdkInt() < 23 || Settings.canDrawOverlays(context)
+            HOTSPOT -> !isRealSdkAtLeast(23) || Settings.System.canWrite(context)
+            BOOT_LAUNCH -> !isRealSdkAtLeast(23) || Settings.canDrawOverlays(context)
         }
     }
 

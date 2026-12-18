@@ -12,6 +12,7 @@ import android.net.wifi.p2p.WifiP2pGroup
 import android.net.wifi.p2p.WifiP2pInfo
 import android.net.wifi.p2p.WifiP2pManager
 import android.os.Build
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 import com.shilapi.xcertplay.compat.realSdkInt
 import android.os.HandlerThread
 import android.os.Looper
@@ -190,16 +191,17 @@ class WifiP2pGroupManager(
             // Preferences disappear on reinstall, but the scoped namespace survives.
             val existing = requestGroupInfo(attempt, p2pChannel, REQUEST_POLL_NANOS, requireResponse = true)
             diagnostic("Wi-Fi P2P existingGroup=${existing != null}")
-            var reuseExisting: WifiP2pGroup? = null
+            var reusedFrequency: Int? = null
             if (existing != null) {
                 if (!P2pOwnership.canReclaim(existing.isGroupOwner, existing.networkName,
                         ownership.getString("owned_ssid", null), ssidPrefix)) {
                     throw P2pResetRequiredException()
                 }
                 val existingClients = existing.clientList?.size ?: 0
+                val frequency = if (isRealSdkAtLeast(Build.VERSION_CODES.Q)) existing.frequency else 0
                 val channelMatches = preferredChannel == WifiP2pChannels.AUTO ||
-                    existing.frequency == (WifiP2pChannels.frequencyMhz(preferredChannel) ?: -1)
-                if (!legacyChannels && existingClients > 0 && existing.frequency > 0 && channelMatches) {
+                    frequency == (WifiP2pChannels.frequencyMhz(preferredChannel) ?: -1)
+                if (existingClients > 0 && frequency > 0 && channelMatches) {
                     // Issue #293: a phone is already associated with our retained
                     // group. Removing it and recreating with fresh random
                     // credentials leaves iOS believing it is still on the same
@@ -208,7 +210,7 @@ class WifiP2pGroupManager(
                     // cellular data, per the report) pokes it into a fresh DHCP
                     // cycle. Reuse the live group instead; close() still tears
                     // it down like a created one.
-                    reuseExisting = existing
+                    reusedFrequency = frequency
                     requestedName = existing.networkName
                     diagnostic("Wi-Fi P2P reusing retained group clients=$existingClients")
                 } else {
@@ -222,8 +224,8 @@ class WifiP2pGroupManager(
                 }
             }
 
-            val creation = if (reuseExisting != null) {
-                P2pCreationRequest(P2pCreationMode.SYSTEM_DEFAULT, reuseExisting.frequency)
+            val creation = if (reusedFrequency != null) {
+                P2pCreationRequest(P2pCreationMode.SYSTEM_DEFAULT, reusedFrequency)
             } else P2pStartupRecovery.create(
                 stationFrequency = stationFrequency,
                 preferred = preferred?.request,
@@ -290,15 +292,7 @@ class WifiP2pGroupManager(
                     }
                 },
             )
-            val group = if (reuseExisting != null) {
-                awaitUsableGroup(
-                    attempt = attempt,
-                    channel = p2pChannel,
-                    credentials = null,
-                    deadlineNanos = deadlineNanos,
-                    timeoutMillis = timeoutMillis,
-                )
-            } else if (legacyChannels) {
+            val group = if (!isRealSdkAtLeast(Build.VERSION_CODES.Q)) {
                 awaitUsableGroupLegacy(attempt, p2pChannel, creation, deadlineNanos, timeoutMillis)
             } else {
                 awaitUsableGroup(
@@ -329,7 +323,7 @@ class WifiP2pGroupManager(
                 created = true
                 startAttempt = null
                 // Manual experiments must not replace the proven automatic configuration.
-                pendingSuccess = if (!legacyChannels && preferredChannel == WifiP2pChannels.AUTO && reuseExisting == null) {
+                pendingSuccess = if (!legacyChannels && preferredChannel == WifiP2pChannels.AUTO && reusedFrequency == null) {
                     {
                         configurationMemory.remember(creation, requireNotNull(group.frequencyMHz), stationFrequency)
                     }

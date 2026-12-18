@@ -21,6 +21,7 @@ import com.shilapi.xcertplay.airplay.AirPlayMediaHandler
 import com.shilapi.xcertplay.airplay.AirPlaySession
 import com.shilapi.xcertplay.airplay.AirPlaySessionListener
 import com.shilapi.xcertplay.airplay.PairingStore
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 import com.shilapi.xcertplay.mfi.MfiAuthenticator
 import com.shilapi.xcertplay.transport.NcmUsbBridge
 import java.io.IOException
@@ -157,7 +158,7 @@ class CarPlayVpnService : VpnService() {
                 .addRoute(LINK_LOCAL_ROUTE, LINK_ROUTE_PREFIX)
                 .setSession(SESSION_NAME)
                 .setMtu(TUN_MTU)
-            if (realSdkInt() >= 21 && !perAppVpnUnsupported) {
+            if (isRealSdkAtLeast(21) && !perAppVpnUnsupported) {
                 // Per-app VPN scopes CarPlay traffic to this app on genuine API 21+ ROMs.
                 // Use the real API level, not the faked SDK_INT: on 4.4-framework ROMs
                 // (e.g. Allwinner T3 reporting 27) the per-app attempt makes the
@@ -175,7 +176,7 @@ class CarPlayVpnService : VpnService() {
                 builder.establish()
             } catch (error: Exception) {
                 if (!perAppVpnUnsupported && isUidRuleUnsupported(error)) {
-                    if (realSdkInt() >= 21) {
+                    if (isRealSdkAtLeast(21)) {
                         // Genuine API 21+: our per-app attempt triggered the rejection;
                         // retry without it.
                         // Remember: this ROM's netd cannot do per-app VPN; go straight to
@@ -219,7 +220,7 @@ class CarPlayVpnService : VpnService() {
             } ?: throw IOException("VpnService.establish returned null")
             tun = tunFd
             runCatching { listener.onDebugLog("wired VPN TUN established address=$linkLocal mtu=$TUN_MTU") }
-            if (realSdkInt() < 21) LegacyTunBlocking.enable(tunFd)
+            if (!isRealSdkAtLeast(21)) LegacyTunBlocking.enable(tunFd)
 
             val ipv6Bridge = Ipv6NcmBridge(
                 ncm = ncm,

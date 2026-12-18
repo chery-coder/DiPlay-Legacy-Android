@@ -10,6 +10,7 @@ import android.os.Environment
 import android.os.StatFs
 import android.util.DisplayMetrics
 import android.view.WindowManager
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 import com.shilapi.xcertplay.compat.realSdkInt
 import com.shilapi.xcertplay.media.MeasuredDecodeStats
 import java.io.File
@@ -204,7 +205,7 @@ internal object HardwareInfoReport {
     }.getOrDefault("DiPlay HWINFO v1\nnote=collection failed on this head unit")
 
     private fun abi(): String = runCatching {
-        if (realSdkInt() >= Build.VERSION_CODES.LOLLIPOP) {
+        if (isRealSdkAtLeast(Build.VERSION_CODES.LOLLIPOP)) {
             Build.SUPPORTED_ABIS.firstOrNull()
         } else {
             @Suppress("DEPRECATION")
@@ -232,7 +233,7 @@ internal object HardwareInfoReport {
 
     private fun storageAvailMb(): Long? = runCatching {
         val stat = StatFs(Environment.getDataDirectory().path)
-        val bytes = if (realSdkInt() >= Build.VERSION_CODES.JELLY_BEAN_MR2) {
+        val bytes = if (isRealSdkAtLeast(Build.VERSION_CODES.JELLY_BEAN_MR2)) {
             stat.availableBytes
         } else {
             @Suppress("DEPRECATION")

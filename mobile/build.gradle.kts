@@ -3,6 +3,10 @@ import java.io.File
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.util.Properties
+import javax.xml.parsers.DocumentBuilderFactory
+import org.w3c.dom.Element
+import org.objectweb.asm.ClassWriter
+import org.objectweb.asm.Opcodes
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
@@ -67,8 +71,86 @@ abstract class PrepareRuntimeAssets : DefaultTask() {
     }
 }
 
+// The SDK is injected after packaging. Derive its component ABI from that very dex, since
+// optional developer stubs can omit superclasses and cannot prove Android can instantiate it.
+abstract class IccoaComponentApi : DefaultTask() {
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val dex: RegularFileProperty
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val manifest: RegularFileProperty
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val dexDump: RegularFileProperty
+    @get:OutputFile abstract val outputJar: RegularFileProperty
+    @get:javax.inject.Inject abstract val execOps: ExecOperations
+
+    @TaskAction fun extract() {
+        val apiXml = temporaryDir.resolve("api.xml")
+        apiXml.outputStream().buffered().use { output ->
+            execOps.exec {
+                commandLine(dexDump.get().asFile, "-l", "xml", dex.get().asFile)
+                standardOutput = output
+            }
+        }
+        val parser = DocumentBuilderFactory.newInstance().apply {
+            setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        }.newDocumentBuilder()
+        fun Element.elements(tag: String): Sequence<Element> {
+            val nodes = getElementsByTagName(tag)
+            return (0 until nodes.length).asSequence().map { nodes.item(it) as Element }
+        }
+        val types = parser.parse(apiXml).documentElement.elements("class").associateBy {
+            (it.parentNode as Element).getAttribute("name") + "." + it.getAttribute("name")
+        }
+        val declarations = parser.parse(manifest.get().asFile).documentElement
+        ZipOutputStream(outputJar.get().asFile.outputStream().buffered()).use { jar ->
+            for ((tag, parent) in mapOf("service" to "android.app.Service", "receiver" to "android.content.BroadcastReceiver")) {
+                for (component in declarations.elements(tag)) {
+                    val name = component.getAttribute("android:name")
+                    val type = checkNotNull(types[name]) { "$name is missing from the ICCOA dex" }
+                    val base = type.getAttribute("extends")
+                    check(base == parent && type.getAttribute("visibility") == "public" &&
+                        type.getAttribute("abstract") == "false" && type.elements("constructor").any {
+                            it.getAttribute("visibility") == "public" && it.elements("parameter").none()
+                        }) { "$name must be a concrete public $parent with a public no-argument constructor" }
+
+                    val internalName = name.replace('.', '/')
+                    val superName = base.replace('.', '/')
+                    val writer = ClassWriter(0)
+                    writer.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC or Opcodes.ACC_SUPER, internalName, null, superName, null)
+                    with(writer.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null)) {
+                        visitCode()
+                        visitVarInsn(Opcodes.ALOAD, 0)
+                        visitMethodInsn(Opcodes.INVOKESPECIAL, superName, "<init>", "()V", false)
+                        visitInsn(Opcodes.RETURN)
+                        visitMaxs(1, 1)
+                        visitEnd()
+                    }
+                    writer.visitEnd()
+                    jar.putNextEntry(ZipEntry("$internalName.class").apply { time = 0 })
+                    jar.write(writer.toByteArray())
+                    jar.closeEntry()
+                }
+            }
+        }
+    }
+}
+
 androidComponents.onVariants { variant ->
     if (variant.buildType == "release" || standaloneDebug) {
+        // The CarLink components live in the optional SDK dex, never in :common.
+        // Use exactly the same variants and file check as the APK injection task.
+        localIccoaSdkDir?.resolve("icar-sdk.dex")?.takeIf { it.isFile }?.let { sdkDex ->
+            val overlay = "src/iccoa/AndroidManifest.xml"
+            variant.sources.manifests.addStaticManifestFile(overlay)
+            val toolName = if (File.separatorChar == '\\') "dexdump.exe" else "dexdump"
+            val tool = androidComponents.sdkComponents.sdkDirectory.map {
+                it.file("build-tools/${android.buildToolsVersion}/$toolName")
+            }
+            val api = tasks.register<IccoaComponentApi>("extract${variant.name.replaceFirstChar { it.uppercase() }}IccoaApi") {
+                dex.set(sdkDex)
+                manifest.set(layout.projectDirectory.file(overlay))
+                dexDump.set(tool)
+                outputJar.set(layout.buildDirectory.file("iccoa/${variant.name}/components.jar"))
+            }
+            dependencies.add("${variant.name}CompileOnly", files(api.flatMap { it.outputJar }))
+        }
         val prepare = tasks.register<PrepareRuntimeAssets>("prepare${variant.name.replaceFirstChar { it.uppercase() }}RuntimeAssets") {
             localAuthenticationAssets?.let { root ->
                 mfi.from(root.resolve("offline-mfi/identity.pk8"), root.resolve("offline-mfi/certificate.p7b"))
@@ -93,8 +175,8 @@ android {
         multiDexEnabled = true
         multiDexKeepProguard = file("multidex-config.pro")
         testInstrumentationRunner = "com.shilapi.xcertplay.T3LegacyInstrumentation"
-        versionCode = 175
-        versionName = "0.4.17"
+        versionCode = 176
+        versionName = "0.4.18"
 
     }
 

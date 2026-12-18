@@ -3,7 +3,7 @@ package com.shilapi.xcertplay
 import android.content.Context
 import android.os.Build
 import android.util.Log
-import com.shilapi.xcertplay.compat.realSdkInt
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 import com.shilapi.xcertplay.airplay.AirPlayIdentity
 import com.shilapi.xcertplay.mfi.LocalMfiAuthenticationClient
 import com.shilapi.xcertplay.mirroring.PhoneTypePreference
@@ -52,7 +52,7 @@ internal object DiPlayBootstrap {
     @Synchronized fun ensure(context: Context, mfiTarget: MfiTarget) {
         if (mfiTarget != MfiTarget.LOCAL) return
         if (ready) return
-        val privateRoot = if (realSdkInt() >= Build.VERSION_CODES.LOLLIPOP) context.noBackupFilesDir else context.filesDir
+        val privateRoot = if (isRealSdkAtLeast(Build.VERSION_CODES.LOLLIPOP)) context.noBackupFilesDir else context.filesDir
         val target = File(privateRoot, LocalMfiAuthenticationClient.DIRECTORY)
 
         // Fast path: if target directory already exists and files match assets, skip expensive crypto validation

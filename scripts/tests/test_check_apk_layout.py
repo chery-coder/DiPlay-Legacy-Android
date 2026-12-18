@@ -16,22 +16,32 @@ import check_apk_layout as layout
 MACHINES = {"arm64-v8a": 183, "armeabi-v7a": 40, "x86": 3, "x86_64": 62}
 
 
-def elf(abi, alignments=(16384, 65536), address=0):
+def elf(abi, alignments=(16384, 65536), address=0, *, segments=()):
     wide = abi in ("arm64-v8a", "x86_64")
     header = struct.Struct("<16sHHIQQQIHHHHHH" if wide else "<16sHHIIIIIHHHHHH")
     program = struct.Struct("<IIQQQQQQ" if wide else "<IIIIIIII")
     ident = b"\x7fELF" + bytes((2 if wide else 1, 1, 1))
     padding = b"\x00" * 16
-    result = header.pack(ident, 3, MACHINES[abi], 1, 0, header.size + len(padding), 0, 0,
-                         header.size, program.size, len(alignments) + 1, 0, 0, 0) + padding
     # PT_NOTE can have smaller alignment and must not affect the load checks.
-    result += program.pack(4, 0, 0, 0, 0, 0, 0, 4)
-    for alignment in alignments:
+    entries = [(4, 0, 0, 0, 0, 0, 4)]
+    entries.extend((1, 0, address, 0, 0, 5, alignment) for alignment in alignments)
+    entries.extend(segments)
+    result = header.pack(ident, 3, MACHINES[abi], 1, 0, header.size + len(padding), 0, 0,
+                         header.size, program.size, len(entries), 0, 0, 0) + padding
+    for kind, offset, vaddr, filesz, memsz, flags, alignment in entries:
         if wide:
-            result += program.pack(1, 5, 0, address, 0, 0, 0, alignment)
+            result += program.pack(kind, flags, offset, vaddr, 0, filesz, memsz, alignment)
         else:
-            result += program.pack(1, 0, address, 0, 0, 0, 5, alignment)
+            result += program.pack(kind, offset, vaddr, 0, filesz, memsz, flags, alignment)
     return result
+
+
+def load(start, size):
+    return (1, start % 16384, start, min(size, 0x100), size, 6, 16384)
+
+
+def relro(start, size):
+    return (0x6474E552, start % 16384, start, min(size, 0x100), size, 4, 1)
 
 
 class ApkLayoutTest(unittest.TestCase):
@@ -55,6 +65,50 @@ class ApkLayoutTest(unittest.TestCase):
     def test_accepts_mixed_elf_classes_and_alignment(self):
         self.build(extra={"lib/x86/libextra.so": elf("x86"), "classes.dex": b"fixture"})
         self.assertEqual((5, 10), layout.check_apk(self.apk))
+
+    def test_x86_relro_padding_exceeds_the_last_load_only_on_4k_pages(self):
+        # The affected usb_host_compat build maps through 0x4e90. Its RELRO
+        # p_filesz is only 0x100, but the linker protects p_memsz through 0x8000.
+        library = elf("x86", (), segments=(
+            load(0, 0xD90), load(0x4D90, 0x100), relro(0x4D90, 0x3270),
+        ))
+        self.build(extra={"lib/x86/libusb_host_compat.so": library})
+        with self.assertRaises(ValueError) as error:
+            layout.check_apk(self.apk, release=True)
+        message = str(error.exception)
+        self.assertIn("lib/x86/libusb_host_compat.so: PT_GNU_RELRO[3]", message)
+        self.assertIn("[0x4000, 0x8000) on 4 KiB pages", message)
+        self.assertIn("PT_LOAD mappings at 0x5000", message)
+        self.assertNotIn("16 KiB", message)
+
+    def test_relro_accepts_page_padding_and_adjacent_loads_in_either_elf_class(self):
+        for abi, base in (("armeabi-v7a", 0), ("arm64-v8a", 1 << 32)):
+            with self.subTest(abi=abi):
+                # RELRO may precede the LOAD headers. The second LOAD includes
+                # zero-filled memory, and its last partial page is fully mapped.
+                library = elf(abi, (), segments=(
+                    relro(base + 0x4D90, 0x3270),
+                    load(base + 0x5000, 0x2800),
+                    load(base + 0x4D90, 0x100),
+                ))
+                self.build(extra={f"lib/{abi}/libcovered.so": library})
+                self.assertEqual((5, 10), layout.check_apk(self.apk))
+
+    def test_second_relro_cannot_span_a_hole_in_64_bit_load_mappings(self):
+        base = 1 << 32
+        library = elf("x86_64", (), segments=(
+            load(base, 0x4000), load(base + 0x8000, 0x4000),
+            relro(base, 0x100), relro(base + 0x3000, 0x6000),
+        ))
+        self.build(extra={"lib/x86_64/libgap.so": library})
+        with self.assertRaises(ValueError) as error:
+            layout.check_apk(self.apk)
+        message = str(error.exception)
+        self.assertNotIn("PT_GNU_RELRO[3]", message)
+        self.assertEqual(2, message.count("PT_GNU_RELRO[4]"))
+        self.assertIn("[0x100003000, 0x100009000) on 4 KiB pages", message)
+        self.assertIn("[0x100000000, 0x10000c000) on 16 KiB pages", message)
+        self.assertEqual(2, message.count("PT_LOAD mappings at 0x100004000"))
 
     def test_debug_blocks_each_private_file_and_release_still_checks_libraries(self):
         private = ["assets/offline-mfi/identity.pk8", "assets/openhc-identity.json", "assets/icar-sdk.dex"]

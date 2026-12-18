@@ -5,7 +5,10 @@
   References GGBondLab/OpenHC (https://github.com/GGBondLab/OpenHC).
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Library module: permissions are owned by :mobile/:common; register OpenHC wired TUN VpnService. -->
+    <!-- RFCOMM requires this permission in addition to the host's pre-Android 12 Bluetooth permissions. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+    <!-- OpenHC wired TUN VpnService. -->
     <application>
         <service
             android:name="io.github.gcbond.openhc.platform.net.WiredVpnService"

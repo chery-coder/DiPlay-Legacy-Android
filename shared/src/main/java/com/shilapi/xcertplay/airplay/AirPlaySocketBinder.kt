@@ -1,5 +1,6 @@
 package com.shilapi.xcertplay.airplay
 
+import com.shilapi.xcertplay.compat.compatIndex
 import java.io.Closeable
 import java.io.IOException
 import java.net.DatagramSocket
@@ -53,7 +54,7 @@ internal object AirPlaySocketBinder {
     private fun linkScopeOf(address: Inet6Address): Int {
         if (address.scopeId != 0) return address.scopeId
         runCatching {
-            NetworkInterface.getByInetAddress(address)?.index?.takeIf { it > 0 }
+            NetworkInterface.getByInetAddress(address)?.compatIndex()?.takeIf { it > 0 }
         }.getOrNull()?.let { return it }
         // Some vendor ROMs don't resolve getByInetAddress for VPN/tun addresses; scan manually.
         // CRITICAL: InetAddress.equals() includes scopeId, so a TUN interface holding
@@ -68,7 +69,7 @@ internal object AirPlaySocketBinder {
                         it is Inet6Address && it.address.contentEquals(address.address)
                     }
                 }
-                ?.index?.takeIf { it > 0 }
+                ?.compatIndex()?.takeIf { it > 0 }
         }.getOrNull()?.let { return it }
         // Last resort: the wired VPN uses a tunX interface. If the address lookup
         // failed entirely, use the first tun interface with a link-local address.
@@ -81,7 +82,7 @@ internal object AirPlaySocketBinder {
                             it is Inet6Address && it.isLinkLocalAddress
                         }
                 }
-                ?.index?.takeIf { it > 0 }
+                ?.compatIndex()?.takeIf { it > 0 }
         }.getOrNull()?.let { return it }
         return 0
     }

@@ -44,6 +44,7 @@ import com.shilapi.xcertplay.usbbt.HciProtocol.encodeWriteScanType
 import com.shilapi.xcertplay.usbbt.HciProtocol.parseBdAddr
 import com.shilapi.xcertplay.usbbt.HciProtocol.parseBufferSize
 import com.shilapi.xcertplay.usbbt.HciProtocol.parseEvent
+import java.io.Closeable
 
 /**
  * HCI transport for a USB Bluetooth dongle (Phase 2).
@@ -67,7 +68,7 @@ class UsbBtHci private constructor(
     private val eventEndpoint: UsbEndpoint,
     private val aclInEndpoint: UsbEndpoint,
     private val aclOutEndpoint: UsbEndpoint,
-) : AutoCloseable {
+) : Closeable {
 
     /** Outcome of an HCI operation. */
     sealed class HciResult<out T> {

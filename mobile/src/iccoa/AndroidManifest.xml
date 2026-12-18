@@ -1,0 +1,21 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- ICCOA CarLink background connection & transport services -->
+        <service
+            android:name="com.share.connect.ShareLinkService"
+            android:exported="false" />
+        <service
+            android:name="com.share.connect.ble.BluetoothLeService"
+            android:exported="false" />
+        <service
+            android:name="com.share.connect.wifiap.WifiApService"
+            android:exported="false" />
+        <service
+            android:name="com.share.connect.wifip2p.WifiP2pService"
+            android:exported="false" />
+        <!-- WifiP2pStateReceiver is package-private. WifiP2pService registers its instance at runtime. -->
+        <receiver
+            android:name="com.ucar.connect.aoa.AOAAccessoryReceiver"
+            android:exported="false" />
+    </application>
+</manifest>

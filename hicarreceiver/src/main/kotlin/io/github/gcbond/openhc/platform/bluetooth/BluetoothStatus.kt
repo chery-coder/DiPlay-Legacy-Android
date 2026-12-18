@@ -3,6 +3,8 @@ package io.github.gcbond.openhc.platform.bluetooth
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.content.Context
+import android.os.Build
+import io.github.gcbond.openhc.platform.hiCarSdkAtLeast
 
 /** 车机蓝牙的现状：开始无线连接前检查条件用。 */
 object BluetoothStatus {
@@ -21,7 +23,7 @@ object BluetoothStatus {
      */
     @Suppress("DEPRECATION")
     fun adapter(context: Context): BluetoothAdapter? =
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.JELLY_BEAN_MR2) {
+        if (hiCarSdkAtLeast(Build.VERSION_CODES.JELLY_BEAN_MR2)) {
             (context.applicationContext.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
         } else {
             BluetoothAdapter.getDefaultAdapter()

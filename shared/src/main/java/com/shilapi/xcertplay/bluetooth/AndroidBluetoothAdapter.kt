@@ -32,19 +32,24 @@ class AndroidBluetoothAdapter(
         adapter?.isEnabled == true
     }.getOrDefault(false)
 
-    override fun enable(): Boolean = runCatching {
+    override fun enable(): Boolean {
         val a = adapter ?: return false
-        if (a.isEnabled) {
-            return true
+        return try {
+            a.isEnabled || a.enable()
+        } catch (_: SecurityException) {
+            // CONNECT can be revoked while the app is running.
+            false
+        } catch (_: Throwable) {
+            // A vendor Bluetooth service may be absent or fail to link.
+            false
         }
-        a.enable()
-    }.getOrDefault(false)
+    }
 
     override fun getAdapterName(): String = adapterName
 
     override fun getPairedDevices(): List<CarPlayBluetoothDevice> {
         val a = adapter ?: return emptyList()
-        return runCatching {
+        return try {
             (a.bondedDevices ?: emptySet()).map { device ->
                 CarPlayBluetoothDevice(
                     name = device.name ?: "Unknown",
@@ -52,7 +57,12 @@ class AndroidBluetoothAdapter(
                     isConnected = isDeviceConnected(device)
                 )
             }
-        }.getOrDefault(emptyList())
+        } catch (_: SecurityException) {
+            // The permission also covers each device name, so discard partial results.
+            emptyList()
+        } catch (_: Throwable) {
+            emptyList()
+        }
     }
 
     override fun getConnectedDevice(): CarPlayBluetoothDevice? {

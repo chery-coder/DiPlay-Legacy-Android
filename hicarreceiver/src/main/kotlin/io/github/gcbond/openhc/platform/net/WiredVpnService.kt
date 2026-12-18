@@ -3,12 +3,13 @@ package io.github.gcbond.openhc.platform.net
 import android.app.PendingIntent
 import android.content.Intent
 import android.net.VpnService
-import android.os.Build
 import android.os.Binder
+import android.os.Build
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import android.system.OsConstants
 import android.util.Log
+import io.github.gcbond.openhc.platform.hiCarSdkAtLeast
 import java.net.Inet4Address
 
 /**
@@ -60,7 +61,7 @@ class WiredVpnService : VpnService() {
         //   而且 4.x 上系统一次只允许一个 VPN，影响可控；
         // - 不显式允许 IPv6：低版本默认就把 IPv6 一起收进来；
         // - 非阻塞靠描述符本身的 O_NONBLOCK（VpnService 建出的 TUN 在低版本上本来就是非阻塞的）。
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+        if (hiCarSdkAtLeast(Build.VERSION_CODES.LOLLIPOP)) {
             builder.addAllowedApplication(packageName)
             builder.allowFamily(android.system.OsConstants.AF_INET6)
             builder.setBlocking(false)

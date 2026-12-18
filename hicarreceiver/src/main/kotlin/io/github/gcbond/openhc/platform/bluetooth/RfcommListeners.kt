@@ -1,11 +1,15 @@
 package io.github.gcbond.openhc.platform.bluetooth
 
-import android.annotation.SuppressLint
+import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothServerSocket
+import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Process
 import android.util.Log
+import androidx.core.content.ContextCompat
+import io.github.gcbond.openhc.platform.hiCarSdkAtLeast
 import java.io.IOException
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
@@ -58,8 +62,7 @@ object RfcommListeners {
         openers = listOf(
             // 不加密、不要求认证：手机不用先配对就能连（AOSP 的 OPP 也用这个）。
             "不加密监听" to {
-                @Suppress("DEPRECATION")
-                adapter.listenUsingInsecureRfcommWithServiceRecord(serviceName, uuid)
+                listenWithRecord(adapter, serviceName, uuid, secure = false)
             },
             // 只加密、不要求认证：手机不用先配对就能连，行为和不加密最接近，排在第二。
             "只加密监听" to {
@@ -67,8 +70,7 @@ object RfcommListeners {
             },
             // 要求认证 + 加密：手机上可能会弹配对确认，只在前面都不成时才用。
             "加密+认证监听" to {
-                @Suppress("DEPRECATION")
-                adapter.listenUsingRfcommWithServiceRecord(serviceName, uuid)
+                listenWithRecord(adapter, serviceName, uuid, secure = true)
             },
         ),
         rounds = rounds,
@@ -211,7 +213,8 @@ object RfcommListeners {
      * 只用来判断这台车机给不给本应用开 RFCOMM 服务端；试出来的监听立刻关掉。
      * 这里每种开法只试一次（不等重试），自检要快；真正连接时走 [openWithServiceRecord] 的 10 轮重试。
      */
-    fun selfTest(context: android.content.Context): String {
+    fun selfTest(context: Context): String {
+        if (!hasConnectPermission(context)) return CONNECT_PERMISSION_REQUIRED
         val adapter = BluetoothStatus.adapter(context) ?: return "这台车机没有蓝牙适配器。"
         val state = BluetoothStatus.state(adapter)
         if (state != BluetoothStatus.State.ON) {
@@ -224,15 +227,13 @@ object RfcommListeners {
         val uuid = java.util.UUID.fromString("0000FE35-0000-1000-8000-00805F9B34FB")
         val attempts = listOf(
             attempt("不加密监听（默认用这个）") {
-                @Suppress("DEPRECATION")
-                adapter.listenUsingInsecureRfcommWithServiceRecord(TEST_SERVICE_NAME, uuid)
+                listenWithRecord(adapter, TEST_SERVICE_NAME, uuid, secure = false)
             },
             attempt("只加密监听") {
                 invokeListenWithRecord(adapter, "listenUsingEncryptedRfcommWithServiceRecord", TEST_SERVICE_NAME, uuid)
             },
             attempt("加密+认证监听") {
-                @Suppress("DEPRECATION")
-                adapter.listenUsingRfcommWithServiceRecord(TEST_SERVICE_NAME, uuid)
+                listenWithRecord(adapter, TEST_SERVICE_NAME, uuid, secure = true)
             },
         )
         var anyOk = false
@@ -265,7 +266,26 @@ object RfcommListeners {
         return sb.toString()
     }
 
+    internal const val CONNECT_PERMISSION_REQUIRED = "请先在系统设置中允许「附近的设备」权限，再重试蓝牙连接。"
+
+    internal fun hasConnectPermission(context: Context): Boolean =
+        !hiCarSdkAtLeast(Build.VERSION_CODES.S) ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+
     // ---------------------------------------------------------------- 工具
+
+    /** 权限在开监听前也可能被收回。作为开通道失败上报，让自检和连接都保留原始原因。 */
+    private fun listenWithRecord(
+        adapter: BluetoothAdapter,
+        serviceName: String,
+        uuid: UUID,
+        secure: Boolean,
+    ): BluetoothServerSocket = try {
+        if (secure) adapter.listenUsingRfcommWithServiceRecord(serviceName, uuid)
+        else adapter.listenUsingInsecureRfcommWithServiceRecord(serviceName, uuid)
+    } catch (denied: SecurityException) {
+        throw IOException("没有蓝牙权限（${describe(denied)}）", denied)
+    }
 
     /**
      * 试一种开法。**任何**异常都要接住：这里是后台监听线程，抛出去就是进程崩溃（闪退）。
@@ -306,7 +326,6 @@ object RfcommListeners {
      *
      * 先看方法在不在：不在就标 [ChannelProbe.missing]，别把「ROM 裁了接口」误报成「协议栈拒绝」。
      */
-    @SuppressLint("MissingPermission")
     private fun probeChannels(adapter: BluetoothAdapter, method: String): ChannelProbe {
         if (this.method(method, Int::class.javaPrimitiveType ?: return ChannelProbe(null, true, null)) == null) {
             return ChannelProbe(null, missing = true, error = null)
@@ -416,7 +435,6 @@ object RfcommListeners {
     }
 
     /** 已配对设备数（读不到就返回「?」，不因为没有蓝牙权限就整条诊断失败）。 */
-    @SuppressLint("MissingPermission")
     private fun bondedCount(adapter: BluetoothAdapter): String = try {
         adapter.bondedDevices?.size?.toString() ?: "?"
     } catch (e: SecurityException) {

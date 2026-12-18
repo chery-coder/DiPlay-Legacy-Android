@@ -61,16 +61,26 @@ object AirPlayPersistence {
     private const val KEY_NAVIGATION_VOLUME_PERCENT = "navigation_volume_percent"
     private const val KEY_CALL_VOLUME_PERCENT = "call_volume_percent"
     private const val KEY_SIRI_VOLUME_PERCENT = "siri_volume_percent"
+    private const val KEY_DUCK_VOLUME_PERCENT = "duck_volume_percent"
     /** Issues #253/#263: selectable per-stream volume presets, in percent. */
     val STREAM_VOLUME_PERCENTS = listOf(25, 50, 75, 100, 125, 150)
     const val STREAM_VOLUME_MIN_PERCENT = 0
     const val STREAM_VOLUME_MAX_PERCENT = 150
     const val STREAM_VOLUME_STEP_PERCENT = 5
+    const val DUCK_VOLUME_MIN_PERCENT = 0
+    const val DUCK_VOLUME_MAX_PERCENT = 100
+    const val DUCK_VOLUME_STEP_PERCENT = 5
+    const val DEFAULT_DUCK_VOLUME_PERCENT = 20
 
     fun sanitizeStreamVolumePercent(percent: Int): Int =
         ((percent.coerceIn(STREAM_VOLUME_MIN_PERCENT, STREAM_VOLUME_MAX_PERCENT) + STREAM_VOLUME_STEP_PERCENT / 2) /
             STREAM_VOLUME_STEP_PERCENT * STREAM_VOLUME_STEP_PERCENT)
             .coerceIn(STREAM_VOLUME_MIN_PERCENT, STREAM_VOLUME_MAX_PERCENT)
+
+    fun sanitizeDuckVolumePercent(percent: Int): Int =
+        ((percent.coerceIn(DUCK_VOLUME_MIN_PERCENT, DUCK_VOLUME_MAX_PERCENT) + DUCK_VOLUME_STEP_PERCENT / 2) /
+            DUCK_VOLUME_STEP_PERCENT * DUCK_VOLUME_STEP_PERCENT)
+            .coerceIn(DUCK_VOLUME_MIN_PERCENT, DUCK_VOLUME_MAX_PERCENT)
     private const val KEY_NAVIGATION_AUDIO_CHANNEL = "navigation_audio_channel"
     private const val KEY_NAVIGATION_STREAM_TYPE = "navigation_stream_type"
     private const val KEY_WIRELESS_ENABLED = "wireless_enabled"
@@ -410,6 +420,19 @@ object AirPlayPersistence {
     fun saveSiriVolumePercent(context: Context, percent: Int) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putInt(KEY_SIRI_VOLUME_PERCENT, sanitizeStreamVolumePercent(percent))
+            .apply()
+    }
+
+    // IL2357: customizable music volume percent during navigation/announcement ducking (0..100%, default 20%).
+    fun loadDuckVolumePercent(context: Context): Int =
+        sanitizeDuckVolumePercent(
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getInt(KEY_DUCK_VOLUME_PERCENT, DEFAULT_DUCK_VOLUME_PERCENT),
+        )
+
+    fun saveDuckVolumePercent(context: Context, percent: Int) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putInt(KEY_DUCK_VOLUME_PERCENT, sanitizeDuckVolumePercent(percent))
             .apply()
     }
 

@@ -1,4 +1,4 @@
-<resources xmlns:tools="http://schemas.android.com/tools">
+<resources>
     <string name="existing_wifi_title">Existing Wi-Fi / Same LAN</string>
     <string name="existing_wifi_description">Use an existing router or portable Wi-Fi. Keep the iPhone and car on the same network with Internet access.</string>
     <string name="existing_wifi_hint">Existing Wi-Fi · Keep both devices on the same Wi-Fi and Bluetooth on. No car hotspot is needed.</string>
@@ -88,7 +88,7 @@
     <string name="safe_area_mapping_summary">Safe area: %1$d x %2$d at (%3$d, %4$d) in %5$d x %6$d</string>
     <string name="settings_android9_compat">The following settings are unavailable and hidden on Android 9 (API 28):\n• Wi-Fi P2P (5 GHz) — LocalOnlyHotspot is used instead.\n• HEVC software decoder — hardware decoding is used instead.</string>
     <string name="settings_mfi_address_hint">Address must start with http:// or https://. Token is optional and sent as an Authorization bearer token.</string>
-    <string name="app_name" tools:ignore="MissingTranslation">DiPlay</string>
+    <string name="app_name">DiPlay</string>
     <string name="language_section_title">Language</string>
     <string name="language_app_language">App language</string>
     <string name="language_system_default">System default</string>
@@ -136,7 +136,7 @@
     <string name="car_hotspot_is_off">Car hotspot is off</string>
     <string name="car_marker_horizontal">Car marker · horizontal</string>
     <string name="car_marker_vertical">Car marker · vertical</string>
-    <string name="carplay" tools:ignore="MissingTranslation">CarPlay</string>
+    <string name="carplay">CarPlay</string>
     <string name="carplay_at_home_in_your_car">CarPlay, at home in your car.</string>
     <string name="carplay_connected">CarPlay connected</string>
     <string name="carplay_control_running">CarPlay control running</string>
@@ -189,7 +189,7 @@
     <string name="default_placeholder_icon">Default placeholder icon</string>
     <string name="diagnostic_report_saved">Diagnostic report saved</string>
     <string name="diagnostics">Diagnostics</string>
-    <string name="diplay" tools:ignore="MissingTranslation">DiPlay</string>
+    <string name="diplay">DiPlay</string>
     <string name="discard_changes_and_exit_settings">Discard changes and exit settings</string>
     <string name="disconnect">Disconnect</string>
     <string name="discovering_iphone">Discovering iPhone</string>
@@ -231,7 +231,7 @@
     <string name="hotspot_ssid_is_required">Hotspot SSID is required</string>
     <string name="hotspot_ssid_must_be_at_most_32_utf_8_bytes">Hotspot SSID must be at most 32 UTF-8 bytes</string>
     <string name="hotspot_status">Hotspot status</string>
-    <string name="i2c" tools:ignore="MissingTranslation">I2C</string>
+    <string name="i2c">I2C</string>
     <string name="i2c_device">I2C device</string>
     <string name="i2c_device_path_contains_u_0000">I2C device path contains U+0000</string>
     <string name="i2c_device_path_is_required">I2C device path is required</string>
@@ -246,7 +246,7 @@
     <string name="linux_device_path_for_example_dev_i2c_1">Linux device path, for example /dev/i2c-1.</string>
     <string name="loading_image">Loading image</string>
     <string name="local_offline">Local offline</string>
-    <string name="localonlyhotspot" tools:ignore="MissingTranslation">LocalOnlyHotspot</string>
+    <string name="localonlyhotspot">LocalOnlyHotspot</string>
     <string name="location">Location</string>
     <string name="longest_height">Longest height</string>
     <string name="looking_for_your_paired_iphone">Looking for your paired iPhone…</string>
@@ -317,13 +317,13 @@
     <string name="review_app_permissions">Review app permissions</string>
     <string name="right_hand_drive">Right-hand drive</string>
     <string name="running">Running</string>
-    <string name="s_0_3x" tools:ignore="MissingTranslation">0.3x</string>
+    <string name="s_0_3x">0.3x</string>
     <string name="s_1000_ms_most_stable">1000 ms · most stable</string>
-    <string name="s_1_0x" tools:ignore="MissingTranslation">1.0x</string>
+    <string name="s_1_0x">1.0x</string>
     <string name="s_1_choose_your_connection">1 · Choose your connection</string>
     <string name="s_1_connect_a_computer_with_adb_installed_to_the_car_using">1. Connect a computer with ADB installed to the car using your existing USB or wireless debugging connection. Approve debugging on the car if asked.\n\n2. Run this command in the computer’s terminal:</string>
     <string name="s_1_open_car_hotspot_settings_turn_the_hotspot_on_and_sele">1. Open car hotspot settings, turn the hotspot on and select 5 GHz if available.\n2. Copy its name and password below exactly.\n3. Leave the car hotspot on when connecting. DiPlay sends the details over Bluetooth; your iPhone joins automatically.</string>
-    <string name="s_2_4_ghz" tools:ignore="MissingTranslation">2.4 GHz</string>
+    <string name="s_2_4_ghz">2.4 GHz</string>
     <string name="s_2_pair_your_iphone">2 · Pair your iPhone</string>
     <string name="settings_music_buffer_100_ms">100 ms · low latency</string>
     <string name="s_300_ms_default">300 ms · default</string>
@@ -333,7 +333,7 @@
     <string name="s_3_connect">3 · Connect</string>
     <string name="s_3_tap_check_and_enable_below_this_enables_the_cluster_ma">3. Tap Check and enable below. This enables the cluster map and automatic theme following. An active CarPlay session reconnects once. You can then disconnect the computer.</string>
     <string name="s_500_ms">500 ms</string>
-    <string name="s_5_ghz" tools:ignore="MissingTranslation">5 GHz</string>
+    <string name="s_5_ghz">5 GHz</string>
     <string name="s_60_fps_smoother_motion">60 fps · smoother motion</string>
     <string name="s_60_lightest_load" formatted="false">60% · lightest load</string>
     <string name="s_80_lighter_load" formatted="false">80% · lighter load</string>
@@ -453,9 +453,9 @@
     <string name="wireless_connection_help">Wireless connection help</string>
     <string name="wireless_hotspot_off">Wireless hotspot: off</string>
     <string name="wireless_permissions">Wireless permissions</string>
-    <string name="wpa2" tools:ignore="MissingTranslation">WPA2</string>
+    <string name="wpa2">WPA2</string>
     <string name="wpa2_wpa3_password_must_be_8_63_characters">WPA2/WPA3 password must be 8-63 characters</string>
-    <string name="wpa3" tools:ignore="MissingTranslation">WPA3</string>
+    <string name="wpa3">WPA3</string>
     <string name="wpa3_transition">WPA3 transition</string>
     <string name="your_iphone_isn_t_available_unlock_it_and_check_bluetooth">Your iPhone isn’t available. Unlock it and check Bluetooth.</string>
     <string name="your_maps_music_and_conversations_carplay_right_here_on_yo">Your maps, music and conversations.\nCarPlay, right here on your car display.</string>
@@ -498,7 +498,7 @@
     <string name="turn_card_overlay_medium">Medium</string>
     <string name="turn_card_overlay_large">Large</string>
     <string name="reset_turn_card_overlay">Reset custom turn card position</string>
-    <string name="turn_card_overlay_note">DiPlay draws this card on the map. Move it in 2 % steps. The iOS glass card cannot be moved on its own. Changes apply without reconnecting. The custom card stays on for straight-ahead as well as turns.</string>
+    <string name="turn_card_overlay_note">DiPlay draws this card on the map. Move it in steps of two percent. The iOS glass card cannot be moved on its own. Changes apply without reconnecting. The custom card stays on for straight-ahead as well as turns.</string>
     <string name="turn_card_now">Now</string>
     <string name="turn_card_distance_m">%1$d m</string>
     <string name="turn_card_distance_km">%1$.1f km</string>
@@ -847,6 +847,8 @@
     <string name="settings_safe_area_right">Right margin</string>
     <string name="settings_safe_area_reset">Reset to 0</string>
     <string name="settings_stream_volume_description">Balances each sound inside DiPlay when the head unit has a single volume for everything.</string>
+    <string name="settings_duck_volume">Music volume during prompts</string>
+    <string name="settings_duck_volume_description">How loud music stays while navigation or Siri speaks (0% mutes music, 100% keeps full volume). Applies immediately.</string>
     <string name="settings_direct_usbfs_mode_description">For head units whose system USB list never shows the iPhone: enumerates USB devices directly and opens the device node, which may require root. Applies at the next connection and restarts CarPlay.</string>
     <string name="settings_root_hotspot_mode">Root hotspot (hostapd) (experimental)</string>
     <string name="settings_root_hotspot_mode_description">For rooted head units whose hotspot cannot be opened by apps at all. DiPlay runs the system hostapd as root and creates its own hotspot; pick the Root hotspot mode in Connection setup and set its name and password there. Applies at the next connection.</string>

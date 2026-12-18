@@ -2,6 +2,7 @@ package io.github.gcbond.openhc.platform.bluetooth
 
 import android.bluetooth.BluetoothServerSocket
 import android.os.Build
+import io.github.gcbond.openhc.platform.hiCarSdkAtLeast
 import java.lang.reflect.Field
 
 /**
@@ -20,7 +21,7 @@ object RfcommChannel {
     fun read(server: BluetoothServerSocket): Int {
         innerPort(server)?.takeIf { isValid(it) }?.let { return it }
         val public = try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) server.psm else channelFromText(server.toString())
+            if (hiCarSdkAtLeast(Build.VERSION_CODES.Q)) server.psm else channelFromText(server.toString())
         } catch (e: RuntimeException) {
             null
         }

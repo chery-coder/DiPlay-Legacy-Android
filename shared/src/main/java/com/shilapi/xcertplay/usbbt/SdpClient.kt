@@ -229,9 +229,9 @@ class SdpClient(
         if (!l2cap.send(ch, request)) {
             return SdpResult.Failed("failed to send SDP request")
         }
-        val deadline = System.currentTimeMillis() + QUERY_TIMEOUT_MS
-        while (System.currentTimeMillis() < deadline && !closed) {
-            val remaining = deadline - System.currentTimeMillis()
+        val deadlineNanos = System.nanoTime() + QUERY_TIMEOUT_MS * 1_000_000L
+        while (System.nanoTime() < deadlineNanos && !closed) {
+            val remaining = ((deadlineNanos - System.nanoTime()) / 1_000_000L).coerceAtLeast(1L)
             val pdu = responses.poll(remaining.coerceAtMost(1_000), TimeUnit.MILLISECONDS)
                 ?: continue
             if (pdu.size >= 7 && pdu[0] == 0x01.toByte() &&

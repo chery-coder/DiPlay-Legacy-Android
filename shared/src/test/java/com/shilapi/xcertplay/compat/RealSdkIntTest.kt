@@ -7,6 +7,16 @@ import org.junit.Test
 class RealSdkIntTest {
 
     @Test
+    fun correctedVersionNeverGrantsAnApiAboveTheReportedSdk() {
+        for (release in listOf(null, "4.1.2", "4.2.2", "4.3", "4.4.4", "5.0", "5.1", "6.0", "14")) {
+            for (reported in 16..37) {
+                val sdk = realSdkInt(reported, release)
+                org.junit.Assert.assertTrue("reported=$reported release=$release", sdk <= reported)
+            }
+        }
+    }
+
+    @Test
     fun returnsReportedSdkWhenReleaseIsNull() {
         assertEquals(27, realSdkInt(27, null))
     }

@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.IntentFilter
 import android.content.Intent
 import android.net.wifi.WifiManager
-import com.shilapi.xcertplay.compat.realSdkInt
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 
 /**
  * Reads whether the head unit's own Wi-Fi hotspot is on, for the "Car hotspot" link.
@@ -23,7 +23,7 @@ object CarHotspotStatus {
      */
     fun isEnabled(context: Context): Boolean? {
         val app = context.applicationContext
-        val wifi = if (realSdkInt() >= android.os.Build.VERSION_CODES.M) {
+        val wifi = if (isRealSdkAtLeast(android.os.Build.VERSION_CODES.M)) {
             app.getSystemService(WifiManager::class.java)
         } else {
             @Suppress("DEPRECATION")

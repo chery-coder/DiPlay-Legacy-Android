@@ -3,6 +3,7 @@ package com.shilapi.xcertplay.transport
 import android.hardware.usb.UsbDeviceConnection
 import android.hardware.usb.UsbRequest
 import android.util.Log
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 import java.nio.ByteBuffer
 
 /**
@@ -72,7 +73,7 @@ internal class SharedUsbDeviceConnection private constructor(
         connection.releaseInterface(usbInterface)
 
     override fun setInterface(usbInterface: android.hardware.usb.UsbInterface): Boolean =
-        if (com.shilapi.xcertplay.compat.realSdkInt() >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+        if (isRealSdkAtLeast(android.os.Build.VERSION_CODES.LOLLIPOP)) {
             try {
                 connection.setInterface(usbInterface)
             } catch (_: NoSuchMethodError) {

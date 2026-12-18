@@ -1,0 +1,11 @@
+<resources>
+    <string name="contrib_audio_home_channel_preview_unavailable">لا يمكن معاينة مسار صوت Android رقم %1$d على هذا الجهاز.</string>
+    <string name="contrib_audio_home_choice_summary">%1$s · %2$s</string>
+    <string name="contrib_audio_home_media_channel_label">مسار صوت الوسائط</string>
+    <string name="contrib_audio_home_nav_channel_label">مسار صوت الملاحة</string>
+    <string name="contrib_audio_home_nav_channel_note">يختار الرقم 0 مخرج الصوت تلقائيًا. تحدّد القيم من 1 إلى 20 معرّفات مسارات الصوت القديمة، بما فيها مخارج الشركة المصنّعة التي تدعمها وحدة السيارة. اضغط على قيمة لمعاينة الصوت. تسري التغييرات بعد إعادة الاتصال.</string>
+    <string name="contrib_audio_home_toggle_audio_focus">التركيز الصوتي</string>
+    <string name="contrib_audio_home_toggle_audio_focus_desc">يطلب CarPlay التركيز الصوتي لتشغيل الوسائط. لا تدير بعض وحدات السيارة التركيز الصوتي جيدًا. إذا اختفى الصوت عند تفعيل هذا الخيار، فأوقفه. تسري التغييرات بعد إعادة الاتصال.</string>
+    <string name="audio_focus_auto_yield">كتم صوت الوسائط عند فقدان التركيز الصوتي مؤقتًا</string>
+    <string name="audio_focus_auto_yield_desc">عند تفعيل التركيز الصوتي، يُكتم صوت الوسائط أثناء انقطاعات الصوت في Android، بما فيها المكالمات. يعود الصوت عند استعادة التركيز. أوقف هذا الخيار إذا لم تُعد وحدة السيارة التركيز الصوتي. تسري التغييرات بعد إعادة الاتصال.</string>
+</resources>

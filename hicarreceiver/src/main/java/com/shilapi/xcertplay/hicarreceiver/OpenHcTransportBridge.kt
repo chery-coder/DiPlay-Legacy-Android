@@ -40,7 +40,9 @@ import io.github.gcbond.openhc.core.session.WirelessReceiverSession
 import io.github.gcbond.openhc.core.session.WirelessRunnerBridge
 import io.github.gcbond.openhc.platform.bluetooth.BluetoothStatus
 import io.github.gcbond.openhc.platform.bluetooth.RfcommClient
+import io.github.gcbond.openhc.platform.bluetooth.RfcommListeners
 import io.github.gcbond.openhc.platform.bluetooth.RfcommServer
+import io.github.gcbond.openhc.platform.hiCarSdkAtLeast
 import io.github.gcbond.openhc.platform.media.AudioPlayer
 import io.github.gcbond.openhc.platform.media.AudioStreamChoice
 import io.github.gcbond.openhc.platform.media.AudioTuning
@@ -548,6 +550,12 @@ class OpenHcTransportBridge(
             return
         }
 
+        if (!RfcommListeners.hasConnectPermission(context)) {
+            callback.onTransportError(
+                HiCarError(HiCarError.CODE_TRANSPORT_FAILED, RfcommListeners.CONNECT_PERMISSION_REQUIRED, recoverable = true),
+            )
+            return
+        }
         val adapter = BluetoothStatus.adapter(context)
         if (BluetoothStatus.state(adapter) != BluetoothStatus.State.ON || adapter == null) {
             callback.onTransportError(
@@ -832,7 +840,7 @@ class OpenHcTransportBridge(
     }
 
     private fun openTrustStore(context: Context): FileTrustStore {
-        val baseDir = if (Build.VERSION.SDK_INT >= 21) context.noBackupFilesDir else context.filesDir
+        val baseDir = if (hiCarSdkAtLeast(Build.VERSION_CODES.LOLLIPOP)) context.noBackupFilesDir else context.filesDir
         return FileTrustStore.open(File(baseDir, "openhc-trust"))
     }
 
@@ -853,7 +861,13 @@ class OpenHcTransportBridge(
         // never trips StrictMode NetworkOnMainThreadException or IPv6 dual-stack bind errors.
         val probe = {
             val ipv4Any = java.net.InetAddress.getByAddress(byteArrayOf(0, 0, 0, 0))
-            ServerSocket(0, 1, ipv4Any).use { it.localPort }
+            // ServerSocket only implements Closeable from API 19.
+            val socket = ServerSocket(0, 1, ipv4Any)
+            try {
+                socket.localPort
+            } finally {
+                socket.close()
+            }
         }
         val direct = runCatching {
             if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {

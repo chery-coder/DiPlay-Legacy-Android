@@ -3,7 +3,7 @@ package com.shilapi.xcertplay.transport
 import android.hardware.usb.UsbDeviceConnection
 import android.hardware.usb.UsbRequest
 import android.os.Build
-import com.shilapi.xcertplay.compat.realSdkInt
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 import java.io.Closeable
 import java.nio.ByteBuffer
 import java.util.concurrent.ExecutionException
@@ -34,7 +34,7 @@ internal class UsbRequestCompat : Closeable {
     fun requestWait(connection: UsbDeviceConnection, timeoutMillis: Long): UsbRequest? {
         if (closed) return null
         val timeout = timeoutMillis.coerceAtLeast(1L)
-        if (realSdkInt() >= Build.VERSION_CODES.O) {
+        if (isRealSdkAtLeast(Build.VERSION_CODES.O)) {
             return connection.requestWait(timeout)
         }
 

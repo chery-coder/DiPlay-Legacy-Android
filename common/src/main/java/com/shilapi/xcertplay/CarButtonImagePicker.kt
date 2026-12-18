@@ -4,7 +4,9 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.result.contract.ActivityResultContracts
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 
 /**
  * Prefer file locations; older head units may only provide a content picker. Head units without a
@@ -12,10 +14,11 @@ import androidx.activity.result.contract.ActivityResultContracts
  * picker goes first.
  */
 internal fun launchCarButtonImagePicker(
-    openDocument: () -> Unit,
+    openDocument: (() -> Unit)?,
     getContent: () -> Unit,
     documentPickerIsSystem: Boolean = true,
 ): Result<Unit> {
+    if (openDocument == null) return runCatching(getContent)
     val (first, second) = if (documentPickerIsSystem) openDocument to getContent else getContent to openDocument
     return runCatching {
         try {
@@ -26,8 +29,9 @@ internal fun launchCarButtonImagePicker(
     }
 }
 
-/** False only when apps answer the image document intent and none of them is part of the system image. */
+/** Before KitKat only the content picker exists. Later prefer system document handlers. */
 internal fun Context.documentPickerIsSystem(): Boolean {
+    if (!isRealSdkAtLeast(Build.VERSION_CODES.KITKAT)) return false
     val handlers = packageManager.queryIntentActivities(
         ActivityResultContracts.OpenDocument().createIntent(this, arrayOf("image/*")),
         PackageManager.MATCH_DEFAULT_ONLY,

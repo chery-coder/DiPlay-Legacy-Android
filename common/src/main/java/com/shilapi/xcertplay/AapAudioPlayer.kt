@@ -5,7 +5,7 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.Build
-import com.shilapi.xcertplay.compat.realSdkInt
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 
@@ -133,7 +133,7 @@ class AapAudioPlayer(
             else -> 1f
         }
         runCatching {
-            if (realSdkInt() >= Build.VERSION_CODES.LOLLIPOP) {
+            if (isRealSdkAtLeast(Build.VERSION_CODES.LOLLIPOP)) {
                 t.setVolume(gain)
             } else {
                 @Suppress("DEPRECATION")
@@ -158,7 +158,7 @@ class AapAudioPlayer(
     }
 
     private fun createTrack(sampleRate: Int, channelMask: Int, encoding: Int, bufferSize: Int): AudioTrack =
-        if (realSdkInt() >= Build.VERSION_CODES.M) {
+        if (isRealSdkAtLeast(Build.VERSION_CODES.M)) {
             val (usage, contentType) = when (role) {
                 AudioRole.MEDIA -> AudioAttributes.USAGE_MEDIA to AudioAttributes.CONTENT_TYPE_MUSIC
                 AudioRole.GUIDANCE -> AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE to AudioAttributes.CONTENT_TYPE_SPEECH

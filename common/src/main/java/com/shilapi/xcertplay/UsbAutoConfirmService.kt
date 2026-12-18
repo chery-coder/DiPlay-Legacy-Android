@@ -4,12 +4,14 @@ import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import android.text.TextUtils
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 
 /**
  * An accessibility service to automatically check "Always allow / Use by default"
@@ -45,19 +47,14 @@ class UsbAutoConfirmService : AccessibilityService() {
             visit(root) { node ->
                 val className = node.className?.toString().orEmpty()
                 val isCheckBox = node.isCheckable || className.contains("CheckBox", ignoreCase = true)
-                isCheckBox && !node.isChecked && node.isEnabled &&
-                    (node.viewIdResourceName == "android:id/alwaysUse" ||
-                        node.viewIdResourceName?.endsWith(":id/alwaysUse") == true ||
-                        node.viewIdResourceName?.endsWith(":id/check") == true ||
-                        node.isCheckable) &&
+                if (!isCheckBox || node.isChecked || !node.isEnabled) return@visit false
+                val id = node.resourceIdCompat()
+                (id?.endsWith(":id/alwaysUse") == true || id?.endsWith(":id/check") == true || node.isCheckable) &&
                     node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             }
             val confirmed = visit(root) { node ->
-                val label = node.text?.toString()?.trim()
                 node.isEnabled && node.isClickable &&
-                    (node.viewIdResourceName == "android:id/button1" ||
-                        node.viewIdResourceName?.endsWith(":id/button1") == true ||
-                        (label != null && CONFIRM_LABELS.any { it.equals(label, ignoreCase = true) })) &&
+                    isConfirmButton(node.resourceIdCompat(), node.text?.toString()) &&
                     node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             }
             if (confirmed) {
@@ -71,6 +68,12 @@ class UsbAutoConfirmService : AccessibilityService() {
     }
 
     override fun onInterrupt() { usbWindowId = null }
+
+    // Resource IDs are absent on Android 4.2 and on some vendor accessibility services.
+    private fun AccessibilityNodeInfo.resourceIdCompat(): String? =
+        if (isRealSdkAtLeast(Build.VERSION_CODES.JELLY_BEAN_MR2)) {
+            try { viewIdResourceName } catch (_: NoSuchMethodError) { null }
+        } else null
 
     private fun visit(node: AccessibilityNodeInfo, depth: Int = 0, action: (AccessibilityNodeInfo) -> Boolean): Boolean {
         if (depth > 32) return false
@@ -107,6 +110,12 @@ class UsbAutoConfirmService : AccessibilityService() {
             "确定", "允许", "确认", "同意", "授权", "总是", "始终", "好的",
             "OK", "Allow", "Confirm", "Yes", "Grant", "Authorize", "Connect", "Turn on", "Always"
         )
+
+        private fun isConfirmButton(resourceId: String?, text: String?): Boolean {
+            if (resourceId?.endsWith(":id/button1") == true) return true
+            val label = text?.trim() ?: return false
+            return CONFIRM_LABELS.any { it.equals(label, ignoreCase = true) }
+        }
 
         internal fun isSystemUsbWindow(pkg: String?, className: String?): Boolean =
             pkg in SYSTEM_PACKAGES && className in USB_ACTIVITIES

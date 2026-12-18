@@ -148,7 +148,12 @@ internal class CarPlayCallWatchOwnership(private val directory: File = File("/da
 
     private fun <T> locked(action: () -> T): T = synchronized(processLock) {
         RandomAccessFile(lock, "rw").use { file ->
-            file.channel.lock().use { action() }
+            val held = file.channel.lock()
+            try {
+                action()
+            } finally {
+                held.release()
+            }
         }
     }
 

@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.os.Build
 import android.os.SystemClock
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 import com.shilapi.xcertplay.compat.isReflectionFailure
 import com.shilapi.xcertplay.compat.realSdkInt
 import android.os.Bundle
@@ -29,7 +30,7 @@ object CarHotspotTethering {
         CANCELLED("Hotspot startup was cancelled"),
     }
 
-    fun permitted(context: Context): Boolean = realSdkInt() < 23 || Settings.System.canWrite(context)
+    fun permitted(context: Context): Boolean = !isRealSdkAtLeast(23) || Settings.System.canWrite(context)
 
     /** Blocking; serialize startup and connection requests, checking cancellation after acquiring the lock. */
     @android.annotation.SuppressLint("SoonBlockedPrivateApi") // API 37+ uses the bounded ADB fallback instead.
@@ -44,7 +45,7 @@ object CarHotspotTethering {
         val observedAdbState = AtomicReference<Boolean?>()
         val startReflection: (ResultReceiver) -> Unit = { receiver ->
             if (realSdkInt() >= 37) throw NoSuchMethodException("Hidden tethering service is unavailable on API 37+")
-            val conn = if (realSdkInt() >= Build.VERSION_CODES.M) {
+            val conn = if (isRealSdkAtLeast(Build.VERSION_CODES.M)) {
                 context.getSystemService(ConnectivityManager::class.java)
             } else {
                 @Suppress("DEPRECATION")
@@ -131,7 +132,7 @@ object CarHotspotTethering {
      * no SSID/password handling is needed here.
      */
     private fun startWifiApFallback(context: Context, receiver: ResultReceiver) {
-        val wifi = if (realSdkInt() >= Build.VERSION_CODES.M) {
+        val wifi = if (isRealSdkAtLeast(Build.VERSION_CODES.M)) {
             context.getSystemService(android.net.wifi.WifiManager::class.java)
         } else {
             @Suppress("DEPRECATION")
@@ -160,7 +161,7 @@ object CarHotspotTethering {
      * behave exactly as before.
      */
     private fun disableWifiBeforeHotspot(context: Context, log: (String) -> Unit) {
-        val wifi = if (realSdkInt() >= Build.VERSION_CODES.M) {
+        val wifi = if (isRealSdkAtLeast(Build.VERSION_CODES.M)) {
             context.getSystemService(android.net.wifi.WifiManager::class.java)
         } else {
             @Suppress("DEPRECATION")

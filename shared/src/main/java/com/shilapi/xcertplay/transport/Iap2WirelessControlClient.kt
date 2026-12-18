@@ -20,6 +20,7 @@ import kotlin.math.min
 class Iap2WirelessControlClient(
     private val session: Iap2Session,
     private val mfi: Iap2MfiAuthenticationClient,
+    private val monotonicMillis: () -> Long = { System.nanoTime() / 1_000_000L },
 ) {
     fun run(
         identification: Iap2IdentificationConfig,
@@ -150,7 +151,7 @@ class Iap2WirelessControlClient(
                     if (carPlayStartSessionsSent > 0 &&
                         startSessionResendsSent < MAX_START_SESSION_RESENDS
                     ) {
-                        val nowMillis = System.currentTimeMillis()
+                        val nowMillis = monotonicMillis()
                         if (nowMillis - lastStartSessionSentAtMillis >=
                             START_SESSION_RESEND_INTERVAL_MILLIS
                         ) {
@@ -214,7 +215,7 @@ class Iap2WirelessControlClient(
                         sendStartSession(endpoint, ::sendControl, onStartSessionSent)
                         stage = later(stage, Iap2WirelessControlStage.CARPLAY_START_SENT)
                         carPlayStartSessionsSent++
-                        lastStartSessionSentAtMillis = System.currentTimeMillis()
+                        lastStartSessionSentAtMillis = monotonicMillis()
                         onProgress("iap2 tx=0x4301 carplay-start-session")
                     }
 
@@ -227,7 +228,7 @@ class Iap2WirelessControlClient(
                                 sendStartSession(endpoint, ::sendControl, onStartSessionSent)
                                 stage = later(stage, Iap2WirelessControlStage.CARPLAY_START_SENT)
                                 carPlayStartSessionsSent++
-                                lastStartSessionSentAtMillis = System.currentTimeMillis()
+                                lastStartSessionSentAtMillis = monotonicMillis()
                                 onProgress("iap2 tx=0x4301 carplay-start-session")
                             }
                         }
@@ -242,7 +243,7 @@ class Iap2WirelessControlClient(
                             // gate closed the resend window immediately,
                             // even though no TCP connection had followed.
                             startSessionResendsSent = 0
-                            lastStartSessionSentAtMillis = System.currentTimeMillis()
+                            lastStartSessionSentAtMillis = monotonicMillis()
                         }
                         transportNotificationSeen = true
                         val identifiers = Iap2WirelessMessages.deviceTransportIdentifier(incoming)

@@ -52,6 +52,8 @@ public final class T3LegacyInstrumentation extends Instrumentation {
         Class<?> suite;
         if ("AapLegacyProjectionTlsTest".equals(simple)) {
             suite = AapLegacyProjectionTlsTest.class;
+        } else if ("AapServiceLifecycleTest".equals(simple)) {
+            suite = AapServiceLifecycleTest.class;
         } else if ("DiPlayLegacyUpdateTlsTest".equals(simple)) {
             suite = DiPlayLegacyUpdateTlsTest.class;
         } else if (simple.isEmpty() || "T3LegacyRuntimeTest".equals(simple)) {

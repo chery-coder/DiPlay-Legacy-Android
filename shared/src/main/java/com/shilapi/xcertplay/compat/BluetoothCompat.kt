@@ -19,7 +19,7 @@ object BluetoothCompat {
     @SuppressLint("MissingPermission")
     @Suppress("DEPRECATION")
     fun getAdapter(context: Context): BluetoothAdapter? {
-        return if (realSdkInt() >= Build.VERSION_CODES.JELLY_BEAN_MR2) {
+        return if (isRealSdkAtLeast(Build.VERSION_CODES.JELLY_BEAN_MR2)) {
             BluetoothCompatApi18.getAdapter(context)
         } else {
             BluetoothAdapter.getDefaultAdapter()
@@ -28,7 +28,7 @@ object BluetoothCompat {
 
     @SuppressLint("MissingPermission")
     fun getConnectedGattDevices(context: Context): List<BluetoothDevice> {
-        return if (realSdkInt() >= Build.VERSION_CODES.JELLY_BEAN_MR2) {
+        return if (isRealSdkAtLeast(Build.VERSION_CODES.JELLY_BEAN_MR2)) {
             BluetoothCompatApi18.getConnectedGattDevices(context)
         } else {
             emptyList()
@@ -40,7 +40,7 @@ object BluetoothCompat {
 private object BluetoothCompatApi18 {
     @SuppressLint("MissingPermission")
     fun getAdapter(context: Context): BluetoothAdapter? {
-        val bm = if (realSdkInt() >= Build.VERSION_CODES.M) {
+        val bm = if (isRealSdkAtLeast(Build.VERSION_CODES.M)) {
             context.getSystemService(BluetoothManager::class.java)
         } else {
             @Suppress("DEPRECATION")

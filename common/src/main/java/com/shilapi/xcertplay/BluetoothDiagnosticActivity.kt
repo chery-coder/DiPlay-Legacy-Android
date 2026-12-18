@@ -1,13 +1,13 @@
 package com.shilapi.xcertplay
 
+import com.shilapi.xcertplay.compat.BluetoothCompat
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 import com.shilapi.xcertplay.host.R
 import com.shilapi.xcertplay.bluetooth.CarPlayBluetoothManager
 import com.shilapi.xcertplay.usbbt.UsbBtSelfTest
 import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
-import android.bluetooth.BluetoothManager
-import android.bluetooth.BluetoothSocket
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -156,15 +156,6 @@ class BluetoothDiagnosticActivity : ComponentActivity() {
         }
     }
 
-    /** Context.getSystemService(Class) 需要 API 23；4.4 线走字符串常量。 */
-    private fun bluetoothAdapterCompat(): android.bluetooth.BluetoothAdapter? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            getSystemService(BluetoothManager::class.java)?.adapter
-        } else {
-            @Suppress("DEPRECATION")
-            (getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
-        }
-
     private fun begin() {
         if (busy) return
         synchronized(report) { report.clear() }
@@ -185,7 +176,7 @@ class BluetoothDiagnosticActivity : ComponentActivity() {
                 record("Bluetooth transport diagnostic v3; Android=${Build.VERSION.RELEASE}; model=${Build.MODEL}")
                 record("Board=${Build.BOARD}; hardware=${Build.HARDWARE}; build=${Build.DISPLAY}")
                 record("Permissions connect=${androidx.core.content.ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT)} scan=${androidx.core.content.ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_SCAN)}; pre-Android12 uses legacy permissions")
-                val adapter = bluetoothAdapterCompat() ?: error("Android Bluetooth adapter absent")
+                val adapter = BluetoothCompat.getAdapter(this) ?: error("Android Bluetooth adapter absent")
                 record("Adapter enabled=${adapter.isEnabled}; state=${adapter.state}; discovering=${adapter.isDiscovering}")
                 check(adapter.isEnabled) { "Enable Bluetooth first" }
                 val address = DiPlayPreferences.phoneAddress(this)
@@ -198,7 +189,8 @@ class BluetoothDiagnosticActivity : ComponentActivity() {
                 collector.prepare(allowAdbApproval)
                 collector.snapshot("before connection tests", since)
                 if (cancelled) return@execute
-                record("Selected peer bond=${peer.bondState}; type=${peer.type}; class=${peer.bluetoothClass?.deviceClass}; bondedCount=${adapter.bondedDevices.size}")
+                val peerType = if (isRealSdkAtLeast(Build.VERSION_CODES.JELLY_BEAN_MR2)) peer.type.toString() else "unknown"
+                record("Selected peer bond=${peer.bondState}; type=$peerType; class=${peer.bluetoothClass?.deviceClass}; bondedCount=${adapter.bondedDevices.size}")
                 val cached = peer.uuids?.map { it.uuid }
                 record("Cached SDP count=${cached?.size}; iAP2Present=${cached?.contains(service)} (cache is not proof of current availability)")
                 record("Discovery cancellation=${adapter.cancelDiscovery()}")

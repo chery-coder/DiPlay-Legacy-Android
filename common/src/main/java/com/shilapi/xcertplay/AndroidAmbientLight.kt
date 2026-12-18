@@ -5,20 +5,14 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
-import android.os.Build
-import com.shilapi.xcertplay.compat.realSdkInt
 import android.os.Handler
 import android.os.Looper
 
 /** Activity-owned adapter. Sensor events and delayed transitions share the main looper. */
 internal class AndroidAmbientLight(context: Context) :
     CarPlayNightModeController.LightSource, SensorEventListener {
-    private val manager = if (realSdkInt() >= Build.VERSION_CODES.M) {
-        context.getSystemService(SensorManager::class.java)
-    } else {
-        @Suppress("DEPRECATION")
-        context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-    }
+    // Avoid a reference to the API 23 overload in the constructor verified by Dalvik.
+    private val manager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
     private val sensor = manager?.getDefaultSensor(Sensor.TYPE_LIGHT)
     private val handler = Handler(Looper.getMainLooper())
     private var onLux: ((Float) -> Unit)? = null

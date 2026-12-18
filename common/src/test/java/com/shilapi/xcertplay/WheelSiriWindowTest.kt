@@ -1,13 +1,16 @@
 package com.shilapi.xcertplay
 
+import android.app.Activity
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.media.AudioManager
 import android.os.Handler
 import android.view.Display
 import android.view.KeyEvent
+import android.view.KeyboardShortcutGroup
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
@@ -45,6 +48,9 @@ class WheelSiriWindowTest {
         CarPlayBackgroundSession.clear()
         host = Robolectric.buildActivity(CarPlayHostActivity::class.java).get()
         settings = Robolectric.buildActivity(DiPlayActivity::class.java).get()
+        // These fixtures attach the windows without starting host transports or running onCreate.
+        host.installWindowKeys()
+        settings.installWindowKeys()
         host.getSharedPreferences("diplay_wheel_map_zoom", Context.MODE_PRIVATE).edit().clear().commit()
         host.getSharedPreferences("xcertplay_airplay", Context.MODE_PRIVATE).edit().clear().commit()
         WheelZoomSettings.setSiriKey(host, true)
@@ -68,21 +74,53 @@ class WheelSiriWindowTest {
         host.getSharedPreferences("xcertplay_airplay", Context.MODE_PRIVATE).edit().clear().commit()
     }
 
+    private fun Activity.dispatchWindowKey(event: KeyEvent) = checkNotNull(window.callback).dispatchKeyEvent(event)
+
+    @Test fun windowInterceptionPreservesOriginalDispatchAndDoesNotStack() {
+        val downstream = mock(Window.Callback::class.java)
+        settings.window.callback = downstream
+        settings.installWindowKeys()
+        val installed = checkNotNull(settings.window.callback)
+        settings.installWindowKeys()
+        assertSame(installed, settings.window.callback)
+
+        val handled = key(KeyEvent.KEYCODE_F8, true)
+        val unhandled = key(KeyEvent.KEYCODE_F9, true)
+        `when`(downstream.dispatchKeyEvent(handled)).thenReturn(true)
+        assertTrue(settings.dispatchWindowKey(handled))
+        assertFalse(settings.dispatchWindowKey(unhandled))
+        verify(downstream).dispatchKeyEvent(handled)
+        verify(downstream).dispatchKeyEvent(unhandled)
+
+        val assigned = key(KeyEvent.KEYCODE_F7, true)
+        learn {}
+        assertTrue(settings.dispatchWindowKey(assigned))
+        verify(downstream, never()).dispatchKeyEvent(assigned)
+
+        val shortcuts = mutableListOf<KeyboardShortcutGroup>()
+        installed.onWindowFocusChanged(false)
+        installed.onProvideKeyboardShortcuts(shortcuts, null, 1)
+        installed.onPointerCaptureChanged(true)
+        verify(downstream).onWindowFocusChanged(false)
+        verify(downstream).onProvideKeyboardShortcuts(shortcuts, null, 1)
+        verify(downstream).onPointerCaptureChanged(true)
+    }
+
     @Test fun heldAssignedKeyKeepsItsReleaseAfterCallSessionAndSettingChanges() {
-        assertTrue(host.dispatchKeyEvent(key(KeyEvent.KEYCODE_F6, true)))
+        assertTrue(host.dispatchWindowKey(key(KeyEvent.KEYCODE_F6, true)))
         WheelZoomSettings.setSiriKey(host, false)
         field("activeAirPlaySession", null)
         host.getSystemService(AudioManager::class.java).mode = AudioManager.MODE_IN_CALL
-        assertTrue(host.dispatchKeyEvent(key(KeyEvent.KEYCODE_F6, true, repeat = 1)))
-        assertTrue(host.dispatchKeyEvent(key(KeyEvent.KEYCODE_F6, false)))
+        assertTrue(host.dispatchWindowKey(key(KeyEvent.KEYCODE_F6, true, repeat = 1)))
+        assertTrue(host.dispatchWindowKey(key(KeyEvent.KEYCODE_F6, false)))
         verify(controller, times(1)).requestSiri()
     }
 
     @Test fun anAssignedStandardVoiceKeyDoesNotAlsoInvokeTheOldReleasePath() {
         val code = KeyEvent.KEYCODE_VOICE_ASSIST
         WheelZoomSettings.assign(host, WheelZoomSettings.Role.SIRI, WheelKey(code, 0, "?"))
-        assertTrue(host.dispatchKeyEvent(key(code, true)))
-        assertTrue(host.dispatchKeyEvent(key(code, false)))
+        assertTrue(host.dispatchWindowKey(key(code, true)))
+        assertTrue(host.dispatchWindowKey(key(code, false)))
         verify(controller, times(1)).requestSiri()
     }
 
@@ -91,8 +129,8 @@ class WheelSiriWindowTest {
         for (code in listOf(KeyEvent.KEYCODE_VOICE_ASSIST,
             CarPlayMediaButton.KEYCODE_BYD_AUTO_MEDIA_VOICE,
             CarPlayMediaButton.KEYCODE_BYD_AUTO_MEDIA_VOICE_LONG)) {
-            assertTrue(host.dispatchKeyEvent(key(code, true)))
-            assertTrue(host.dispatchKeyEvent(key(code, false)))
+            assertTrue(host.dispatchWindowKey(key(code, true)))
+            assertTrue(host.dispatchWindowKey(key(code, false)))
         }
         verify(controller, times(3)).requestSiri()
     }
@@ -100,10 +138,10 @@ class WheelSiriWindowTest {
     @Test fun assigningALegacyVoiceKeyBetweenDownAndUpKeepsTheOriginalAction() {
         val code = KeyEvent.KEYCODE_VOICE_ASSIST
         WheelZoomSettings.setSiriKey(host, false)
-        assertTrue(host.dispatchKeyEvent(key(code, true)))
+        assertTrue(host.dispatchWindowKey(key(code, true)))
         WheelZoomSettings.assign(host, WheelZoomSettings.Role.SIRI, WheelKey(code, 0, "?"))
         WheelZoomSettings.setSiriKey(host, true)
-        assertTrue(host.dispatchKeyEvent(key(code, false)))
+        assertTrue(host.dispatchWindowKey(key(code, false)))
         verify(controller, times(1)).requestSiri()
     }
 
@@ -113,18 +151,18 @@ class WheelSiriWindowTest {
         })
         assertEquals(AudioManager.MODE_NORMAL, host.getSystemService(AudioManager::class.java).mode)
         assertTrue(inCall(host))
-        host.dispatchKeyEvent(key(KeyEvent.KEYCODE_F6, true))
+        host.dispatchWindowKey(key(KeyEvent.KEYCODE_F6, true))
         BydCarPlayCall.end()
-        host.dispatchKeyEvent(key(KeyEvent.KEYCODE_F6, false))
+        host.dispatchWindowKey(key(KeyEvent.KEYCODE_F6, false))
         verify(controller, never()).requestSiri()
     }
 
     @Test fun windowLearningConsumesRepeatsAndReleaseAfterAssignmentFinishes() {
         var learned = 0
         learn { learned++ }
-        assertTrue(settings.dispatchKeyEvent(key(KeyEvent.KEYCODE_F7, true)))
-        assertTrue(settings.dispatchKeyEvent(key(KeyEvent.KEYCODE_F7, true, repeat = 1)))
-        assertTrue(settings.dispatchKeyEvent(key(KeyEvent.KEYCODE_F7, false)))
+        assertTrue(settings.dispatchWindowKey(key(KeyEvent.KEYCODE_F7, true)))
+        assertTrue(settings.dispatchWindowKey(key(KeyEvent.KEYCODE_F7, true, repeat = 1)))
+        assertTrue(settings.dispatchWindowKey(key(KeyEvent.KEYCODE_F7, false)))
         assertEquals(1, learned)
         assertEquals(KeyEvent.KEYCODE_F7, WheelZoomSettings.key(settings, WheelZoomSettings.Role.SIRI)?.code)
     }
@@ -133,8 +171,8 @@ class WheelSiriWindowTest {
         var learned = 0
         learn { learned++ }
         settings.getSystemService(AudioManager::class.java).mode = AudioManager.MODE_IN_CALL
-        settings.dispatchKeyEvent(key(KeyEvent.KEYCODE_F7, true))
-        settings.dispatchKeyEvent(key(KeyEvent.KEYCODE_F7, false))
+        settings.dispatchWindowKey(key(KeyEvent.KEYCODE_F7, true))
+        settings.dispatchWindowKey(key(KeyEvent.KEYCODE_F7, false))
         assertEquals(0, learned)
         assertEquals(KeyEvent.KEYCODE_F6, WheelZoomSettings.key(settings, WheelZoomSettings.Role.SIRI)?.code)
     }

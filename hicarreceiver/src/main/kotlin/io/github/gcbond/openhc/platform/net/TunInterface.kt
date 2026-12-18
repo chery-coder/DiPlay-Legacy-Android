@@ -2,6 +2,7 @@ package io.github.gcbond.openhc.platform.net
 
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import io.github.gcbond.openhc.platform.hiCarSdkAtLeast
 import java.io.Closeable
 import java.io.FileDescriptor
 import java.io.IOException
@@ -128,7 +129,7 @@ internal class TunInterface(private val descriptor: ParcelFileDescriptor) : Pack
 
         /** 按系统版本挑实现：API 21+ 用公开 Os，低版本用 libcore 反射。都不行时抛 [IOException]。 */
         fun newOsOps(): OsOps =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            if (hiCarSdkAtLeast(Build.VERSION_CODES.LOLLIPOP)) {
                 PublicOsOps()
             } else {
                 if (!io.github.gcbond.openhc.platform.compat.LegacyOs.available) {

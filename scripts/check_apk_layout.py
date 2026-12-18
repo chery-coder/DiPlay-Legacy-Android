@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check DiPlay APK contents and ELF load alignment without the Android SDK."""
+"""Check DiPlay APK contents, ELF load alignment and RELRO coverage without the Android SDK."""
 
 import argparse
 from pathlib import Path
@@ -11,6 +11,35 @@ import zipfile
 REQUIRED_ABIS = {"arm64-v8a", "armeabi-v7a", "x86", "x86_64"}
 MIN_ALIGNMENT = 16 * 1024
 PT_LOAD = 1
+PT_GNU_RELRO = 0x6474E552
+PAGE_SIZES = (4096, 16384)
+
+
+def check_relro(loads, relros):
+    """Every page the linker makes read-only must be mapped by a PT_LOAD."""
+    problems = []
+    for page_size in PAGE_SIZES:
+        # Use virtual memory sizes, including zero-filled tails. A 16 KiB-aligned
+        # library still gets only 4 KiB pages on older Android head units.
+        def page_range(start, end):
+            return start & -page_size, (end + page_size - 1) & -page_size
+
+        mapped = sorted(page_range(start, end) for start, end in loads if start < end)
+        for index, start, end in relros:
+            first, limit = page_range(start, end)
+            # Adjacent LOADs can cover one RELRO, but a gap between them cannot.
+            covered = first
+            for lo, hi in mapped:
+                if lo > covered or covered >= limit:
+                    break
+                covered = max(covered, hi)
+            if covered < limit:
+                problems.append(
+                    f"PT_GNU_RELRO[{index}] [{first:#x}, {limit:#x}) on {page_size // 1024} KiB pages "
+                    f"exceeds PT_LOAD mappings at {covered:#x}"
+                )
+    if problems:
+        raise ValueError("; ".join(problems))
 
 
 def check_elf(source, size):
@@ -29,26 +58,32 @@ def check_elf(source, size):
     if table_offset < header_size or stride < program.size or table_offset + count * stride > size:
         raise ValueError("invalid ELF program header table")
 
-    loads = 0
+    loads = []
+    relros = []
     for index in range(count):
         source.seek(table_offset + index * stride)
         entry = source.read(program.size)
         if len(entry) != program.size:
             raise ValueError("truncated ELF program header")
-        fields = program.unpack(entry)
-        if fields[0] != PT_LOAD:
-            continue
         # ELF64 puts p_flags before p_offset. ELF32 puts it just before p_align.
-        offset, address = fields[2:4] if wide else fields[1:3]
-        alignment = fields[-1]
+        if wide:
+            kind, _, offset, address, _, _, memsz, alignment = program.unpack(entry)
+        else:
+            kind, offset, address, _, _, memsz, _, alignment = program.unpack(entry)
+        if kind == PT_GNU_RELRO and memsz:
+            relros.append((index, address, address + memsz))
+        if kind != PT_LOAD:
+            continue
         if alignment < MIN_ALIGNMENT or alignment & (alignment - 1):
             raise ValueError(f"PT_LOAD[{index}] p_align={alignment} must be a power of two >= {MIN_ALIGNMENT}")
         if (address - offset) % alignment:
             raise ValueError(f"PT_LOAD[{index}] offset and virtual address disagree modulo {alignment}")
-        loads += 1
+        loads.append((address, address + memsz))
     if not loads:
         raise ValueError("ELF has no PT_LOAD segments")
-    return loads
+    if relros:
+        check_relro(loads, relros)
+    return len(loads)
 
 
 def check_apk(path, *, release=False):

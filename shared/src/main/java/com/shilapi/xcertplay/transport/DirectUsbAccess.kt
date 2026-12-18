@@ -2,7 +2,7 @@ package com.shilapi.xcertplay.transport
 
 import android.os.ParcelFileDescriptor
 import android.util.Log
-import com.shilapi.xcertplay.compat.realSdkInt
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -98,7 +98,7 @@ object DirectUsbAccess {
 
     /** Process.waitFor(long, TimeUnit) is API 26+; poll exitValue on older releases. */
     private fun waitForProcess(process: Process, timeoutMillis: Long): Boolean {
-        if (realSdkInt() >= 26) {
+        if (isRealSdkAtLeast(26)) {
             if (!process.waitFor(timeoutMillis, TimeUnit.MILLISECONDS)) {
                 process.destroy()
                 return false

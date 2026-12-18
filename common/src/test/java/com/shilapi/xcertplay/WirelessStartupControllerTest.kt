@@ -25,6 +25,8 @@ import java.util.concurrent.atomic.AtomicInteger
 @Config(sdk = [29], manifest = Config.NONE)
 @LooperMode(LooperMode.Mode.PAUSED)
 class WirelessStartupControllerTest {
+    private val CarPlayController.wireless: Any get() = ReflectionHelpers.getField(this, "wireless")
+
     private val statuses = mutableListOf<CarPlayStatus>()
     private fun controller() = CarPlayController(object : ContextWrapper(RuntimeEnvironment.getApplication()) {
         override fun getApplicationContext(): Context = this
@@ -62,14 +64,14 @@ class WirelessStartupControllerTest {
         }
         try {
             fail(controller, 0, WirelessStartupException(WirelessStartupFailure.FIRST_TCP_TIMEOUT, "timeout"))
-            ReflectionHelpers.getField<AtomicInteger>(controller, "wirelessGeneration").set(1)
-            ReflectionHelpers.setField(controller, "hotspot", hotspot)
-            controller.javaClass.getDeclaredMethod("closeWirelessStack", CarPlayVpnService::class.java, Int::class.javaObjectType)
-                .apply { isAccessible = true }.invoke(controller, null, 0)
+            ReflectionHelpers.getField<AtomicInteger>(controller.wireless, "wirelessGeneration").set(1)
+            ReflectionHelpers.setField(controller.wireless, "hotspot", hotspot)
+            controller.wireless.javaClass.getDeclaredMethod("closeWirelessStack", CarPlayVpnService::class.java, Int::class.javaObjectType)
+                .apply { isAccessible = true }.invoke(controller.wireless, null, 0)
             shadowOf(Looper.getMainLooper()).idle()
             assertTrue(statuses.isEmpty())
             assertEquals(0, closed)
-            assertSame(hotspot, ReflectionHelpers.getField(controller, "hotspot"))
+            assertSame(hotspot, ReflectionHelpers.getField(controller.wireless, "hotspot"))
             fail(controller, 0, IOException("late old failure"))
             shadowOf(Looper.getMainLooper()).idle()
             assertTrue(statuses.isEmpty())

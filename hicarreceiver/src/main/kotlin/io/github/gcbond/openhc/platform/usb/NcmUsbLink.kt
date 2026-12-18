@@ -5,8 +5,10 @@ import android.hardware.usb.UsbDeviceConnection
 import android.hardware.usb.UsbEndpoint
 import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
+import android.os.Build
 import android.os.SystemClock
 import io.github.gcbond.openhc.core.common.MalformedMessageException
+import io.github.gcbond.openhc.platform.hiCarSdkAtLeast
 import io.github.gcbond.openhc.platform.net.NtbOutLayout
 import io.github.gcbond.openhc.platform.net.NtbPort
 import java.io.Closeable
@@ -86,7 +88,7 @@ internal class NcmUsbLink private constructor(
             connection: android.hardware.usb.UsbDeviceConnection,
             iface: android.hardware.usb.UsbInterface,
         ): Boolean {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+            if (hiCarSdkAtLeast(Build.VERSION_CODES.LOLLIPOP)) {
                 return connection.setInterface(iface)
             }
             return try {
@@ -105,7 +107,7 @@ internal class NcmUsbLink private constructor(
          * 低版本按 0 处理（4.x 车机上 NCM 数据口就在备用 0）。
          */
         private fun alternateSettingOf(iface: android.hardware.usb.UsbInterface): Int =
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+            if (hiCarSdkAtLeast(Build.VERSION_CODES.LOLLIPOP)) {
                 iface.alternateSetting
             } else {
                 0

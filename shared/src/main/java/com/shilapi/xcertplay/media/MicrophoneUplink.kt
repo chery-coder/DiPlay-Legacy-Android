@@ -4,7 +4,8 @@ import android.media.AudioFormat as AndroidAudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
-import com.shilapi.xcertplay.compat.realSdkInt
+import androidx.annotation.RequiresApi
+import com.shilapi.xcertplay.compat.isRealSdkAtLeast
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.AudioEffect
 import android.media.audiofx.NoiseSuppressor
@@ -197,7 +198,7 @@ internal class MicrophoneUplink(
 
     private fun createRecorder(source: Int, channelMask: Int, bufferSize: Int): AudioRecord? {
         val recorder = try {
-            if (realSdkInt() >= android.os.Build.VERSION_CODES.M) {
+            if (isRealSdkAtLeast(android.os.Build.VERSION_CODES.M)) {
                 AudioRecord.Builder()
                     .setAudioSource(source)
                     .setAudioFormat(
@@ -327,7 +328,7 @@ internal class MicrophoneUplink(
         try {
             while (running.get()) {
                 stats.reading()
-                val count = if (realSdkInt() >= android.os.Build.VERSION_CODES.M) {
+                val count = if (isRealSdkAtLeast(android.os.Build.VERSION_CODES.M)) {
                     recorder.read(rawBuffer, 0, rawBuffer.size, AudioRecord.READ_BLOCKING)
                 } else {
                     recorder.read(rawBuffer, 0, rawBuffer.size)
@@ -446,7 +447,7 @@ internal class MicrophoneUplink(
         }
     }
 
-    private fun routeType(recorder: AudioRecord): Int? = if (realSdkInt() >= 23)
+    private fun routeType(recorder: AudioRecord): Int? = if (isRealSdkAtLeast(23))
         runCatching { recorder.routedDevice?.type }.getOrNull() else null
 
     /** Capture can continue with the same recorder if the optional native processor stops working. */
@@ -645,7 +646,8 @@ internal class MicrophoneUplink(
  * timestamp when the platform has one, otherwise assumes the newest sample arrived [FALLBACK_LATENCY_NS] ago.
  */
 internal class CaptureClock(private val sampleRate: Int) {
-    private val timestamp = if (realSdkInt() >= android.os.Build.VERSION_CODES.N) android.media.AudioTimestamp() else null
+    // The timestamp type itself is missing on Android 4.2. Keep it out of this class's fields.
+    private val timestamp = if (isRealSdkAtLeast(Build.VERSION_CODES.N)) RecorderTimestamp() else null
     private var samplesRead = 0L
     private var lastReadSamples = 0
     private var lastReadEndNs = 0L
@@ -654,16 +656,23 @@ internal class CaptureClock(private val sampleRate: Int) {
         samplesRead += samples
         lastReadSamples = samples
         val now = System.nanoTime()
-        val ts = timestamp
-        val stamped = if (realSdkInt() >= android.os.Build.VERSION_CODES.N && ts != null) {
-            runCatching {
+        val fallback = now - FALLBACK_LATENCY_NS
+        lastReadEndNs = if (isRealSdkAtLeast(Build.VERSION_CODES.N)) {
+            timestamp?.endNs(recorder, samplesRead, sampleRate, fallback) ?: fallback
+        } else fallback
+    }
+
+    @RequiresApi(Build.VERSION_CODES.N)
+    private class RecorderTimestamp {
+        private val ts = android.media.AudioTimestamp()
+
+        fun endNs(recorder: AudioRecord, samples: Long, sampleRate: Int, fallback: Long): Long {
+            val stamped = runCatching {
                 recorder.getTimestamp(ts, android.media.AudioTimestamp.TIMEBASE_MONOTONIC) == AudioRecord.SUCCESS
             }.getOrDefault(false)
-        } else false
-        lastReadEndNs = if (stamped && ts != null && ts.nanoTime > 0) {
-            ts.nanoTime + (samplesRead - ts.framePosition) * 1_000_000_000L / sampleRate
-        } else {
-            now - FALLBACK_LATENCY_NS
+            return if (stamped && ts.nanoTime > 0) {
+                ts.nanoTime + (samples - ts.framePosition) * 1_000_000_000L / sampleRate
+            } else fallback
         }
     }
 

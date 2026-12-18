@@ -329,14 +329,41 @@ class AudioFocusAutoYieldTest {
         assertEquals(volBeforeClose, volumes(media).size)
     }
 
+    @Test fun customDuckVolumePercentAppliesToFocusAndAnnouncementDuckLive() {
+        var now = 0L
+        val coordinator = coordinator(announcementDuck = true, duckVolumePercent = 45, nowNs = { now })
+        val media = track()
+        coordinator.acquire(media, AudioChannel.MEDIA, attributes)
+
+        coordinator.onAnnouncementFrame(AudioChannel.NAVIGATION)
+        assertEquals(0.45f, volumes(media).last(), 0.001f)
+
+        // Updating the duck ratio live while ducking immediately changes the active track volume.
+        coordinator.setDuckVolumePercent(65)
+        assertEquals(0.65f, volumes(media).last(), 0.001f)
+
+        // System focus duck also honors the updated duck ratio.
+        now = 250_000_000L
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(600))
+        assertEquals(1f, volumes(media).last(), 0.001f)
+
+        coordinator.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+        assertEquals(0.65f, volumes(media).last(), 0.001f)
+
+        coordinator.setDuckVolumePercent(30)
+        assertEquals(0.30f, volumes(media).last(), 0.001f)
+    }
+
     private fun coordinator(
         enabled: Boolean = true,
         autoYield: Boolean = true,
         announcementDuck: Boolean = false,
+        duckVolumePercent: Int = AudioFocusCoordinator.DEFAULT_DUCK_VOLUME_PERCENT,
         nowNs: () -> Long = System::nanoTime
     ) = AudioFocusCoordinator(
         context, enabled, autoYield,
         announcementDuckEnabled = announcementDuck,
+        initialDuckVolumePercent = duckVolumePercent,
         nowNs = nowNs
     ).also(coordinators::add)
 

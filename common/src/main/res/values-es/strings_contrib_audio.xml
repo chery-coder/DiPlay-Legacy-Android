@@ -1,0 +1,11 @@
+<resources>
+    <string name="contrib_audio_home_channel_preview_unavailable">No se puede probar el flujo de audio %1$d de Android en este dispositivo.</string>
+    <string name="contrib_audio_home_choice_summary">%1$s · %2$s</string>
+    <string name="contrib_audio_home_media_channel_label">Flujo de audio multimedia</string>
+    <string name="contrib_audio_home_nav_channel_label">Flujo de audio de navegación</string>
+    <string name="contrib_audio_home_nav_channel_note">El valor 0 selecciona la salida automáticamente. Los valores del 1 al 20 corresponden a los identificadores de los flujos de audio clásicos, incluidas las salidas del fabricante que admita el equipo. Toca un valor para escucharlo. Los cambios se aplican al volver a conectar.</string>
+    <string name="contrib_audio_home_toggle_audio_focus">Foco de audio</string>
+    <string name="contrib_audio_home_toggle_audio_focus_desc">CarPlay solicita el foco de audio para el contenido multimedia. Desactiva esta opción si el sonido desaparece al activarla. Algunos equipos gestionan mal el foco de audio. Los cambios se aplican al volver a conectar.</string>
+    <string name="audio_focus_auto_yield">Silenciar el contenido multimedia al perder temporalmente el foco de audio</string>
+    <string name="audio_focus_auto_yield_desc">Con el foco de audio activado, silencia el contenido multimedia durante las interrupciones de audio de Android, incluidas las llamadas. El sonido se restablece al recuperar el foco. Desactiva esta opción si el equipo no devuelve el foco. Los cambios se aplican al volver a conectar.</string>
+</resources>

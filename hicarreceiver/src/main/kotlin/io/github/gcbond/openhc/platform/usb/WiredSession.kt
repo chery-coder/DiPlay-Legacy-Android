@@ -12,6 +12,8 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
 import android.util.Log
+import io.github.gcbond.openhc.platform.hiCarSdkAtLeast
+import io.github.gcbond.openhc.platform.hiCarSdkInt
 import io.github.gcbond.openhc.platform.net.EthernetEndpoint
 import io.github.gcbond.openhc.platform.net.NcmDataPath
 import io.github.gcbond.openhc.platform.net.TunSpec
@@ -256,7 +258,7 @@ class WiredSession(
         val tunnel = vpnTunnel ?: return
         setState(WiredState.OpeningNetwork)
         val link = try {
-            NcmUsbLink.open(usb, device, Build.VERSION.SDK_INT) { log(it) }
+            NcmUsbLink.open(usb, device, hiCarSdkInt()) { log(it) }
         } catch (e: IOException) {
             return end(WiredEndReason.USB_NETWORK_UNUSABLE, e.message)
         }
@@ -403,7 +405,7 @@ class WiredSession(
         setState(WiredState.Ended(reason, replugRequired = carInfoSent, detail = detail))
         // quitSafely 是 API 18 才有；安卓 4.1 上用 quit()（同样会处理完已投递的消息再退出）。
         thread?.let { t ->
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.JELLY_BEAN_MR2) {
+            if (hiCarSdkAtLeast(Build.VERSION_CODES.JELLY_BEAN_MR2)) {
                 t.quitSafely()
             } else {
                 @Suppress("DEPRECATION")

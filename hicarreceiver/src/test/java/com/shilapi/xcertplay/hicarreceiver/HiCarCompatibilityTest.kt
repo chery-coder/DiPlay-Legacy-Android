@@ -5,6 +5,7 @@
  */
 package com.shilapi.xcertplay.hicarreceiver
 
+import io.github.gcbond.openhc.platform.effectiveHiCarSdk
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -13,6 +14,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HiCarCompatibilityTest {
+
+    @Test
+    fun legacyFirmwareCannotEnableNewerFrameworkCallsByInflatingTheSdk() {
+        assertEquals(17, effectiveHiCarSdk(27, "4.2.2"))
+        assertEquals(18, effectiveHiCarSdk(29, "4.3"))
+        assertEquals(19, effectiveHiCarSdk(33, "4.4.4"))
+        assertEquals(17, effectiveHiCarSdk(17, "4.4.4"))
+        assertEquals(21, effectiveHiCarSdk(21, "5.0"))
+        assertEquals(33, effectiveHiCarSdk(33, "13"))
+        assertEquals(19, effectiveHiCarSdk(19, null))
+    }
 
     @Test
     fun belowApi17DegradesSafelyWithNoModesSupported() {

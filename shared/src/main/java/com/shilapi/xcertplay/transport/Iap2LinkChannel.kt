@@ -1,5 +1,6 @@
 package com.shilapi.xcertplay.transport
 
+import java.io.Closeable
 import java.io.IOException
 import java.util.ArrayDeque
 import kotlin.math.min
@@ -23,7 +24,7 @@ class Iap2LinkChannel private constructor(
     private val onArtwork: (Iap2ArtworkTransfer) -> Unit,
     private val onHandshakeProgress: (String) -> Unit = {},
     private val handshakeProgressMillis: Long = HANDSHAKE_PROGRESS_MILLIS,
-) : AutoCloseable {
+) : Closeable {
     private data class Command(val sessionId: Int, val payload: ByteArray)
 
     private val lock = Object()
