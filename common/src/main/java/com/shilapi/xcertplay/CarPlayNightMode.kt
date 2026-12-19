@@ -35,12 +35,47 @@ internal interface NightTimeSource {
 }
 
 internal object SystemNightTimeSource : NightTimeSource {
-    override fun snapshot(): NightTimeSnapshot = Calendar.getInstance().let {
+    override fun snapshot(): NightTimeSnapshot = Calendar.getInstance().apply {
+        timeInMillis = com.shilapi.xcertplay.airplay.TrustedWallClock.currentTimeMillis()
+    }.let {
         // Appearance and the next tick must use the same instant across a minute boundary.
         NightTimeSnapshot(
             it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE),
             60_000L - it.get(Calendar.SECOND) * 1_000L - it.get(Calendar.MILLISECOND),
         )
+    }
+}
+
+/**
+ * Process-wide observation of CarPlay's latest resolved day/night state so DiPlay's own screens
+ * can follow CarPlay day/night mode (including live ambient-light transitions in CarPlayHostActivity).
+ */
+internal object CarPlayNightState {
+    @Volatile var lastKnownNight: Boolean? = null
+        private set
+    private val listeners = java.util.concurrent.CopyOnWriteArrayList<(Boolean) -> Unit>()
+
+    fun update(night: Boolean) {
+        val changed = lastKnownNight != night
+        lastKnownNight = night
+        if (changed) {
+            for (listener in listeners) {
+                runCatching { listener(night) }
+            }
+        }
+    }
+
+    fun addListener(listener: (Boolean) -> Unit) {
+        listeners.addIfAbsent(listener)
+    }
+
+    fun removeListener(listener: (Boolean) -> Unit) {
+        listeners.remove(listener)
+    }
+
+    fun resetForTests() {
+        lastKnownNight = null
+        listeners.clear()
     }
 }
 
@@ -134,6 +169,11 @@ internal class CarPlayNightModeController(
             (!light.available || (resumed && !listening))
         val amapFallback = mode == CarPlayNightMode.AMAP && amap.lastKnownNight == null
         if (mode == CarPlayNightMode.SYSTEM || ambientFallback || amapFallback) applyNight(night)
+    }
+
+    /** Re-evaluates schedule mode immediately when trusted external time arrives (e.g. AirPlay NTP / GPS). */
+    fun refreshSchedule() {
+        if (mode == CarPlayNightMode.SCHEDULE) applySchedule()
     }
 
     private fun applyMode() {

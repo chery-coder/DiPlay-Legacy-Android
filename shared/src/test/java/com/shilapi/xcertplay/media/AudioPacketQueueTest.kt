@@ -8,7 +8,7 @@ import kotlin.concurrent.thread
 
 class AudioPacketQueueTest {
     @Test fun lowLatencyAndNormalStreamsKeepBurstsAtTheirOwnLimit() {
-        for ((buffer, budgetMs) in listOf(100 to 600, 300 to 600, 500 to 600, 1000 to 600)) {
+        for ((buffer, budgetMs) in listOf(100 to 500, 300 to 600, 500 to 600, 1000 to 600)) {
             val trims = mutableListOf<Long>()
             val queue = AudioPacketQueue(48_000, buffer) { trims += it }
             val first = byteArrayOf(1)
@@ -72,15 +72,30 @@ class AudioPacketQueueTest {
         }
     }
 
+    @Test fun lowLatencyPresetTrimsOversizedStartupPreRollAbove500ms() {
+        val trims = mutableListOf<Long>()
+        val queue = AudioPacketQueue(48_000, MediaAudioBuffer.LOW_LATENCY_MILLIS) { trims += it }
+        // 36 packets (~768 ms initial iPhone pre-roll) queued before first decode trims down to <= 500 ms.
+        for (i in 0 until 36) {
+            queue.offer(byteArrayOf(i.toByte()), i * 1024)
+        }
+        assertEquals(listOf(500L), trims)
+        assertTrue(queue.dropped > 0)
+        val firstRemaining = queue.poll(0)!!.sample
+        val lastSample = 35 * 1024
+        val spanMs = (lastSample - firstRemaining).toLong() * 1_000L / 48_000L
+        assertTrue("Expected trimmed startup span <= 500 ms, got $spanMs", spanMs <= 500L)
+    }
+
     @Test fun signedTimestampWrapPreservesTheRtpInterval() {
         val queue = AudioPacketQueue(1_000, 100) {}
         queue.offer(byteArrayOf(), Int.MAX_VALUE - 49)
-        queue.offer(byteArrayOf(), Int.MIN_VALUE + 550)
+        queue.offer(byteArrayOf(), Int.MIN_VALUE + 450)
         assertEquals(2, queue.size)
-        queue.offer(byteArrayOf(), Int.MIN_VALUE + 551)
+        queue.offer(byteArrayOf(), Int.MIN_VALUE + 451)
         assertEquals(1, queue.dropped)
-        assertEquals(Int.MIN_VALUE + 550, queue.poll(0)?.sample)
-        assertEquals(Int.MIN_VALUE + 551, queue.poll(0)?.sample)
+        assertEquals(Int.MIN_VALUE + 450, queue.poll(0)?.sample)
+        assertEquals(Int.MIN_VALUE + 451, queue.poll(0)?.sample)
     }
 
     @Test fun waitingAudioWorkerIsInterruptibleAtShutdown() {

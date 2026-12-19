@@ -1,3 +1,9 @@
+# DiPlay 0.4.20 — 2026-12-20
+
+- Further reduce wireless CarPlay `100 ms` low-latency music delay on legacy Android 4.x–6.0 AudioFlinger head units: use a compact `200 ms` `AudioTrack` ring buffer (`100 ms` start + `100 ms` headroom, down from `500 ms`) to eliminate ~300 ms of AudioFlinger startup pre-fill and cut blocking write cycles from ~254 ms to ~100 ms, while setting `LOW_LATENCY_SYNC_BACKLOG_MS = 500 ms` to preserve full `384–418 ms` wireless bursts with zero steady-state drops and trim oversized (~750 ms) startup pre-roll.
+- Add **Follow CarPlay day/night** (`AppThemeMode.CARPLAY`) to **Settings → Display → DiPlay theme** across all 7 locales so DiPlay's home, settings, waiting screen, side panel, onboarding, and overlay menu mirror CarPlay's day/night mode live (including schedule, ambient light, Amap Auto, day, night, and system modes).
+- Add `TrustedWallClock` fallback anchored to AirPlay NTP (`NtpClock`) and GPS (`Location.time`) UTC timestamps when an offline head unit's RTC resets to an invalid old epoch (such as `2010-01-01 08:00`), immediately refreshing scheduled CarPlay and DiPlay day/night switching as soon as valid external time arrives.
+
 # DiPlay 0.4.19 — 2026-12-18
 
 - Fix severe rhythmic stuttering on wireless CarPlay (`type=102` AAC-LC) when using the `100 ms` low-latency music buffer preset: raise `MediaAudioBuffer.LOW_LATENCY_SYNC_BACKLOG_MS` to `600 ms` so `AudioPacketQueue` no longer slices 4–6 packets off every 18-packet (`384–418 ms`) wireless burst, and keep media `AudioTrack` ring capacity at least `500 ms` (`MIN_MEDIA_TRACK_BUFFER_MILLIS`) while preserving the `100 ms` start threshold.

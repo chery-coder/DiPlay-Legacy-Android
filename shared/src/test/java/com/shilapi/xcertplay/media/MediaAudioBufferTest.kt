@@ -39,16 +39,20 @@ class MediaAudioBufferTest {
     }
 
     @Test
-    fun `low latency preset shrinks start buffer while keeping burst capacity and backlog ceiling`() {
+    fun `low latency preset uses compact track buffer while keeping wireless burst backlog ceiling`() {
         val plan = MediaAudioBuffer.plan(true, 48_000, 2, minBufferBytes = 7_680, mediaMillis = 100)
         assertEquals(19_200, plan.startBytes)
-        // Ring capacity stays at least 500 ms (96 000 B at 48 kHz stereo) so a single ~384 ms
-        // wireless AAC-LC burst fits without blocking AudioTrack.write().
-        assertEquals(96_000, plan.trackBufferBytes)
-        assertEquals(MediaAudioBuffer.DEFAULT_SYNC_BACKLOG_MS, MediaAudioBuffer.LOW_LATENCY_SYNC_BACKLOG_MS)
+        // Compact 200 ms ring buffer (38 400 B at 48 kHz stereo) avoids legacy AudioFlinger
+        // ~500 ms startup pre-fill while AudioPacketQueue absorbs ~384–418 ms wireless bursts.
+        assertEquals(38_400, plan.trackBufferBytes)
+        assertEquals(500L, MediaAudioBuffer.LOW_LATENCY_SYNC_BACKLOG_MS)
         assertEquals(MediaAudioBuffer.LOW_LATENCY_SYNC_BACKLOG_MS, MediaAudioBuffer.syncBacklogLimitMillis(100))
         assertEquals(MediaAudioBuffer.DEFAULT_SYNC_BACKLOG_MS, MediaAudioBuffer.syncBacklogLimitMillis(300))
         assertEquals(MediaAudioBuffer.DEFAULT_SYNC_BACKLOG_MS, MediaAudioBuffer.syncBacklogLimitMillis(1000))
+        // Default 300 ms preset keeps 500 ms track buffer unchanged.
+        val defaultPlan = MediaAudioBuffer.plan(true, 48_000, 2, minBufferBytes = 7_680, mediaMillis = 300)
+        assertEquals(57_600, defaultPlan.startBytes)
+        assertEquals(96_000, defaultPlan.trackBufferBytes)
     }
 
     @Test

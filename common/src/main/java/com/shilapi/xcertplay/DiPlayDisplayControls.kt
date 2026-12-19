@@ -266,6 +266,7 @@ internal fun DiPlayActivity.scheduleTimeControl(parent: LinearLayout, start: Boo
                     else current.copy(endMinute = updatedMinute)
                 AirPlayPersistence.saveCarPlayNightSchedule(this, updated)
                 control.text = labelFor(updatedMinute)
+                if (AirPlayPersistence.loadAppThemeMode(this) == AppThemeMode.CARPLAY) render()
             }
         }, selected / 60, selected % 60, true).show()
     }

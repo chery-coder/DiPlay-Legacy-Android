@@ -773,6 +773,7 @@
     <string name="settings_app_theme">介面主題</string>
     <string name="settings_app_theme_description">DiPlay 自身介面的主題。依照系統選項使用車機的日間/夜間模式。</string>
     <string name="settings_app_theme_system">依照 Android 系統</string>
+    <string name="settings_app_theme_carplay">依照 CarPlay 日夜模式</string>
     <string name="settings_app_theme_dark">固定深色</string>
     <string name="settings_app_theme_light">固定淺色</string>
     <string name="settings_app_theme_amap">依照高德地圖車機版</string>

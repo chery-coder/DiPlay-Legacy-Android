@@ -810,6 +810,7 @@
     <string name="settings_app_theme">DiPlay theme</string>
     <string name="settings_app_theme_description">Theme for the DiPlay screens. The system option follows the head unit day/night mode.</string>
     <string name="settings_app_theme_system">Follow Android system</string>
+    <string name="settings_app_theme_carplay">Follow CarPlay day/night</string>
     <string name="settings_app_theme_dark">Always dark</string>
     <string name="settings_app_theme_light">Always light</string>
     <string name="settings_app_theme_amap">Follow Amap Auto</string>

@@ -135,6 +135,9 @@ class NtpClock(private val bindReference: InetAddress? = null) : Closeable {
         val t1 = readNtp(response, NTP_ORIGINATE_OFFSET)
         val t2 = readNtp(response, NTP_RECEIVE_OFFSET)
         val t3 = readNtp(response, NTP_TRANSMIT_OFFSET)
+        // If the phone's NTP transmit stamp carries a plausible UTC epoch (>= 2020), anchor it
+        // for offline head units whose system clock resets to 2010-01-01 08:00 on boot.
+        TrustedWallClock.recordExternalEpochMillis(ntpToUnixMillis(t3), "airplay-ntp")
 
         synchronized(clockLock) {
             val pending = pendingT1
@@ -231,6 +234,12 @@ private fun ntpBytes(value: BigInteger): ByteArray {
 
 private fun readNtp(value: ByteArray, offset: Int): BigInteger =
     BigInteger(1, value.copyOfRange(offset, offset + 8))
+
+internal fun ntpToUnixMillis(ntp64: BigInteger): Long {
+    val wholeUnixSeconds = ntp64.shiftRight(32).toLong() - NTP_EPOCH_OFFSET
+    val fractionMillis = (ntp64.and(BigInteger.valueOf(0xffff_ffffL)).toLong() * 1_000L) ushr 32
+    return wholeUnixSeconds * 1_000L + fractionMillis
+}
 
 private fun writeU16Be(target: ByteArray, offset: Int, value: Int) {
     target[offset] = ((value ushr 8) and 0xff).toByte()

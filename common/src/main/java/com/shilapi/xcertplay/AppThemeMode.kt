@@ -3,6 +3,7 @@ package com.shilapi.xcertplay
 /** DiPlay's own UI theme mode. Stable preference values; never persist enum ordinals. */
 enum class AppThemeMode(val key: String) {
     SYSTEM("system"),
+    CARPLAY("carplay"),
     DARK("dark"),
     LIGHT("light"),
     AMAP("amap");
@@ -15,22 +16,71 @@ enum class AppThemeMode(val key: String) {
 /**
  * Resolves whether DiPlay's own UI renders dark. SYSTEM follows the head unit's reported
  * night state; when the unit reports undefined, the previously applied theme is kept
- * instead of flipping (see [nightModeOrNull]). DARK and LIGHT ignore the system state.
- * AMAP follows the last Amap Auto day/night broadcast, falling back to system/previous state
- * until the first broadcast arrives.
+ * instead of flipping (see [nightModeOrNull]). CARPLAY mirrors CarPlay's day/night mode.
+ * DARK and LIGHT ignore the system state. AMAP follows the last Amap Auto day/night broadcast,
+ * falling back to system/previous state until the first broadcast arrives.
  */
 internal fun resolveAppNight(
     mode: AppThemeMode,
     systemNight: Boolean?,
     fallbackNight: Boolean,
     amapNight: Boolean? = AmapDayNightObserver.lastKnownNight,
+    carPlayNight: Boolean? = null,
 ): Boolean =
     when (mode) {
         AppThemeMode.SYSTEM -> systemNight ?: fallbackNight
+        AppThemeMode.CARPLAY -> carPlayNight ?: systemNight ?: fallbackNight
         AppThemeMode.DARK -> true
         AppThemeMode.LIGHT -> false
         AppThemeMode.AMAP -> amapNight ?: systemNight ?: fallbackNight
     }
+
+/** Resolves CarPlay's current day/night polarity for DiPlay UI surfaces following CarPlay mode. */
+internal fun resolveCarPlayNightForApp(
+    carPlayMode: CarPlayNightMode,
+    rawSystemNight: Boolean?,
+    fallbackNight: Boolean,
+    schedule: CarPlayNightSchedule,
+    minuteOfDay: Int = currentMinuteOfDay(),
+    amapNight: Boolean? = AmapDayNightObserver.lastKnownNight,
+    liveCarPlayNight: Boolean? = CarPlayNightState.lastKnownNight,
+): Boolean = when (carPlayMode) {
+    CarPlayNightMode.DAY -> false
+    CarPlayNightMode.NIGHT -> true
+    CarPlayNightMode.SCHEDULE -> schedule.isNight(minuteOfDay)
+    CarPlayNightMode.AMAP -> amapNight ?: rawSystemNight ?: fallbackNight
+    CarPlayNightMode.AMBIENT -> liveCarPlayNight ?: rawSystemNight ?: fallbackNight
+    CarPlayNightMode.SYSTEM -> rawSystemNight ?: fallbackNight
+}
+
+/** Single entry point for resolving DiPlay's own UI night mode from persisted preferences. */
+internal fun resolveAppNightForContext(
+    context: android.content.Context,
+    uiMode: Int = context.resources.configuration.uiMode,
+    fallbackNight: Boolean = true,
+): Boolean {
+    val rawSystemNight = nightModeOrNull(uiMode)
+    val appMode = AirPlayPersistence.loadAppThemeMode(context)
+    val effectiveSystem = effectiveSystemNight(
+        rawSystemNight,
+        AirPlayPersistence.loadAppThemeTimeWindow(context),
+        window = AirPlayPersistence.loadAppThemeNightWindow(context),
+    )
+    val carPlayNight = if (appMode == AppThemeMode.CARPLAY) {
+        resolveCarPlayNightForApp(
+            carPlayMode = AirPlayPersistence.loadCarPlayNightMode(context),
+            rawSystemNight = rawSystemNight,
+            fallbackNight = fallbackNight,
+            schedule = AirPlayPersistence.loadCarPlayNightSchedule(context),
+        )
+    } else null
+    return resolveAppNight(
+        mode = appMode,
+        systemNight = effectiveSystem,
+        fallbackNight = fallbackNight,
+        carPlayNight = carPlayNight,
+    )
+}
 
 /** Default local-time night window for the app-theme fallback, in minutes after midnight. */
 internal const val APP_THEME_TIME_WINDOW_NIGHT_START_MINUTES = 18 * 60 + 30
@@ -65,7 +115,9 @@ internal fun isNightByTimeWindow(
 ): Boolean = window.isNight(minuteOfDay)
 
 internal fun currentMinuteOfDay(): Int {
-    val calendar = java.util.Calendar.getInstance()
+    val calendar = java.util.Calendar.getInstance().apply {
+        timeInMillis = com.shilapi.xcertplay.airplay.TrustedWallClock.currentTimeMillis()
+    }
     return calendar.get(java.util.Calendar.HOUR_OF_DAY) * 60 +
         calendar.get(java.util.Calendar.MINUTE)
 }

@@ -117,14 +117,9 @@ enum class SettingsTheme(
             isOverlay: Boolean = false,
             fallbackNight: Boolean = true,
         ): SettingsTheme {
-            val night = com.shilapi.xcertplay.resolveAppNight(
-                com.shilapi.xcertplay.AirPlayPersistence.loadAppThemeMode(context),
-                com.shilapi.xcertplay.effectiveSystemNight(
-                    com.shilapi.xcertplay.nightModeOrNull(context.resources.configuration.uiMode),
-                    com.shilapi.xcertplay.AirPlayPersistence.loadAppThemeTimeWindow(context),
-                    window = com.shilapi.xcertplay.AirPlayPersistence.loadAppThemeNightWindow(context),
-                ),
-                fallbackNight,
+            val night = com.shilapi.xcertplay.resolveAppNightForContext(
+                context = context,
+                fallbackNight = fallbackNight,
             )
             return forSurface(isOverlay = isOverlay, night = night)
         }

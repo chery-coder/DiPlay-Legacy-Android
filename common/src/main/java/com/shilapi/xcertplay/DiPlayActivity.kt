@@ -466,16 +466,9 @@ class DiPlayActivity : ComponentActivity() {
         // Some head units change uiMode without delivering onConfigurationChanged:
         // re-render when the resolved app theme changed while this activity was away.
         val lastAppNight = appliedAppNight
-        if (lastAppNight != null && resolveAppNight(
-                AirPlayPersistence.loadAppThemeMode(this),
-                effectiveSystemNight(
-                    nightModeOrNull(resources.configuration.uiMode),
-                    AirPlayPersistence.loadAppThemeTimeWindow(this),
-                    window = AirPlayPersistence.loadAppThemeNightWindow(this),
-                ),
-                lastAppNight,
-            ) != lastAppNight
-        ) render()
+        if (lastAppNight != null && resolveAppNightForContext(this, fallbackNight = lastAppNight) != lastAppNight) {
+            render()
+        }
         if (Build.VERSION.SDK_INT < 33 && AppLocale.preference(this) != languagePreferenceAtCreate) {
             recreate()
             return
@@ -570,58 +563,74 @@ class DiPlayActivity : ComponentActivity() {
      */
     private var activityResumed = false
     private var amapAppThemeListening = false
+    private var carPlayThemeSyncListening = false
     private val amapAppThemeListener: (Boolean) -> Unit = {
-        if (!isDestroyed && !isFinishing && AirPlayPersistence.loadAppThemeMode(this) == AppThemeMode.AMAP) {
-            val next = resolveAppNight(
-                AppThemeMode.AMAP,
-                effectiveSystemNight(
-                    nightModeOrNull(resources.configuration.uiMode),
-                    AirPlayPersistence.loadAppThemeTimeWindow(this),
-                    window = AirPlayPersistence.loadAppThemeNightWindow(this),
-                ),
-                appliedAppNight ?: true,
-            )
-            if (next != appliedAppNight) render()
-        }
+        if (!isDestroyed && !isFinishing) refreshResolvedAppThemeIfChanged()
+    }
+    private val carPlayNightAppThemeListener: (Boolean) -> Unit = {
+        handler.post { if (!isDestroyed && !isFinishing) refreshResolvedAppThemeIfChanged() }
+    }
+    private val trustedWallClockThemeListener: () -> Unit = {
+        handler.post { if (!isDestroyed && !isFinishing) refreshResolvedAppThemeIfChanged() }
+    }
+
+    private fun refreshResolvedAppThemeIfChanged() {
+        val next = resolveAppNightForContext(this, fallbackNight = appliedAppNight ?: true)
+        if (next != appliedAppNight) render() else scheduleAppThemeBoundaryCheck()
     }
 
     private fun syncAmapAppThemeListener() {
-        val want = activityResumed && AirPlayPersistence.loadAppThemeMode(this) == AppThemeMode.AMAP
-        if (want && !amapAppThemeListening) {
+        val appMode = AirPlayPersistence.loadAppThemeMode(this)
+        val carPlayMode = AirPlayPersistence.loadCarPlayNightMode(this)
+        val wantAmap = activityResumed &&
+            (appMode == AppThemeMode.AMAP || (appMode == AppThemeMode.CARPLAY && carPlayMode == CarPlayNightMode.AMAP))
+        if (wantAmap && !amapAppThemeListening) {
             amapAppThemeListening = AmapDayNightObserver.acquire(this, amapAppThemeListener)
-        } else if (!want && amapAppThemeListening) {
+        } else if (!wantAmap && amapAppThemeListening) {
             AmapDayNightObserver.release(amapAppThemeListener)
             amapAppThemeListening = false
+        }
+        val wantExternalSync = activityResumed && (
+            appMode == AppThemeMode.CARPLAY ||
+                (appMode == AppThemeMode.SYSTEM && AirPlayPersistence.loadAppThemeTimeWindow(this))
+            )
+        if (wantExternalSync && !carPlayThemeSyncListening) {
+            CarPlayNightState.addListener(carPlayNightAppThemeListener)
+            com.shilapi.xcertplay.airplay.TrustedWallClock.addListener(trustedWallClockThemeListener)
+            carPlayThemeSyncListening = true
+        } else if (!wantExternalSync && carPlayThemeSyncListening) {
+            CarPlayNightState.removeListener(carPlayNightAppThemeListener)
+            com.shilapi.xcertplay.airplay.TrustedWallClock.removeListener(trustedWallClockThemeListener)
+            carPlayThemeSyncListening = false
         }
     }
 
     private val appThemeBoundaryCheck = Runnable {
         if (isDestroyed || isFinishing) return@Runnable
-        val next = resolveAppNight(
-            AirPlayPersistence.loadAppThemeMode(this),
-            effectiveSystemNight(
-                nightModeOrNull(resources.configuration.uiMode),
-                AirPlayPersistence.loadAppThemeTimeWindow(this),
-                window = AirPlayPersistence.loadAppThemeNightWindow(this),
-            ),
-            appliedAppNight ?: true,
-        )
-        if (next != appliedAppNight) render() else scheduleAppThemeBoundaryCheck()
+        refreshResolvedAppThemeIfChanged()
     }
 
     /**
-     * Arms [appThemeBoundaryCheck] only when the time window can actually
-     * decide the theme: Follow-system mode with the window enabled. The
-     * reported state is deliberately not consulted: with the window on,
-     * the clock wins even on units that report a stuck night state, so
-     * the timer must fire at the boundaries regardless of the report.
+     * Arms [appThemeBoundaryCheck] whenever a time window can decide the theme: either
+     * Follow-system mode with the app time window enabled, or Follow-CarPlay mode while
+     * CarPlay itself is set to scheduled switching.
      */
     private fun scheduleAppThemeBoundaryCheck() {
         handler.removeCallbacks(appThemeBoundaryCheck)
-        if (AirPlayPersistence.loadAppThemeMode(this) != AppThemeMode.SYSTEM ||
-            !AirPlayPersistence.loadAppThemeTimeWindow(this)
-        ) return
-        val calendar = java.util.Calendar.getInstance()
+        val appMode = AirPlayPersistence.loadAppThemeMode(this)
+        val activeWindow = when {
+            appMode == AppThemeMode.SYSTEM && AirPlayPersistence.loadAppThemeTimeWindow(this) ->
+                AirPlayPersistence.loadAppThemeNightWindow(this)
+            appMode == AppThemeMode.CARPLAY &&
+                AirPlayPersistence.loadCarPlayNightMode(this) == CarPlayNightMode.SCHEDULE -> {
+                val schedule = AirPlayPersistence.loadCarPlayNightSchedule(this)
+                AppThemeNightWindow(schedule.startMinute, schedule.endMinute)
+            }
+            else -> null
+        } ?: return
+        val calendar = java.util.Calendar.getInstance().apply {
+            timeInMillis = com.shilapi.xcertplay.airplay.TrustedWallClock.currentTimeMillis()
+        }
         handler.postDelayed(
             appThemeBoundaryCheck,
             millisUntilNextThemeBoundary(
@@ -629,7 +638,7 @@ class DiPlayActivity : ComponentActivity() {
                     calendar.get(java.util.Calendar.MINUTE),
                 calendar.get(java.util.Calendar.SECOND),
                 calendar.get(java.util.Calendar.MILLISECOND),
-                AirPlayPersistence.loadAppThemeNightWindow(this),
+                activeWindow,
             ),
         )
     }
@@ -640,15 +649,7 @@ class DiPlayActivity : ComponentActivity() {
         // Resolve the app theme before rebuilding: every color below reads appTheme.
         appTheme = SettingsTheme.forSurface(
             isOverlay = false,
-            night = resolveAppNight(
-                AirPlayPersistence.loadAppThemeMode(this),
-                effectiveSystemNight(
-                    nightModeOrNull(resources.configuration.uiMode),
-                    AirPlayPersistence.loadAppThemeTimeWindow(this),
-                    window = AirPlayPersistence.loadAppThemeNightWindow(this),
-                ),
-                appliedAppNight ?: true,
-            ),
+            night = resolveAppNightForContext(this, fallbackNight = appliedAppNight ?: true),
         )
         appliedAppNight = appTheme.night
         syncAmapAppThemeListener()

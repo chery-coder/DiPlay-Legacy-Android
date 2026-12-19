@@ -6,6 +6,7 @@ import org.junit.Test
 class AppThemeModeTest {
     @Test fun fromKeyMapsStableValuesAndDefaultsToSystem() {
         assertEquals(AppThemeMode.SYSTEM, AppThemeMode.fromKey("system"))
+        assertEquals(AppThemeMode.CARPLAY, AppThemeMode.fromKey("carplay"))
         assertEquals(AppThemeMode.DARK, AppThemeMode.fromKey("dark"))
         assertEquals(AppThemeMode.LIGHT, AppThemeMode.fromKey("light"))
         assertEquals(AppThemeMode.AMAP, AppThemeMode.fromKey("amap"))
@@ -110,6 +111,22 @@ class AppThemeModeTest {
         assertEquals(41_401_000L, millisUntilNextThemeBoundary(1110, 0, 0))
         assertEquals(2_000L, millisUntilNextThemeBoundary(359, 59, 0))
         assertEquals(21_602_000L, millisUntilNextThemeBoundary(1439, 59, 0))
+    }
+
+    @Test fun carPlayModeFollowsCarPlayNightStateAndFallsBackCleanly() {
+        assertEquals(true, resolveAppNight(AppThemeMode.CARPLAY, systemNight = false, fallbackNight = false, carPlayNight = true))
+        assertEquals(false, resolveAppNight(AppThemeMode.CARPLAY, systemNight = true, fallbackNight = true, carPlayNight = false))
+        assertEquals(true, resolveAppNight(AppThemeMode.CARPLAY, systemNight = true, fallbackNight = false, carPlayNight = null))
+        assertEquals(false, resolveAppNight(AppThemeMode.CARPLAY, systemNight = null, fallbackNight = false, carPlayNight = null))
+
+        val schedule = CarPlayNightSchedule(startMinute = 18 * 60, endMinute = 6 * 60)
+        assertEquals(false, resolveCarPlayNightForApp(CarPlayNightMode.DAY, rawSystemNight = true, fallbackNight = true, schedule = schedule, minuteOfDay = 0))
+        assertEquals(true, resolveCarPlayNightForApp(CarPlayNightMode.NIGHT, rawSystemNight = false, fallbackNight = false, schedule = schedule, minuteOfDay = 12 * 60))
+        assertEquals(true, resolveCarPlayNightForApp(CarPlayNightMode.SCHEDULE, rawSystemNight = false, fallbackNight = false, schedule = schedule, minuteOfDay = 38))
+        assertEquals(false, resolveCarPlayNightForApp(CarPlayNightMode.SCHEDULE, rawSystemNight = true, fallbackNight = true, schedule = schedule, minuteOfDay = 8 * 60 + 30))
+        assertEquals(true, resolveCarPlayNightForApp(CarPlayNightMode.AMAP, rawSystemNight = false, fallbackNight = false, schedule = schedule, amapNight = true))
+        assertEquals(true, resolveCarPlayNightForApp(CarPlayNightMode.AMBIENT, rawSystemNight = false, fallbackNight = false, schedule = schedule, liveCarPlayNight = true))
+        assertEquals(false, resolveCarPlayNightForApp(CarPlayNightMode.SYSTEM, rawSystemNight = false, fallbackNight = true, schedule = schedule))
     }
 
     @Test fun timeWindowDefaultsOnForLegacyAndroidWithoutSystemDarkMode() {

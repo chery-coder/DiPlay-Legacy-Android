@@ -19,15 +19,7 @@ import com.shilapi.xcertplay.host.R
 import com.shilapi.xcertplay.settings.SettingsTheme
 
 internal fun DiPlayActivity.showOnboardingDialog() {
-    val night = resolveAppNight(
-        AirPlayPersistence.loadAppThemeMode(this),
-        effectiveSystemNight(
-            nightModeOrNull(resources.configuration.uiMode),
-            AirPlayPersistence.loadAppThemeTimeWindow(this),
-            window = AirPlayPersistence.loadAppThemeNightWindow(this),
-        ),
-        appliedAppNight ?: true,
-    )
+    val night = resolveAppNightForContext(this, fallbackNight = appliedAppNight ?: true)
     appTheme = SettingsTheme.forSurface(isOverlay = false, night = night)
     appliedAppNight = appTheme.night
 

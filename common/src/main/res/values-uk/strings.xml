@@ -770,6 +770,7 @@
     <string name="settings_app_theme">Тема DiPlay</string>
     <string name="settings_app_theme_description">Тема власних екранів DiPlay. Системний варіант повторює денний/нічний режим головного пристрою.</string>
     <string name="settings_app_theme_system">Як у системі Android</string>
+    <string name="settings_app_theme_carplay">Як режим день/ніч CarPlay</string>
     <string name="settings_app_theme_dark">Завжди темна</string>
     <string name="settings_app_theme_light">Завжди світла</string>
     <string name="settings_app_theme_amap">Як в Amap Auto</string>

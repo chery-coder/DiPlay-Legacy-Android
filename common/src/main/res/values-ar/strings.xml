@@ -770,6 +770,7 @@
     <string name="settings_app_theme">مظهر DiPlay</string>
     <string name="settings_app_theme_description">سمة شاشات DiPlay الخاصة. يتبع خيار النظام وضع النهار والليل في الجهاز.</string>
     <string name="settings_app_theme_system">اتباع نظام Android</string>
+    <string name="settings_app_theme_carplay">اتباع وضع النهار/الليل في CarPlay</string>
     <string name="settings_app_theme_dark">داكن دائمًا</string>
     <string name="settings_app_theme_light">فاتح دائمًا</string>
     <string name="settings_app_theme_amap">اتباع Amap Auto</string>

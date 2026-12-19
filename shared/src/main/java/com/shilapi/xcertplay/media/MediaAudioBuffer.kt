@@ -11,16 +11,19 @@ object MediaAudioBuffer {
     val presets = listOf(LOW_LATENCY_MILLIS, DEFAULT_MILLIS, 500, 1000)
 
     private const val HEADROOM_MILLIS = 200 // room above the start level so bursts after a gap fit
-    // Wireless CarPlay (type=102 AAC-LC) delivers media in ~384 ms (48 kHz) / ~418 ms (44.1 kHz)
-    // 18-packet bursts. Keep the media AudioTrack ring buffer large enough to absorb a full burst
-    // even when the driver selects the 100 ms low-latency start threshold.
-    const val MIN_MEDIA_TRACK_BUFFER_MILLIS = 500
+    // For the 100 ms low-latency preset, keep the AudioTrack ring buffer compact (200 ms) instead
+    // of 500 ms: on legacy Android 6.0 / AudioFlinger head units, a 500 ms track delays hardware
+    // start by ~500 ms and blocks write() in ~250 ms chunks, locking in ~400 ms of standing
+    // latency even when startBytes is 100 ms. Wireless 384–418 ms bursts are safely absorbed by
+    // AudioPacketQueue (500 ms backlog cap) and drained into the 200 ms track without dropping.
+    private const val LOW_LATENCY_HEADROOM_MILLIS = 100
     private const val MIN_TRACK_BUFFER_BYTES = 16 * 1024
     private const val MIN_START_BUFFER_BYTES = 4 * 1024
     const val DEFAULT_SYNC_BACKLOG_MS = 600L
-    // Must strictly exceed a wireless type=102 burst (~384-418 ms) plus startup jitter, otherwise
-    // AudioPacketQueue slices packets off every single burst and causes rhythmic audio dropouts.
-    const val LOW_LATENCY_SYNC_BACKLOG_MS = DEFAULT_SYNC_BACKLOG_MS
+    // Strictly exceeds a wireless type=102 18-packet burst (~384 ms @ 48 kHz / ~418 ms @ 44.1 kHz)
+    // plus jitter so steady-state packets never drop, while trimming oversized (~750 ms) initial
+    // startup pre-roll that would otherwise lock in a permanent standing latency floor.
+    const val LOW_LATENCY_SYNC_BACKLOG_MS = 500L
 
     fun sanitize(millis: Int): Int = millis.takeIf { it in presets } ?: DEFAULT_MILLIS
 
@@ -40,8 +43,8 @@ object MediaAudioBuffer {
         val sanitized = sanitize(mediaMillis)
         val bytesPerSecond = sampleRate.toLong() * channels.coerceIn(1, 2) * 2
         val start = (bytesPerSecond * sanitized / 1000).toInt()
-        val capacityMillis = maxOf(sanitized + HEADROOM_MILLIS, MIN_MEDIA_TRACK_BUFFER_MILLIS)
-        val capacity = (bytesPerSecond * capacityMillis / 1000).toInt()
+        val headroom = if (sanitized <= LOW_LATENCY_MILLIS) LOW_LATENCY_HEADROOM_MILLIS else HEADROOM_MILLIS
+        val capacity = (bytesPerSecond * (sanitized + headroom) / 1000).toInt()
         return Plan(
             trackBufferBytes = maxOf(capacity, lowLatency.trackBufferBytes),
             startBytes = maxOf(start, lowLatency.startBytes),

@@ -341,6 +341,7 @@ internal fun DiPlayActivity.nightModeLabels() = CarPlayNightMode.entries.map { m
 internal fun DiPlayActivity.appThemeLabels() = AppThemeMode.entries.map { mode ->
     getString(when (mode) {
         AppThemeMode.SYSTEM -> R.string.settings_app_theme_system
+        AppThemeMode.CARPLAY -> R.string.settings_app_theme_carplay
         AppThemeMode.DARK -> R.string.settings_app_theme_dark
         AppThemeMode.LIGHT -> R.string.settings_app_theme_light
         AppThemeMode.AMAP -> R.string.settings_app_theme_amap
@@ -352,6 +353,7 @@ internal fun DiPlayActivity.appearanceControl(parent: LinearLayout) {
     choice(parent, getString(R.string.carplay_night_mode), nightModeLabels(),
         modes.indexOf(AirPlayPersistence.loadCarPlayNightMode(this)), reconnects = false) { index ->
         AirPlayPersistence.saveCarPlayNightMode(this, modes[index])
+        if (AirPlayPersistence.loadAppThemeMode(this) == AppThemeMode.CARPLAY) render()
     }
 }
 

@@ -45,6 +45,7 @@ class AndroidCarPlayLocationProvider(
         override fun onLocationChanged(location: Location) {
             val provider = location.provider ?: return
             if (provider in preferredProviders) {
+                com.shilapi.xcertplay.airplay.TrustedWallClock.recordExternalEpochMillis(location.time, "gps")
                 latestFixes[provider] = RecordedFix(
                     location = location,
                     receivedAtNanos = System.nanoTime(),

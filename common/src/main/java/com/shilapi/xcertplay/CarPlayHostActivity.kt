@@ -538,6 +538,16 @@ class CarPlayHostActivity : ComponentActivity() {
         if (!isDestroyed && !isFinishing) refreshAppTheme()
     }
     private var amapAppThemeListening = false
+    private var trustedClockListening = false
+    private val trustedClockListener: () -> Unit = {
+        mainHandler.post {
+            if (!isDestroyed && !isFinishing) {
+                nightModeController.refreshSchedule()
+                CarPlayNightState.update(nightModeController.night)
+                refreshAppTheme()
+            }
+        }
+    }
     private val nightModeController by lazy {
         CarPlayNightModeController(
             light = AndroidAmbientLight(this),
@@ -545,6 +555,8 @@ class CarPlayHostActivity : ComponentActivity() {
             initialNight = darkMode,
             onNightChanged = { night ->
                 darkMode = night
+                CarPlayNightState.update(night)
+                refreshAppTheme()
                 paintWaitingScreen()
                 cluster.applyClusterTurnOverlay()
                 appendLog("CarPlay switched to ${if (night) "night" else "day"} mode")
@@ -1052,6 +1064,7 @@ class CarPlayHostActivity : ComponentActivity() {
         }
         nightModeController.resume(systemNight)
         darkMode = nightModeController.night
+        CarPlayNightState.update(darkMode)
         syncAmapAppThemeListener(resumed = true)
         refreshAppTheme()
         if (activeAirPlaySession != null) {
@@ -1676,11 +1689,7 @@ class CarPlayHostActivity : ComponentActivity() {
             gestureHint.setTextColor(colors.secondary)
             updateDualModeEntrySelection()
         }
-        hostAppNight = resolveAppNight(
-            AirPlayPersistence.loadAppThemeMode(this),
-            nightModeOrNull(resources.configuration.uiMode),
-            hostAppNight,
-        )
+        hostAppNight = resolveAppNightForContext(this, fallbackNight = hostAppNight)
         paintWaitingScreen()
         viewport.addView(panel, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
         root.addView(viewport, FrameLayout.LayoutParams(-1, -1))
@@ -2205,25 +2214,26 @@ class CarPlayHostActivity : ComponentActivity() {
      * never touched: only DiPlay's own waiting chrome repaints, and only on change.
      */
     private fun syncAmapAppThemeListener(resumed: Boolean) {
-        val want = resumed && AirPlayPersistence.loadAppThemeMode(this) == AppThemeMode.AMAP
-        if (want && !amapAppThemeListening) {
+        val appMode = AirPlayPersistence.loadAppThemeMode(this)
+        val wantAmap = resumed && (appMode == AppThemeMode.AMAP ||
+            (appMode == AppThemeMode.CARPLAY && carPlayNightMode == CarPlayNightMode.AMAP))
+        if (wantAmap && !amapAppThemeListening) {
             amapAppThemeListening = AmapDayNightObserver.acquire(this, amapAppThemeListener)
-        } else if (!want && amapAppThemeListening) {
+        } else if (!wantAmap && amapAppThemeListening) {
             AmapDayNightObserver.release(amapAppThemeListener)
             amapAppThemeListening = false
+        }
+        if (resumed && !trustedClockListening) {
+            com.shilapi.xcertplay.airplay.TrustedWallClock.addListener(trustedClockListener)
+            trustedClockListening = true
+        } else if (!resumed && trustedClockListening) {
+            com.shilapi.xcertplay.airplay.TrustedWallClock.removeListener(trustedClockListener)
+            trustedClockListening = false
         }
     }
 
     private fun refreshAppTheme() {
-        val next = resolveAppNight(
-            AirPlayPersistence.loadAppThemeMode(this),
-            effectiveSystemNight(
-                nightModeOrNull(resources.configuration.uiMode),
-                AirPlayPersistence.loadAppThemeTimeWindow(this),
-                window = AirPlayPersistence.loadAppThemeNightWindow(this),
-            ),
-            hostAppNight,
-        )
+        val next = resolveAppNightForContext(this, fallbackNight = hostAppNight)
         if (next != hostAppNight) {
             hostAppNight = next
             paintWaitingScreen()
