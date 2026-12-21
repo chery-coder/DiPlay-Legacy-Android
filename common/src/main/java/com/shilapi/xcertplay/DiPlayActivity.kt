@@ -628,9 +628,7 @@ class DiPlayActivity : ComponentActivity() {
             }
             else -> null
         } ?: return
-        val calendar = java.util.Calendar.getInstance().apply {
-            timeInMillis = com.shilapi.xcertplay.airplay.TrustedWallClock.currentTimeMillis()
-        }
+        val calendar = com.shilapi.xcertplay.airplay.TrustedWallClock.localCalendar()
         handler.postDelayed(
             appThemeBoundaryCheck,
             millisUntilNextThemeBoundary(

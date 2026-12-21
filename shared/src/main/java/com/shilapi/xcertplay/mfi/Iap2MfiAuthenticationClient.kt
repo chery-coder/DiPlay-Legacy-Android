@@ -62,6 +62,9 @@ class Iap2MfiAuthenticationClient(
                     return
                 }
                 AUTHENTICATION_FAILED -> throw Iap2MfiAuthenticationException("iPhone sent AuthenticationFailed")
+                com.shilapi.xcertplay.transport.Iap2DeviceTime.DEVICE_TIME_UPDATE -> {
+                    com.shilapi.xcertplay.transport.Iap2DeviceTime.recordFrame(frame, onProgress)
+                }
                 else -> throw Iap2MfiAuthenticationException(
                     "Unexpected iAP2 MFi message 0x${frame.messageId.toString(16).padStart(4, '0')}",
                 )

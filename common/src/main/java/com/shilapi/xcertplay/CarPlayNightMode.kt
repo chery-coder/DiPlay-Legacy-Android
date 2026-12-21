@@ -35,15 +35,14 @@ internal interface NightTimeSource {
 }
 
 internal object SystemNightTimeSource : NightTimeSource {
-    override fun snapshot(): NightTimeSnapshot = Calendar.getInstance().apply {
-        timeInMillis = com.shilapi.xcertplay.airplay.TrustedWallClock.currentTimeMillis()
-    }.let {
-        // Appearance and the next tick must use the same instant across a minute boundary.
-        NightTimeSnapshot(
-            it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE),
-            60_000L - it.get(Calendar.SECOND) * 1_000L - it.get(Calendar.MILLISECOND),
-        )
-    }
+    override fun snapshot(): NightTimeSnapshot =
+        com.shilapi.xcertplay.airplay.TrustedWallClock.localCalendar().let {
+            // Appearance and the next tick must use the same instant across a minute boundary.
+            NightTimeSnapshot(
+                it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE),
+                60_000L - it.get(Calendar.SECOND) * 1_000L - it.get(Calendar.MILLISECOND),
+            )
+        }
 }
 
 /**

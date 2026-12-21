@@ -215,6 +215,10 @@ class Iap2WiredControlClient(
                         vehicleStatus.handle(incoming) { send(it, deadlineNanos) }
                     }
 
+                    Iap2DeviceTime.DEVICE_TIME_UPDATE -> {
+                        Iap2DeviceTime.recordFrame(incoming, onProgress)
+                    }
+
                     else -> {
                         onProgress("iap2 rx=0x${incoming.messageId.toString(16).padStart(4, '0')}")
                         onIncoming(incoming)

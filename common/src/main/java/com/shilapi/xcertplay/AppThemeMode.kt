@@ -115,9 +115,7 @@ internal fun isNightByTimeWindow(
 ): Boolean = window.isNight(minuteOfDay)
 
 internal fun currentMinuteOfDay(): Int {
-    val calendar = java.util.Calendar.getInstance().apply {
-        timeInMillis = com.shilapi.xcertplay.airplay.TrustedWallClock.currentTimeMillis()
-    }
+    val calendar = com.shilapi.xcertplay.airplay.TrustedWallClock.localCalendar()
     return calendar.get(java.util.Calendar.HOUR_OF_DAY) * 60 +
         calendar.get(java.util.Calendar.MINUTE)
 }

@@ -1,3 +1,8 @@
+# DiPlay 0.4.21 — 2026-12-21
+
+- Fix offline head units not updating **DiPlay theme → Follow CarPlay day/night** when CarPlay is in scheduled mode and the head-unit RTC is unsynced (e.g. stuck at `2010-01-01 08:10` while iPhone shows `19:58`): declare and decode official iAP2 **`DeviceTimeUpdate` (`0x4E0B`)** across Identification, MFi authentication, and wired/wireless control loops so the iPhone's exact UTC time, timezone offset, and DST offset anchor `TrustedWallClock` automatically on every CarPlay connection (without relying on AirPlay NTP Mach uptime or car GPS).
+- Extend `TrustedWallClock` with `localCalendar()` timezone-aware projection and a 5-minute clock-skew override so head units whose RTC resets to a post-2020 ROM build date or wrong timezone also stay aligned with CarPlay's real local time.
+
 # DiPlay 0.4.20 — 2026-12-20
 
 - Further reduce wireless CarPlay `100 ms` low-latency music delay on legacy Android 4.x–6.0 AudioFlinger head units: use a compact `200 ms` `AudioTrack` ring buffer (`100 ms` start + `100 ms` headroom, down from `500 ms`) to eliminate ~300 ms of AudioFlinger startup pre-fill and cut blocking write cycles from ~254 ms to ~100 ms, while setting `LOW_LATENCY_SYNC_BACKLOG_MS = 500 ms` to preserve full `384–418 ms` wireless bursts with zero steady-state drops and trim oversized (~750 ms) startup pre-roll.

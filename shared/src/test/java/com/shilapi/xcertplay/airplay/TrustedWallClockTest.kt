@@ -53,4 +53,19 @@ class TrustedWallClockTest {
         val ntp64 = BigInteger.valueOf(ntpSecs).shiftLeft(32).or(BigInteger.valueOf(halfSecondFrac))
         assertEquals(unixSecs * 1_000L + 500L, ntpToUnixMillis(ntp64))
     }
+
+    @Test fun overridesPlausibleYetSkewedHeadUnitClockAndUsesExternalTimezone() {
+        val romBuild2022 = 1_651_363_200_000L // 2022-05-01T00:00:00Z (08:00 UTC+8)
+        val phoneNow2026 = 1_797_854_280_000L // 2026-12-21T11:58:00Z (19:58 UTC+8)
+        var notifications = 0
+        TrustedWallClock.resetForTests(systemClock = { romBuild2022 }, monoClock = { 2_000_000_000L })
+        TrustedWallClock.addListener { notifications++ }
+
+        assertTrue(TrustedWallClock.recordExternalEpochMillis(phoneNow2026, "iap2-time", utcOffsetMinutes = 480))
+        assertEquals(1, notifications)
+        assertEquals(phoneNow2026, TrustedWallClock.currentTimeMillis())
+        val cal = TrustedWallClock.localCalendar()
+        assertEquals(19, cal.get(java.util.Calendar.HOUR_OF_DAY))
+        assertEquals(58, cal.get(java.util.Calendar.MINUTE))
+    }
 }

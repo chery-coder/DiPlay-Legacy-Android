@@ -176,6 +176,7 @@ class Iap2IdentificationClient(private val session: Iap2Session) {
                     val rejected = Iap2BodyReader.of(frame).list().mapTo(LinkedHashSet()) { it.id }
                     throw Iap2IdentificationException.Rejected(rejected)
                 }
+                Iap2DeviceTime.DEVICE_TIME_UPDATE -> Iap2DeviceTime.recordFrame(frame)
                 else -> throw Iap2IdentificationException.UnexpectedMessage(frame.messageId)
             }
         }
@@ -328,6 +329,7 @@ class Iap2IdentificationClient(private val session: Iap2Session) {
             0x4158, // CommunicationsUpdate
             0x4155, // CallStateUpdate
             0x4300, // CarPlayAvailability
+            0x4e0b, // DeviceTimeUpdate
         )
         private const val POWER_SOURCE_UPDATE = 0xae03
         private const val CARPLAY_AVAILABILITY = 0x4300
