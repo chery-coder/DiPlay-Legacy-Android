@@ -1,3 +1,8 @@
+# DiPlay 0.4.22 — 2026-12-23
+
+- Fix external USB Bluetooth dongles (UGREEN CM591 / ATS2851 on Allwinner T3) failing to reconnect after the iPhone screen sleeps (`ACL connection failed status=0x4` Page Timeout from field reports): request Page Scan Repetition Mode R2 in `HCI_Create_Connection`, raise `Write_Page_Timeout` to 10.24 s (0x4000), and allow 15 s for the connection event.
+- Keep one 2.56 s page-scan cooldown in `UsbBtBluetoothAdapter` after a page timeout instead of also waiting the outer 1.5 s / 5 s loop backoffs; accept and adopt an inbound ACL opened by the phone during that cooldown, and log the negotiated page timeout, R2 mode, and `Write_Page_Timeout` init result in the Bluetooth diagnostic log.
+
 # DiPlay 0.4.21 — 2026-12-21
 
 - Fix offline head units not updating **DiPlay theme → Follow CarPlay day/night** when CarPlay is in scheduled mode and the head-unit RTC is unsynced (e.g. stuck at `2010-01-01 08:10` while iPhone shows `19:58`): declare and decode official iAP2 **`DeviceTimeUpdate` (`0x4E0B`)** across Identification, MFi authentication, and wired/wireless control loops so the iPhone's exact UTC time, timezone offset, and DST offset anchor `TrustedWallClock` automatically on every CarPlay connection (without relying on AirPlay NTP Mach uptime or car GPS).
