@@ -23,6 +23,8 @@ if (fs.existsSync(privateConfigPath)) {
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || privateConfig.bot_token || '';
 const CHAT_ID = process.env.TELEGRAM_CHAT_ID || privateConfig.chat_id || '-1004490980261'; // DiPlay-Legacy-Android-Release-Bot
 const PROXY = process.env.TELEGRAM_PROXY || privateConfig.proxy || 'http://127.0.0.1:7890';
+const CURL = process.platform === 'win32' ? 'curl.exe' : 'curl';
+const TLS_FLAGS = process.platform === 'win32' ? ['--ssl-no-revoke'] : [];
 
 // 1. 获取当前版本
 function getVersion() {
@@ -39,22 +41,22 @@ function getVersion() {
 function getCurlProxyArgs() {
   // 测试代理是否可用
   try {
-    const test = spawnSync('curl.exe', ['--ssl-no-revoke', '--proxy', PROXY, '-s', '--connect-timeout', '3', `https://api.telegram.org/bot${BOT_TOKEN}/getMe`]);
+    const test = spawnSync(CURL, [...TLS_FLAGS, '--proxy', PROXY, '-s', '--connect-timeout', '3', `https://api.telegram.org/bot${BOT_TOKEN}/getMe`]);
     if (test.status === 0 && test.stdout.toString().includes('"ok":true')) {
-      return ['--ssl-no-revoke', '--proxy', PROXY];
+      return [...TLS_FLAGS, '--proxy', PROXY];
     }
   } catch (e) {}
 
   // 尝试直接连接
   try {
-    const directTest = spawnSync('curl.exe', ['--ssl-no-revoke', '-s', '--connect-timeout', '3', `https://api.telegram.org/bot${BOT_TOKEN}/getMe`]);
+    const directTest = spawnSync(CURL, [...TLS_FLAGS, '-s', '--connect-timeout', '3', `https://api.telegram.org/bot${BOT_TOKEN}/getMe`]);
     if (directTest.status === 0 && directTest.stdout.toString().includes('"ok":true')) {
-      return ['--ssl-no-revoke'];
+      return [...TLS_FLAGS];
     }
   } catch (e) {}
 
   // 默认返回配置的代理
-  return ['--ssl-no-revoke', '--proxy', PROXY];
+  return [...TLS_FLAGS, '--proxy', PROXY];
 }
 
 function escapeHtml(text) {
@@ -137,7 +139,7 @@ function buildReleaseMessage(version) {
 
 // 4. 正式发布默认同时发送两项。单项重试只补发缺失的公告或 APK。
 function deliver(method, args, proxyArgs) {
-  const response = spawnSync('curl.exe', [
+  const response = spawnSync(CURL, [
     ...proxyArgs, '-sS', '--connect-timeout', '30', '--max-time', '600',
     '-X', 'POST', `https://api.telegram.org/bot${BOT_TOKEN}/${method}`, ...args
   ], { encoding: 'utf8' });
