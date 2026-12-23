@@ -57,6 +57,13 @@ object HciProtocol {
     const val SCAN_DISABLED = 0x00
     const val SCAN_INQUIRY_AND_PAGE = 0x03
 
+    /** Page scan repetition mode R2 (the peer scans at most every 2.56 s). */
+    const val PAGE_SCAN_REPETITION_MODE_R2 = 0x02
+
+    /** Write_Page_Timeout = 0x4000 * 0.625 ms = 10.24 s. */
+    const val PAGE_TIMEOUT_SLOTS = 0x4000
+    const val PAGE_TIMEOUT_MILLIS = 10_240L
+
     /** USB HCI event header (2 bytes) plus up to 255 parameter bytes. */
     const val MAX_EVENT_PACKET_SIZE = 257
 
@@ -488,7 +495,7 @@ object HciProtocol {
     fun encodeCreateConnection(bdAddr: ByteArray): ByteArray {
         require(bdAddr.size == 6) { "BD_ADDR must be 6 bytes" }
         return bdAddr +
-            byteArrayOf(0x18.toByte(), 0xCC.toByte(), 0x02, 0x00, 0x00, 0x00, 0x01)
+            byteArrayOf(0x18.toByte(), 0xCC.toByte(), PAGE_SCAN_REPETITION_MODE_R2.toByte(), 0x00, 0x00, 0x00, 0x01)
     }
 
     /** Parsed Connection Complete (0x03) event. */

@@ -217,6 +217,8 @@ class HciProtocolTest {
     fun encodeWritePageTimeout() {
         // Write_Page_Timeout = OGF 0x03, OCF 0x0018 -> opcode 0x0C18; 0x4000 slots LE.
         assertEquals(0x0C18, HciProtocol.OP_WRITE_PAGE_TIMEOUT)
-        assertArrayEquals(byteArrayOf(0x00, 0x40), HciProtocol.encodeWritePageTimeout(0x4000))
+        assertEquals(0x4000, HciProtocol.PAGE_TIMEOUT_SLOTS)
+        assertEquals(10_240L, HciProtocol.PAGE_TIMEOUT_MILLIS)
+        assertArrayEquals(byteArrayOf(0x00, 0x40), HciProtocol.encodeWritePageTimeout(HciProtocol.PAGE_TIMEOUT_SLOTS))
     }
 }

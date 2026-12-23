@@ -66,8 +66,8 @@ class UsbBtBluetoothAdapter(
 
     companion object {
         private const val TAG = "UsbBtBluetoothAdapter"
-        // Must exceed the 10.24s Write_Page_Timeout set at init (DiPlay #3).
-        private const val CONNECT_TIMEOUT_MS = 15_000L
+        // Must exceed the Write_Page_Timeout set at init (DiPlay #3).
+        private const val CONNECT_TIMEOUT_MS = HciProtocol.PAGE_TIMEOUT_MILLIS + 5_000L
         private const val FALLBACK_IAP2_CHANNEL = 1
         /** Issue #281: result=0x4 rejections on one ACL before it is force-dropped. */
         private const val STALE_ACL_REJECTION_LIMIT = 2
@@ -214,8 +214,11 @@ class UsbBtBluetoothAdapter(
                     startPump(opened)
                     awaitingPermission.set(false)
                     val advName = init.value.advertisingName.ifEmpty { "DiPlay-${localBdAddr?.takeLast(5)?.replace(":", "") ?: "BT"}" }
-                    val enableMsg = "USB Bluetooth enabled: bdAddr=$localBdAddr vendor=${dongle.vendorLabel} advertising=$advName"
+                    val enableMsg = "USB Bluetooth enabled: bdAddr=$localBdAddr vendor=${dongle.vendorLabel} advertising=$advName pageTimeoutMs=${HciProtocol.PAGE_TIMEOUT_MILLIS} pageScanRepetition=R2"
                     UsbBtLog.log(appContext, TAG, enableMsg)
+                    init.value.steps.firstOrNull { it.startsWith("Write_Page_Timeout") }?.let {
+                        UsbBtLog.log(appContext, TAG, "HCI init $it")
+                    }
                     val failedSteps = init.value.steps.filter { it.contains("FAIL") }
                     if (failedSteps.isNotEmpty()) {
                         UsbBtLog.warn(appContext, TAG, "HCI init non-fatal failures: ${failedSteps.joinToString("; ")}")
@@ -595,7 +598,22 @@ class UsbBtBluetoothAdapter(
             }
             if (pending.status != 0) {
                 val failedStatus = pending.status
+                // Remove before the cooldown: an ACL the phone opens while the
+                // controller is paging-scan must be classified as inbound, not
+                // as the late completion of this failed outbound attempt.
+                pendingAcl.remove(key, pending)
                 handleAclConnectionFailure(failedStatus, bdAddr)
+                val inboundHandle = aclHandleByAddr[key]
+                    ?.takeIf { it in inboundHandles }
+                if (inboundHandle != null) {
+                    aclRecoveryPolicy.recordSuccess()
+                    aclRefCount.getOrPut(inboundHandle) { AtomicInteger(0) }.incrementAndGet()
+                    UsbBtLog.log(
+                        appContext, TAG,
+                        "ACL failure cooldown adopted inbound ACL handle=0x${inboundHandle.toString(16)}",
+                    )
+                    return inboundHandle
+                }
                 throw IOException(
                     "ACL connection failed to $bdAddr status=0x${failedStatus.toString(16)}",
                 )
@@ -610,7 +628,7 @@ class UsbBtBluetoothAdapter(
             UsbBtLog.log(appContext, TAG, "ACL created: $bdAddr handle=0x${handle.toString(16)}")
             return handle
         } finally {
-            pendingAcl.remove(key)
+            pendingAcl.remove(key, pending)
         }
     }
 

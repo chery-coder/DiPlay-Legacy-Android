@@ -469,7 +469,7 @@ class UsbBtHci private constructor(
             "Write_Page_Timeout",
             UsbBtTiming.WRITE_POLICY,
             OP_WRITE_PAGE_TIMEOUT,
-            encodeWritePageTimeout(0x4000),
+            encodeWritePageTimeout(HciProtocol.PAGE_TIMEOUT_SLOTS),
         )
         if (pageTimeout is HciResult.Failed) {
             step("Write_Page_Timeout failed (non-fatal): ${pageTimeout.reason}")

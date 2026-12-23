@@ -650,14 +650,11 @@ internal class WirelessCarPlayConnection(
                                 runtime.debugLog("late Bluetooth bootstrap completed successfully for ${targetDev.address}")
                             } catch (e: Throwable) {
                                 val msg = e.message.orEmpty()
-                                val isBusyOrPageTimeout = msg.contains("busy", ignoreCase = true) ||
-                                    msg.contains("status=0x4", ignoreCase = true)
-                                lateRetryBackoffMillis = if (isBusyOrPageTimeout) 5000L else 3500L
+                                lateRetryBackoffMillis = BluetoothPagingRetry.lateDelayMillis(msg)
                                 // IKZXH8: record failure completion time rather than attempt start time.
-                                // HCI_Create_Connection Page Timeout (status=0x4) takes ~5.12s, so
-                                // timestamping before the call made the 3.5s backoff expire immediately
-                                // and locked USB Bluetooth dongles (e.g. CM591) into continuous outbound
-                                // paging with almost no Page Scan window for the iPhone to reconnect.
+                                // A Page Timeout (status=0x4) already leaves a 2.56s page-scan
+                                // cooldown in UsbBtBluetoothAdapter and adds no outer backoff here;
+                                // timestamping before the call made any backoff expire immediately.
                                 lastLateAttemptNanos = System.nanoTime()
                                 runtime.debugLog("late Bluetooth bootstrap attempt failed (backoff=${lateRetryBackoffMillis}ms)", e)
                                 runCatching { lateChannel?.close() }
@@ -818,12 +815,13 @@ internal class WirelessCarPlayConnection(
                             break
                         }
                         if (attempt < maxAttempts) {
-                            val isBusy = lastBootstrapError?.message?.contains("busy", ignoreCase = true) == true
-                            val delay = if (isBusy) 3000L else 1500L
-                            try {
-                                Thread.sleep(delay)
-                            } catch (_: InterruptedException) {
-                                break
+                            val delay = BluetoothPagingRetry.initialDelayMillis(lastBootstrapError?.message)
+                            if (delay > 0L) {
+                                try {
+                                    Thread.sleep(delay)
+                                } catch (_: InterruptedException) {
+                                    break
+                                }
                             }
                         }
                     }
