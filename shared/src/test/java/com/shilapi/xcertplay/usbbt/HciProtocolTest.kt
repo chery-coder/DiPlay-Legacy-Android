@@ -202,4 +202,21 @@ class HciProtocolTest {
             assertEquals("Reserved bit $bit must be 0", 0L, (mask ushr bit) and 1L)
         }
     }
+
+    @Test
+    fun encodeCreateConnectionUsesR2RepetitionMode() {
+        // DiPlay #3: R1 paging missed an iPhone in standby page scan.
+        val params = HciProtocol.encodeCreateConnection(byteArrayOf(1, 2, 3, 4, 5, 6))
+        assertArrayEquals(
+            byteArrayOf(1, 2, 3, 4, 5, 6, 0x18, 0xCC.toByte(), 0x02, 0x00, 0x00, 0x00, 0x01),
+            params,
+        )
+    }
+
+    @Test
+    fun encodeWritePageTimeout() {
+        // Write_Page_Timeout = OGF 0x03, OCF 0x0018 -> opcode 0x0C18; 0x4000 slots LE.
+        assertEquals(0x0C18, HciProtocol.OP_WRITE_PAGE_TIMEOUT)
+        assertArrayEquals(byteArrayOf(0x00, 0x40), HciProtocol.encodeWritePageTimeout(0x4000))
+    }
 }

@@ -66,7 +66,8 @@ class UsbBtBluetoothAdapter(
 
     companion object {
         private const val TAG = "UsbBtBluetoothAdapter"
-        private const val CONNECT_TIMEOUT_MS = 10_000L
+        // Must exceed the 10.24s Write_Page_Timeout set at init (DiPlay #3).
+        private const val CONNECT_TIMEOUT_MS = 15_000L
         private const val FALLBACK_IAP2_CHANNEL = 1
         /** Issue #281: result=0x4 rejections on one ACL before it is force-dropped. */
         private const val STALE_ACL_REJECTION_LIMIT = 2
@@ -637,6 +638,17 @@ class UsbBtBluetoothAdapter(
                             "backing off ${action.delayMs}ms",
                     )
                 }
+                if (isEnabled()) {
+                    try { Thread.sleep(action.delayMs) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+                }
+            }
+            is UsbBtAclRecoveryPolicy.Action.PageTimeoutCooldown -> {
+                // Leave a gap between paging attempts so the dongle's own
+                // page scan can hear a phone-initiated reconnect (DiPlay #3).
+                UsbBtLog.log(
+                    appContext, TAG,
+                    "ACL status=0x4 page timeout for $bdAddr; backing off ${action.delayMs}ms before retry",
+                )
                 if (isEnabled()) {
                     try { Thread.sleep(action.delayMs) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
                 }

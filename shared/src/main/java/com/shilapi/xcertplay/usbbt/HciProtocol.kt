@@ -47,6 +47,7 @@ object HciProtocol {
     val OP_WRITE_INQUIRY_SCAN_TYPE = opcode(0x03, 0x0043)
     val OP_WRITE_PAGE_SCAN_TYPE = opcode(0x03, 0x0047)
     val OP_WRITE_PAGE_SCAN_ACTIVITY = opcode(0x03, 0x001C)
+    val OP_WRITE_PAGE_TIMEOUT = opcode(0x03, 0x0018)
     val OP_WRITE_INQUIRY_SCAN_ACTIVITY = opcode(0x03, 0x001E)
     val OP_WRITE_DEFAULT_LINK_POLICY = opcode(0x02, 0x000F)
     val OP_READ_INQUIRY_RESPONSE_TX_POWER = opcode(0x03, 0x0058)
@@ -203,6 +204,16 @@ object HciProtocol {
         ((interval ushr 8) and 0xFF).toByte(),
         (window and 0xFF).toByte(),
         ((window ushr 8) and 0xFF).toByte(),
+    )
+
+    /**
+     * Encode Write_Page_Timeout: timeout in 0.625ms slots, little-endian.
+     * 0x4000 = 10.24s, double the common 5.12s controller default, giving a
+     * phone in standby page scan (R2 or sparser) more chances to answer.
+     */
+    fun encodeWritePageTimeout(slots: Int): ByteArray = byteArrayOf(
+        (slots and 0xFF).toByte(),
+        ((slots ushr 8) and 0xFF).toByte(),
     )
 
     /** Encode Write_Inquiry_Mode: 0=standard, 1=with RSSI, 2=Extended Inquiry Result or RSSI. */
@@ -465,13 +476,19 @@ object HciProtocol {
 
     /**
      * Encode HCI_Create_Connection params: BD_ADDR(6) | packet_type(2)=0xCC18
-     * | page_scan_repetition_mode(1)=1 | reserved(1)=0 | clock_offset(2)=0
+     * | page_scan_repetition_mode(1)=2 | reserved(1)=0 | clock_offset(2)=0
+     *
+     * Repetition mode R2 (remote scans at most every 2.56s) instead of R1:
+     * an iPhone with the screen off drops its page scan duty cycle, and
+     * paging on the R1 assumption repeatedly missed its scan windows
+     * (continuous status=0x4 Page Timeout until the Bluetooth settings
+     * page was opened, DiPlay #3).
      * | allow_role_switch(1)=1.
      */
     fun encodeCreateConnection(bdAddr: ByteArray): ByteArray {
         require(bdAddr.size == 6) { "BD_ADDR must be 6 bytes" }
         return bdAddr +
-            byteArrayOf(0x18.toByte(), 0xCC.toByte(), 0x01, 0x00, 0x00, 0x00, 0x01)
+            byteArrayOf(0x18.toByte(), 0xCC.toByte(), 0x02, 0x00, 0x00, 0x00, 0x01)
     }
 
     /** Parsed Connection Complete (0x03) event. */

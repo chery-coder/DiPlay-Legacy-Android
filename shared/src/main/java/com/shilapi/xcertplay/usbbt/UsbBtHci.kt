@@ -25,6 +25,7 @@ import com.shilapi.xcertplay.usbbt.HciProtocol.OP_WRITE_AUTHENTICATION_ENABLE
 import com.shilapi.xcertplay.usbbt.HciProtocol.OP_WRITE_PAGE_SCAN_TYPE
 import com.shilapi.xcertplay.usbbt.HciProtocol.OP_WRITE_INQUIRY_SCAN_ACTIVITY
 import com.shilapi.xcertplay.usbbt.HciProtocol.OP_WRITE_PAGE_SCAN_ACTIVITY
+import com.shilapi.xcertplay.usbbt.HciProtocol.OP_WRITE_PAGE_TIMEOUT
 import com.shilapi.xcertplay.usbbt.HciProtocol.OP_WRITE_SCAN_ENABLE
 import com.shilapi.xcertplay.usbbt.HciProtocol.OP_WRITE_SIMPLE_PAIRING_MODE
 import com.shilapi.xcertplay.usbbt.HciProtocol.SCAN_INQUIRY_AND_PAGE
@@ -39,6 +40,7 @@ import com.shilapi.xcertplay.usbbt.HciProtocol.encodeWriteClassOfDevice
 import com.shilapi.xcertplay.usbbt.HciProtocol.encodeWriteDefaultLinkPolicy
 import com.shilapi.xcertplay.usbbt.HciProtocol.encodeWriteExtendedInquiryResponse
 import com.shilapi.xcertplay.usbbt.HciProtocol.encodeWriteInquiryMode
+import com.shilapi.xcertplay.usbbt.HciProtocol.encodeWritePageTimeout
 import com.shilapi.xcertplay.usbbt.HciProtocol.encodeWriteScanActivity
 import com.shilapi.xcertplay.usbbt.HciProtocol.encodeWriteScanType
 import com.shilapi.xcertplay.usbbt.HciProtocol.parseBdAddr
@@ -460,6 +462,18 @@ class UsbBtHci private constructor(
             OP_WRITE_PAGE_SCAN_ACTIVITY,
             encodeWriteScanActivity(0x0400, 0x0080),
         )
+
+        // 15c. Write_Page_Timeout (10.24s; default ~5.12s is too short for a
+        // phone in standby page scan, see DiPlay #3). Non-fatal on failure.
+        val pageTimeout = timed(
+            "Write_Page_Timeout",
+            UsbBtTiming.WRITE_POLICY,
+            OP_WRITE_PAGE_TIMEOUT,
+            encodeWritePageTimeout(0x4000),
+        )
+        if (pageTimeout is HciResult.Failed) {
+            step("Write_Page_Timeout failed (non-fatal): ${pageTimeout.reason}")
+        }
 
         // 16. Write_Scan_Enable (Inquiry + Page)
         val scan = timed(

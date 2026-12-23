@@ -14,8 +14,10 @@ class UsbBtAclRecoveryPolicyTest {
             policy.recordFailure(UsbBtAclRecoveryPolicy.HCI_ERR_LIMITED_RESOURCES),
         )
         assertEquals(
-            UsbBtAclRecoveryPolicy.Action.None,
-            policy.recordFailure(0x04), // Page Timeout
+            UsbBtAclRecoveryPolicy.Action.PageTimeoutCooldown(
+                UsbBtAclRecoveryPolicy.PAGE_TIMEOUT_COOLDOWN_MS,
+            ),
+            policy.recordFailure(0x04), // Page Timeout backs off, keeps 0x0d streak reset below
         )
         assertEquals(
             UsbBtAclRecoveryPolicy.Action.Cooldown(consecutiveCount = 1, delayMs = 1_500L),

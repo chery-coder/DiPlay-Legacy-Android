@@ -16,7 +16,9 @@ internal class UsbBtAclRecoveryPolicy(
     private val cooldownMs: Long = DEFAULT_COOLDOWN_MS,
 ) {
     companion object {
+        const val HCI_ERR_PAGE_TIMEOUT = 0x04
         const val HCI_ERR_LIMITED_RESOURCES = 0x0d
+        const val PAGE_TIMEOUT_COOLDOWN_MS = 2_560L
         const val DEFAULT_RESET_THRESHOLD = 3
         const val DEFAULT_COOLDOWN_MS = 1_500L
     }
@@ -25,6 +27,7 @@ internal class UsbBtAclRecoveryPolicy(
         object None : Action()
         data class Cooldown(val consecutiveCount: Int, val delayMs: Long) : Action()
         data class RecoverController(val consecutiveCount: Int, val delayMs: Long) : Action()
+        data class PageTimeoutCooldown(val delayMs: Long) : Action()
     }
 
     private val consecutiveLimitedResources = AtomicInteger(0)
@@ -38,6 +41,13 @@ internal class UsbBtAclRecoveryPolicy(
     }
 
     fun recordFailure(hciStatus: Int): Action {
+        if (hciStatus == HCI_ERR_PAGE_TIMEOUT) {
+            // Phone did not answer paging (standby page scan). Back off one
+            // R2 scan interval so our own page scan can hear the phone
+            // reconnecting on its own instead of paging back-to-back.
+            consecutiveLimitedResources.set(0)
+            return Action.PageTimeoutCooldown(PAGE_TIMEOUT_COOLDOWN_MS)
+        }
         if (hciStatus != HCI_ERR_LIMITED_RESOURCES) {
             consecutiveLimitedResources.set(0)
             return Action.None
