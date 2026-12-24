@@ -1,3 +1,7 @@
+# DiPlay 0.4.24 — 2026-12-24
+
+- Fix persistent black screen after returning from the reverse camera on legacy (Android 4.4 and old-chip) units. The legacy cold-start path hides the SurfaceView and suspends the main decoder on reverse entry, but the post-exit focus retry gave up after 2.5 s + 4×800 ms without resuming the decoder or restoring the SurfaceView; the pixel-restore on a later focus gain only requested a keyframe on the still-suspended decoder. Keep the exit restore pending when focus returns late, complete it from `onWindowFocusGained()`, restore after a focus-return grace when the reverse-exit broadcast is missing, and always restore SurfaceView visibility when an exit arrives after the session ended.
+
 # DiPlay 0.4.23 — 2026-12-24
 
 - Fix Android 4.4 (API 19) Bonjour startup on field units that logged `wireless bonjour start failed: null` with `mdnsFamilies=none`, `bonjourAdded=0` and `connectProbes=0` even while the iPhone was already sending mDNS on the hotspot. Keep the address families that bind when JmDNS throws a non-IOException runtime error/Error on another family, fall back to system NSD only when no family binds, guard the API-21 `NsdServiceInfo.setHost` call on KitKat, and log the exception class on failure.
