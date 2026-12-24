@@ -1327,6 +1327,7 @@ class CarPlayHostActivity : ComponentActivity() {
         if (hasFocus) {
             hostGestures.resetSettings()
             touchOutsideContent = false
+            reverseCamera.onWindowFocusGained()
             refreshConfiguration(source = ThemeModeDiagnostics.Source.WINDOW_FOCUS)
             // While a reverse camera is believed up, a focus gain is a flap
             // in its arrival, not its departure: applying fullscreen flags

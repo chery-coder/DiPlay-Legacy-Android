@@ -58,4 +58,42 @@ class ReverseCameraReceiverTest {
             activity.unregisterReceiver(receiver)
         }
     }
+    @Test fun legacyReverseRestoreWaitsForFocusAfterRetryBudgetAndResumesWhenFocusReturns() {
+        val activity = Robolectric.buildActivity(CarPlayHostActivity::class.java).get()
+        activity.setTheme(android.R.style.Theme_Material_NoActionBar)
+        ReflectionHelpers.setField(activity, "activeAirPlaySession", mock(AirPlaySession::class.java))
+        AirPlayPersistence.saveLegacyReverseColdStart(activity, true)
+        val main = shadowOf(Looper.getMainLooper())
+        fun active() = ReflectionHelpers.getField<Boolean>(activity, "reverseCameraActive")
+        fun send(intent: Intent) {
+            activity.application.sendBroadcast(intent)
+            main.idle()
+        }
+        ReflectionHelpers.callInstanceMethod<Unit>(activity, "registerReverseCameraReceiver")
+        val receiver = ReflectionHelpers.getField<BroadcastReceiver>(activity, "reverseCameraReceiver")
+        try {
+            send(Intent("com.yecon.action.BACKCAR_START"))
+            assertTrue(active())
+            val camera = ReflectionHelpers.getField<Any>(activity, "reverseCamera")
+            assertTrue(ReflectionHelpers.getField<Boolean>(camera, "legacyReverseSuspended"))
+            send(Intent("com.yecon.action.BACKCAR_STOP"))
+            assertTrue(ReflectionHelpers.getField<Boolean>(camera, "legacyReverseExitPending"))
+            // No window focus: the retry budget expires, but the restore stays pending.
+            main.idleFor(8, TimeUnit.SECONDS)
+            assertFalse(active())
+            assertTrue(ReflectionHelpers.getField<Boolean>(camera, "legacyReverseExitPending"))
+            assertTrue(ReflectionHelpers.getField<Boolean>(camera, "legacyReverseSuspended"))
+            // Returning to DiPlay must complete the cold-start restore.
+            ReflectionHelpers.callInstanceMethod<Unit>(camera, "onWindowFocusGained")
+            main.idle()
+            assertFalse(ReflectionHelpers.getField<Boolean>(camera, "legacyReverseExitPending"))
+            assertFalse(ReflectionHelpers.getField<Boolean>(camera, "legacyReverseSuspended"))
+            assertFalse(ReflectionHelpers.getField<Boolean>(camera, "legacyReverseActive"))
+        } finally {
+            ReflectionHelpers.getField<Handler>(activity, "mainHandler").removeCallbacksAndMessages(null)
+            activity.unregisterReceiver(receiver)
+            AirPlayPersistence.saveLegacyReverseColdStart(activity, false)
+        }
+    }
+
 }

@@ -72,12 +72,29 @@ internal class CarPlayReverseCamera(
 
     /** Issue #315: true between a legacy reverse-enter and its delayed cold start. */
     private var legacyReverseActive = false
+    /** Decoder released + SurfaceView hidden by the legacy reverse path. */
+    private var legacyReverseSuspended = false
+    /** Exit broadcast arrived; waiting for window focus to restore the legacy decoder. */
+    private var legacyReverseExitPending = false
+    private var legacyReverseExitAtMs = 0L
+    private var legacyMissingExitCheckScheduled = false
     private var reverseCameraActiveSinceMs = 0L
     private var reverseExitRestoreAttempts = 0
     private var legacyReverseResumeAttempts = 0
 
     fun blocksFocusRefresh(): Boolean = isCameraActive() &&
         SystemClock.elapsedRealtime() - reverseCameraActiveSinceMs < REVERSE_ACTIVE_GATE_CAP_MILLIS
+
+    /** If an exit broadcast never arrives, focus returning to DiPlay is the fallback cue. */
+    private val legacyMissingExitFallbackRunnable = Runnable {
+        legacyMissingExitCheckScheduled = false
+        if (!sessionActive() || activity.isDestroyed || activity.isFinishing) return@Runnable
+        if (!legacyReverseActive || !legacyReverseSuspended || !isCameraActive()) return@Runnable
+        if (!activity.hasWindowFocus()) return@Runnable
+        // performLegacyRestore() owns clearing legacyReverseActive as well.
+        appendLog("Display: legacy reverse exit broadcast missing; restoring after focus returned")
+        performLegacyRestore()
+    }
 
     /**
      * Post-exit picture restore. An exit broadcast is a claim, not a proof:
@@ -119,14 +136,26 @@ internal class CarPlayReverseCamera(
 
     /** Issue #315: delayed cold start after reverse exit; cancelled if reverse re-engages. */
     private val legacyReverseResumeRunnable: Runnable = Runnable {
-        if (!sessionActive() || activity.isDestroyed || activity.isFinishing) {
+        if (activity.isDestroyed || activity.isFinishing) {
             setCameraActive(false)
+            return@Runnable
+        }
+        if (!sessionActive()) {
+            // The CarPlay session ended while reversing. The next session gets a
+            // fresh decoder, but the shared SurfaceView must not stay invisible.
+            setCameraActive(false)
+            legacyReverseExitPending = false
+            legacyReverseSuspended = false
+            fallbackView()?.visibility = View.VISIBLE
             return@Runnable
         }
         // Same discipline as the post-exit restore: the delayed cold start
         // must not rebuild the video while the camera still owns the
-        // screen (a flapped exit broadcast schedules it just the same);
-        // re-check briefly, then stand down to the focus-gain fallback.
+        // screen (a flapped exit broadcast schedules it just the same).
+        // If focus has still not returned after this budget, keep the pending
+        // restore state: onWindowFocusGained() resumes the decoder when the
+        // user finally returns to DiPlay instead of leaving the SurfaceView
+        // invisible and the decoder suspended forever.
         if (!activity.hasWindowFocus()) {
             if (++legacyReverseResumeAttempts <= LEGACY_REVERSE_RESUME_MAX_ATTEMPTS) {
                 mainHandler.postDelayed(legacyReverseResumeRunnable, LEGACY_REVERSE_RESUME_RECHECK_MILLIS)
@@ -135,11 +164,52 @@ internal class CarPlayReverseCamera(
             }
             return@Runnable
         }
+        performLegacyRestore()
+    }
+
+    private fun performLegacyRestore() {
+        mainHandler.removeCallbacks(legacyReverseResumeRunnable)
+        mainHandler.removeCallbacks(legacyMissingExitFallbackRunnable)
+        legacyMissingExitCheckScheduled = false
+        legacyReverseExitPending = false
+        legacyReverseSuspended = false
+        legacyReverseActive = false
         setCameraActive(false)
         fallbackView()?.visibility = View.VISIBLE
-        sink()?.resumeVideoFromReverse(SCREEN_TYPE_MAIN)
+        if (sessionActive()) sink()?.resumeVideoFromReverse(SCREEN_TYPE_MAIN)
         reapplyVideoLayout()
         fallbackView()?.invalidate()
+    }
+
+    /**
+     * Called when CarPlayHostActivity regains window focus. Completes a legacy
+     * restore that timed out while another window owned focus, and catches
+     * head units whose reverse-exit broadcast is never delivered.
+     */
+    fun onWindowFocusGained() {
+        if (activity.isDestroyed || activity.isFinishing) return
+        if (legacyReverseExitPending) {
+            val sinceExit = SystemClock.elapsedRealtime() - legacyReverseExitAtMs
+            if (sinceExit >= LEGACY_REVERSE_COLD_START_DELAY_MILLIS) {
+                if (sessionActive()) performLegacyRestore() else {
+                    legacyReverseExitPending = false
+                    legacyReverseSuspended = false
+                    setCameraActive(false)
+                    fallbackView()?.visibility = View.VISIBLE
+                }
+            }
+            return
+        }
+        if (legacyReverseActive && legacyReverseSuspended && isCameraActive() &&
+            !legacyMissingExitCheckScheduled
+        ) {
+            legacyMissingExitCheckScheduled = true
+            mainHandler.removeCallbacks(legacyMissingExitFallbackRunnable)
+            mainHandler.postDelayed(
+                legacyMissingExitFallbackRunnable,
+                LEGACY_REVERSE_MISSING_EXIT_GRACE_MILLIS,
+            )
+        }
     }
 
     fun register() {
@@ -181,6 +251,9 @@ internal class CarPlayReverseCamera(
         // still waiting to run, whatever recovery strategy is enabled.
         mainHandler.removeCallbacks(reverseExitRestoreRunnable)
         mainHandler.removeCallbacks(legacyReverseResumeRunnable)
+        mainHandler.removeCallbacks(legacyMissingExitFallbackRunnable)
+        legacyMissingExitCheckScheduled = false
+        legacyReverseExitPending = false
         reverseExitRestoreAttempts = 0
         legacyReverseResumeAttempts = 0
         if (!isCameraActive()) {
@@ -190,23 +263,45 @@ internal class CarPlayReverseCamera(
         }
         if (!AirPlayPersistence.loadLegacyReverseColdStart(activity)) return
         if (!sessionActive() || activity.isDestroyed || activity.isFinishing) return
-        if (legacyReverseActive) return
+        if (legacyReverseActive && legacyReverseSuspended) return
         legacyReverseActive = true
-        appendLog("Display: reverse camera started by broadcast source=$source; legacy cold start: decoder released")
-        sink()?.suspendVideoForReverse(SCREEN_TYPE_MAIN)
-        // Issue #315: on legacy chips/head units (e.g. PF8227/MTK 8227L), active SurfaceView hardware overlay
-        // collides with the system reverse camera and dynamic trajectory layer in the GPU/hardware composer.
-        // Hide the SurfaceView overlay during reverse so the car camera gets dedicated layer ownership.
-        fallbackView()?.visibility = View.INVISIBLE
+        if (!legacyReverseSuspended) {
+            appendLog("Display: reverse camera started by broadcast source=$source; legacy cold start: decoder released")
+            sink()?.suspendVideoForReverse(SCREEN_TYPE_MAIN)
+            // Issue #315: on legacy chips/head units (e.g. PF8227/MTK 8227L), active SurfaceView hardware overlay
+            // collides with the system reverse camera and dynamic trajectory layer in the GPU/hardware composer.
+            // Hide the SurfaceView overlay during reverse so the car camera gets dedicated layer ownership.
+            fallbackView()?.visibility = View.INVISIBLE
+            legacyReverseSuspended = true
+        }
     }
 
     private fun handleReverseCameraExit(source: String) {
         appendLog("Display: reverse camera stopped by broadcast source=$source")
-        if (!sessionActive() || activity.isDestroyed || activity.isFinishing) return
-        if (AirPlayPersistence.loadLegacyReverseColdStart(activity) && legacyReverseActive) {
-            legacyReverseActive = false
+        val destroyed = activity.isDestroyed || activity.isFinishing
+        if (destroyed) return
+        val legacy = AirPlayPersistence.loadLegacyReverseColdStart(activity) &&
+            (legacyReverseActive || legacyReverseExitPending || legacyReverseSuspended)
+        legacyReverseActive = false
+        if (!sessionActive()) {
+            // Do not leave the shared SurfaceView hidden behind a dead session.
+            mainHandler.removeCallbacks(legacyReverseResumeRunnable)
+            mainHandler.removeCallbacks(reverseExitRestoreRunnable)
+            mainHandler.removeCallbacks(legacyMissingExitFallbackRunnable)
+            legacyMissingExitCheckScheduled = false
+            legacyReverseExitPending = false
+            legacyReverseSuspended = false
+            setCameraActive(false)
+            fallbackView()?.visibility = View.VISIBLE
+            return
+        }
+        if (legacy) {
             legacyReverseResumeAttempts = 0
             mainHandler.removeCallbacks(legacyReverseResumeRunnable)
+            mainHandler.removeCallbacks(legacyMissingExitFallbackRunnable)
+            legacyMissingExitCheckScheduled = false
+            legacyReverseExitPending = true
+            legacyReverseExitAtMs = SystemClock.elapsedRealtime()
             // Issue #315: on PF8227/MTK 8227L the hardware video channel
             // races the system reverse layer if the decoder comes back
             // immediately; wait for the system UI and Surface to settle,
@@ -235,6 +330,8 @@ internal class CarPlayReverseCamera(
         const val REVERSE_EXIT_RESTORE_MAX_ATTEMPTS = 5
         const val LEGACY_REVERSE_RESUME_RECHECK_MILLIS = 800L
         const val LEGACY_REVERSE_RESUME_MAX_ATTEMPTS = 4
+        /** Focus regained without an exit broadcast: restore after this grace. */
+        const val LEGACY_REVERSE_MISSING_EXIT_GRACE_MILLIS = 3_000L
         /** A reverse manoeuvre never lasts this long; a reverse-active flag
          * older than this is a missed exit broadcast, not a camera. */
         const val REVERSE_ACTIVE_GATE_CAP_MILLIS = 120_000L
