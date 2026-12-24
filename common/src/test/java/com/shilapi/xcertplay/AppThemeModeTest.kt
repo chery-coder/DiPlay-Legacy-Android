@@ -129,6 +129,28 @@ class AppThemeModeTest {
         assertEquals(false, resolveCarPlayNightForApp(CarPlayNightMode.SYSTEM, rawSystemNight = false, fallbackNight = true, schedule = schedule))
     }
 
+    @Test fun carPlayAppThemeFollowsTheActualAppliedCarPlayNightState() {
+        val schedule = CarPlayNightSchedule(startMinute = 18 * 60, endMinute = 6 * 60)
+        for (mode in CarPlayNightMode.entries) {
+            assertEquals(
+                "mode=$mode should follow applied dark state",
+                true,
+                resolveCarPlayNightForApp(
+                    mode, rawSystemNight = false, fallbackNight = false, schedule = schedule,
+                    minuteOfDay = 12 * 60, amapNight = false, liveCarPlayNight = true,
+                ),
+            )
+            assertEquals(
+                "mode=$mode should follow applied light state",
+                false,
+                resolveCarPlayNightForApp(
+                    mode, rawSystemNight = true, fallbackNight = true, schedule = schedule,
+                    minuteOfDay = 19 * 60, amapNight = true, liveCarPlayNight = false,
+                ),
+            )
+        }
+    }
+
     @Test fun timeWindowDefaultsOnForLegacyAndroidWithoutSystemDarkMode() {
         assertEquals(true, AirPlayPersistence.defaultAppThemeTimeWindow(sdkInt = 19))
         assertEquals(true, AirPlayPersistence.defaultAppThemeTimeWindow(sdkInt = 28))

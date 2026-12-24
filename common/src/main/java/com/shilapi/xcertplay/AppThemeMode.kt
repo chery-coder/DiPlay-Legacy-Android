@@ -44,13 +44,19 @@ internal fun resolveCarPlayNightForApp(
     minuteOfDay: Int = currentMinuteOfDay(),
     amapNight: Boolean? = AmapDayNightObserver.lastKnownNight,
     liveCarPlayNight: Boolean? = CarPlayNightState.lastKnownNight,
-): Boolean = when (carPlayMode) {
-    CarPlayNightMode.DAY -> false
-    CarPlayNightMode.NIGHT -> true
-    CarPlayNightMode.SCHEDULE -> schedule.isNight(minuteOfDay)
-    CarPlayNightMode.AMAP -> amapNight ?: rawSystemNight ?: fallbackNight
-    CarPlayNightMode.AMBIENT -> liveCarPlayNight ?: rawSystemNight ?: fallbackNight
-    CarPlayNightMode.SYSTEM -> rawSystemNight ?: fallbackNight
+): Boolean {
+    // When CarPlayHostActivity is alive it records the exact night value last applied
+    // to the iPhone. "Follow CarPlay day/night" must mirror that state even if a
+    // recomputation from a mode/schedule or the head unit's uiMode disagrees.
+    if (liveCarPlayNight != null) return liveCarPlayNight
+    return when (carPlayMode) {
+        CarPlayNightMode.DAY -> false
+        CarPlayNightMode.NIGHT -> true
+        CarPlayNightMode.SCHEDULE -> schedule.isNight(minuteOfDay)
+        CarPlayNightMode.AMAP -> amapNight ?: rawSystemNight ?: fallbackNight
+        CarPlayNightMode.AMBIENT -> rawSystemNight ?: fallbackNight
+        CarPlayNightMode.SYSTEM -> rawSystemNight ?: fallbackNight
+    }
 }
 
 /** Single entry point for resolving DiPlay's own UI night mode from persisted preferences. */

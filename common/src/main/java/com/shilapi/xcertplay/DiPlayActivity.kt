@@ -125,6 +125,8 @@ internal object SettingsInformationArchitecture {
     )
 }
 
+private const val APP_THEME_CONFIGURATION_POLL_MILLIS = 1_000L
+
 /** DiAuto's visual language, with a connection flow for an independent CarPlay receiver. */
 class DiPlayActivity : ComponentActivity() {
     internal val handler = Handler(Looper.getMainLooper())
@@ -475,6 +477,9 @@ class DiPlayActivity : ComponentActivity() {
         }
         handler.removeCallbacks(tick); handler.post(tick)
         activityResumed = true
+        lastPolledUiMode = resources.configuration.uiMode
+        handler.removeCallbacks(appThemeConfigurationPoll)
+        handler.postDelayed(appThemeConfigurationPoll, APP_THEME_CONFIGURATION_POLL_MILLIS)
         syncAmapAppThemeListener()
         scheduleAppThemeBoundaryCheck()
         updater.onResume()
@@ -507,6 +512,7 @@ class DiPlayActivity : ComponentActivity() {
         activityResumed = false
         syncAmapAppThemeListener()
         handler.removeCallbacks(appThemeBoundaryCheck)
+        handler.removeCallbacks(appThemeConfigurationPoll)
         super.onPause()
     }
 
@@ -515,6 +521,7 @@ class DiPlayActivity : ComponentActivity() {
         syncAmapAppThemeListener()
         handler.removeCallbacks(automaticUpdateCheck)
         handler.removeCallbacks(appThemeBoundaryCheck)
+        handler.removeCallbacks(appThemeConfigurationPoll)
         if (lazyUpdaterInitialized()) updater.close()
         hotspotJoinControls?.close()
         permissions.cancelUsbPermissionSetup()
@@ -608,6 +615,20 @@ class DiPlayActivity : ComponentActivity() {
     private val appThemeBoundaryCheck = Runnable {
         if (isDestroyed || isFinishing) return@Runnable
         refreshResolvedAppThemeIfChanged()
+    }
+
+    /** Some head units switch uiMode without delivering onConfigurationChanged. */
+    private var lastPolledUiMode = 0
+    private val appThemeConfigurationPoll = object : Runnable {
+        override fun run() {
+            if (isDestroyed || isFinishing || !activityResumed) return
+            val uiMode = resources.configuration.uiMode
+            if (uiMode != lastPolledUiMode) {
+                lastPolledUiMode = uiMode
+                refreshResolvedAppThemeIfChanged()
+            }
+            handler.postDelayed(this, APP_THEME_CONFIGURATION_POLL_MILLIS)
+        }
     }
 
     /**
