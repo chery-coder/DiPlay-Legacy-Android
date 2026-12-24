@@ -32,6 +32,38 @@ class CarPlayBonjourFallbackTest {
         assertEquals(listOf(ipv6), failures)
     }
 
+    @Test fun runtimeFailureOnOneFamilyPreservesTheOtherFamily() {
+        val ipv4 = InetAddress.getByName("192.168.43.1")
+        val ipv6 = InetAddress.getByName("fe80::2")
+        val failures = mutableListOf<Throwable>()
+        val bound = bindAvailableMdnsFamilies<String>(
+            listOf(ipv4, ipv6),
+            bind = { addr ->
+                if (addr == ipv6) throw NullPointerException()
+                "bound-${addr.hostAddress}"
+            },
+            onFailure = { _, error -> failures += error },
+        )
+        assertEquals(listOf(ipv4), bound.map { it.first })
+        assertEquals(1, failures.size)
+        assertTrue(failures.single() is NullPointerException)
+    }
+
+    @Test fun allFamiliesRuntimeFailureReturnsEmptySoSystemNsdCanTakeOver() {
+        val addresses = listOf(
+            InetAddress.getByName("192.168.43.1"),
+            InetAddress.getByName("fe80::2"),
+        )
+        val failures = mutableListOf<Throwable>()
+        val bound = bindAvailableMdnsFamilies<String>(
+            addresses,
+            bind = { _: InetAddress -> throw NullPointerException() },
+            onFailure = { _, error -> failures += error },
+        )
+        assertTrue(bound.isEmpty())
+        assertEquals(2, failures.size)
+    }
+
     @Test fun bothFamiliesFailReturnsEmptyAndBothReasons() {
         val addresses = listOf(
             InetAddress.getByName("192.168.43.1"),

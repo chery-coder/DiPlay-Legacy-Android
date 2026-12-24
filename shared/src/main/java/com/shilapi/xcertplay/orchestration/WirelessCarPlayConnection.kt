@@ -503,7 +503,10 @@ internal class WirelessCarPlayConnection(
                     bonjourClient.start()
                     runtime.wirelessChain(7, "Bonjour/mDNS advertisement started")
                 } catch (error: Throwable) {
-                    runtime.debugLog("wireless bonjour start failed: ${error.message}")
+                    runtime.debugLog(
+                        "wireless bonjour start failed: ${error.javaClass.simpleName}: " +
+                            (error.message ?: "no message"),
+                    )
                 }
             }, "wireless-bonjour-start").apply { isDaemon = true }.start()
             runtime.debugLog("wireless Bonjour services started mode=interface iface=${hotspotInfo.interfaceName ?: "unknown"}")

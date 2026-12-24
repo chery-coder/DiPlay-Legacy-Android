@@ -40,13 +40,18 @@ internal fun useBundledCarPlayMdns(sdkInt: Int): Boolean =
 internal fun <T> bindAvailableMdnsFamilies(
     addresses: List<InetAddress>,
     bind: (InetAddress) -> T,
-    onFailure: (InetAddress, IOException) -> Unit,
+    onFailure: (InetAddress, Throwable) -> Unit,
 ): List<Pair<InetAddress, T>> {
     val bound = mutableListOf<Pair<InetAddress, T>>()
     for (address in addresses) {
         try {
             bound += address to bind(address)
-        } catch (error: IOException) {
+        } catch (error: Throwable) {
+            if (error is OutOfMemoryError || error is ThreadDeath) throw error
+            // Some Android 4.4 multicast stacks fail with a bare RuntimeException
+            // (for example on the second address family) instead of IOException.
+            // Keep the other family served and let the caller fall back to NSD if
+            // no family bound at all.
             onFailure(address, error)
         }
     }
@@ -440,8 +445,10 @@ class CarPlayBonjour(
                 CarPlayBonjourProtocol.airPlayTxtRecords(config, identity).forEach { (key, value) ->
                     setAttribute(key, value)
                 }
+                // NsdServiceInfo.setHost is API 21; calling it on the KitKat NSD
+                // fallback throws NoSuchMethodError before registration begins.
+                localAdvertisedAddress?.let(::setHost)
             }
-            localAdvertisedAddress?.let(::setHost)
         }
         nsdManager.registerService(
             serviceInfo,
