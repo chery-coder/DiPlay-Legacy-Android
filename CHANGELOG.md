@@ -1,3 +1,8 @@
+# DiPlay 0.4.23 — 2026-12-24
+
+- Fix Android 4.4 (API 19) Bonjour startup on field units that logged `wireless bonjour start failed: null` with `mdnsFamilies=none`, `bonjourAdded=0` and `connectProbes=0` even while the iPhone was already sending mDNS on the hotspot. Keep the address families that bind when JmDNS throws a non-IOException runtime error/Error on another family, fall back to system NSD only when no family binds, guard the API-21 `NsdServiceInfo.setHost` call on KitKat, and log the exception class on failure.
+- Fix **DiPlay theme → Follow CarPlay day/night** not following an already dark CarPlay screen (e.g. scheduled switch at 19:00): mirror the night value actually applied to the iPhone (`CarPlayNightState.lastKnownNight`) instead of recomputing independently from mode/schedule/uiMode, and poll `resources.configuration.uiMode` while DiPlayActivity is resumed for head units that change uiMode without delivering `onConfigurationChanged`.
+
 # DiPlay 0.4.22 — 2026-12-23
 
 - Fix external USB Bluetooth dongles (UGREEN CM591 / ATS2851 on Allwinner T3) failing to reconnect after the iPhone screen sleeps (`ACL connection failed status=0x4` Page Timeout from field reports): request Page Scan Repetition Mode R2 in `HCI_Create_Connection`, raise `Write_Page_Timeout` to 10.24 s (0x4000), and allow 15 s for the connection event.
