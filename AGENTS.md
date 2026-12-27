@@ -17,10 +17,11 @@ Set `ANDROID_HOME` or `local.properties` if Gradle cannot find the SDK.
 ### Release Verification
 
 Before publishing any Release:
-1. Re-run `./gradlew :mobile:extractReleaseVersionControlInfo --rerun-tasks :mobile:assembleRelease` to guarantee that the generated APK's embedded `META-INF/version-control-info.textproto` points to the target release commit.
-2. Run `node scripts/verify_release_apk.js` to ensure the Release APK matches the current source code and SHA-256 with 0 diffs before pushing tags or creating GitHub releases.
-3. Keep SHA-256 checksum files organized under `checksums/` (e.g. `checksums/DiPlay-vX.Y.Z-legacy-release.apk.sha256`) instead of polluting the repository root.
-4. **GitHub Release 发布规范**：
+1. Run `python scripts/sync_release_docs.py` (and verify with `python scripts/sync_release_docs.py --check`) whenever bumping `versionName` in `mobile/build.gradle.kts` so `README.md` (`Current release`), `README.zh-CN.md` (`当前版本`), and all existing multi-language `README*.md` bars stay synchronized with the target release version.
+2. Re-run `./gradlew :mobile:extractReleaseVersionControlInfo --rerun-tasks :mobile:assembleRelease` to guarantee that the generated APK's embedded `META-INF/version-control-info.textproto` points to the target release commit.
+3. Run `node scripts/verify_release_apk.js` to ensure the Release APK, README `Current release` blocks, and SHA-256 match the current source code with 0 diffs before pushing tags or creating GitHub releases.
+4. Keep SHA-256 checksum files organized under `checksums/` (e.g. `checksums/DiPlay-vX.Y.Z-legacy-release.apk.sha256`) instead of polluting the repository root.
+5. **GitHub Release 发布规范**：
    - **标题命名规范**：Release 标题必须严格遵循完整版本规范 `DiPlay vX.Y.Z — [中文亮点概述]`（直接采用对应的 `docs/RELEASE-NOTES-X.Y.Z.md` 顶部的第一行大标题），严禁仅写简单的 `DiPlay vX.Y.Z`。
    - **附件完整性规范**：除了上传生成的 Release APK 以外，必须同时将计算好的 SHA-256 校验文件一并上传至该 Release 的 assets 附件中（如 `checksums/DiPlay-vX.Y.Z-legacy-release.apk.sha256`）。
    - 示例命令：
@@ -28,7 +29,7 @@ Before publishing any Release:
      gh release create vX.Y.Z DiPlay-vX.Y.Z-legacy-release.apk checksums/DiPlay-vX.Y.Z-legacy-release.apk.sha256 \
        -t "DiPlay vX.Y.Z — [中文亮点概述]" -F docs/RELEASE-NOTES-X.Y.Z.md
      ```
-5. **Telegram 频道推送规范（强制）**：
+6. **Telegram 频道推送规范（强制）**：
    - 每次发布新的 Release（Gitee / GitHub）时，**必须**同步向 Telegram 频道发送版本公告卡片（需同时包含 Gitee 与 GitHub 的 Release 页面及 APK 直接下载链接）与 Release APK 附件，并核对返回的公告卡片与附件 Message ID 确认双送达。
    - 若 Git post-commit Hook 未自动触发或执行失败，必须手动执行 `node scripts/publish_to_telegram.js` 补发，确认成功后再汇报发版完成。
 

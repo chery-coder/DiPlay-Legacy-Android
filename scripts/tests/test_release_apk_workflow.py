@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/verify-release-apk-version.yml"
 TAG = "v99.0.0"
 sys.path.insert(0, str(ROOT / "scripts"))
+import sync_release_docs
 import verify_release_apk as verifier
 
 
@@ -126,6 +127,58 @@ class ReleaseApkWorkflowTest(unittest.TestCase):
         for revision, metadata in [(None, False), ("", True), ("invalid", True), ("f" * 40, True)]:
             with self.subTest(revision=revision, metadata=metadata):
                 self.assertNotEqual(0, self.verify(revision, metadata=metadata).returncode)
+
+    def test_stale_readme_release_version_fails_until_synced(self):
+        for name, heading in [("README.md", "## Current release — v1.0.0"), ("README.zh-CN.md", "## 当前版本 — v1.0.0")]:
+            (self.source / name).write_text(
+                '<div align="center">\n'
+                '  <p>\n'
+                '    <!-- readme-languages-start -->\n'
+                '    <a href="README.md">English</a>\n'
+                '    <!-- readme-languages-end -->\n'
+                '  </p>\n'
+                '</div>\n\n'
+                '<!-- release-version-start -->\n'
+                f'{heading}\n\n'
+                '- [Notes](docs/RELEASE-NOTES-1.0.0.md)\n'
+                '<!-- release-version-end -->\n',
+                encoding="utf-8",
+            )
+        self.tagged = self.commit("stale readme version")
+        self.git(self.source, "tag", "-f", TAG, self.tagged)
+        stale_result = self.verify(self.current)
+        self.assertNotEqual(0, stale_result.returncode)
+        self.assertIn("Current release block does not match v99.0.0", stale_result.stdout)
+
+        drifted = sync_release_docs.sync_readmes(self.source)
+        self.assertEqual(["README.md", "README.zh-CN.md"], drifted)
+        self.assertEqual([], sync_release_docs.sync_readmes(self.source, check_only=True))
+        self.tagged = self.commit("sync readme version")
+        self.git(self.source, "tag", "-f", TAG, self.tagged)
+        synced_result = self.verify(self.current)
+        self.assertEqual(0, synced_result.returncode, synced_result.stdout)
+
+    def test_sync_readmes_links_additional_language_editions_when_present(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "mobile").mkdir()
+            (root / "mobile/build.gradle.kts").write_text('versionName = "0.4.25"\n', encoding="utf-8")
+            for name in ("README.md", "README.zh-CN.md", "README.zh-TW.md"):
+                (root / name).write_text(
+                    "  <!-- readme-languages-start -->\n  old\n  <!-- readme-languages-end -->\n\n"
+                    "<!-- release-version-start -->\nold\n<!-- release-version-end -->\n",
+                    encoding="utf-8",
+                )
+            sync_release_docs.sync_readmes(root)
+            en = (root / "README.md").read_text(encoding="utf-8")
+            zh_cn = (root / "README.zh-CN.md").read_text(encoding="utf-8")
+            zh_tw = (root / "README.zh-TW.md").read_text(encoding="utf-8")
+            self.assertIn('<strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a>', en)
+            self.assertIn('<a href="README.md">English</a> · <strong>简体中文</strong> · <a href="README.zh-TW.md">繁體中文</a>', zh_cn)
+            self.assertIn('<a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <strong>繁體中文</strong>', zh_tw)
+            self.assertIn("## Current release — v0.4.25", en)
+            self.assertIn("## 当前版本 — v0.4.25", zh_cn)
+            self.assertIn("## 目前版本 — v0.4.25", zh_tw)
 
 
 class ArtifactTests(unittest.TestCase):

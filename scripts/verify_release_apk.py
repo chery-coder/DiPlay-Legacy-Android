@@ -55,6 +55,29 @@ def check_source(apk, target):
     print(f"APK {revisions[0]} -> target {target}: 0 source diffs")
 
 
+def check_readme_version(target, version):
+    tracked = set(run("git", "ls-tree", "--name-only", target, "--", "README.md", "README.zh-CN.md").splitlines())
+    expectations = [
+        ("README.md", f"## Current release — v{version}"),
+        ("README.zh-CN.md", f"## 当前版本 — v{version}"),
+    ]
+    checked = []
+    for name, heading in expectations:
+        if name not in tracked:
+            continue
+        content = run("git", "show", f"{target}:{name}")
+        # Enforce on every commit carrying the managed release-version block while keeping historical tags verifiable.
+        if "<!-- release-version-start -->" not in content:
+            continue
+        if heading not in content or f"docs/RELEASE-NOTES-{version}.md" not in content:
+            raise ValueError(
+                f"{name} Current release block does not match v{version} (run python scripts/sync_release_docs.py)"
+            )
+        checked.append(name)
+    if checked:
+        print(f"README Current release verified (v{version}):", ", ".join(checked))
+
+
 def check_checksum(apk):
     name = apk.name + ".sha256"
     files = [p for p in (apk.with_name(name), ROOT / "checksums" / name) if p.is_file()]
@@ -125,6 +148,7 @@ def main(args):
     if apk.name.startswith("DiPlay-v") and apk.name != filename:
         raise ValueError("Release APK filename differs from version")
     check_source(apk, target)
+    check_readme_version(target, expected[1])
     check_checksum(apk)
     check_package(apk, expected)
     print("Release verification passed.")
