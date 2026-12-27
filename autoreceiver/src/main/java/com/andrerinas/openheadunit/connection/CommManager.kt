@@ -386,12 +386,16 @@ class CommManager(
      * inflation time rather than added on top of it.
      */
     suspend fun startHandshake() = withContext(Dispatchers.IO) {
-        // Another caller already started the handshake — do nothing.
-        if (_connectionState.value is ConnectionState.StartingTransport) return@withContext
-
         try {
-            if (_connectionState.value is ConnectionState.Connected) {
-                _connectionState.emit(ConnectionState.StartingTransport)
+            // Claim the handshake atomically and keep the state seen by this caller.
+            val previous = _connectionState.getAndUpdate { state ->
+                if (state == ConnectionState.Connected) ConnectionState.StartingTransport else state
+            }
+            if (previous == ConnectionState.StartingTransport) {
+                AppLog.i("CommManager: handshake already starting; second caller ignored")
+                return@withContext
+            }
+            if (previous == ConnectionState.Connected) {
 
                 if (_transport == null) {
                     val audioManager = context.getSystemService(Application.AUDIO_SERVICE) as AudioManager

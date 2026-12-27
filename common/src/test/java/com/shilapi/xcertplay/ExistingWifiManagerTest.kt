@@ -40,8 +40,8 @@ class ExistingWifiManagerTest {
     private val iface = NetworkInterface.getNetworkInterfaces().toList().first { !it.isLoopback }
     private lateinit var properties: LinkProperties
     private lateinit var callback: ConnectivityManager.NetworkCallback
-    private var changes = 0
-    private val diagnostics = mutableListOf<String>()
+    @Volatile private var changes = 0
+    private val diagnostics = java.util.concurrent.CopyOnWriteArrayList<String>()
 
     @Before fun setup() {
         `when`(context.applicationContext).thenReturn(context)
@@ -151,6 +151,7 @@ class ExistingWifiManagerTest {
         `when`(connectivity.getLinkProperties(replacement)).thenAnswer { properties }
         manager().use {
             start(it)
+            it.onCarPlayConfirmed()
             `when`(connectivity.allNetworks).thenReturn(arrayOf(replacement))
             callback.onLost(network)
             awaitRecovery()
@@ -174,6 +175,7 @@ class ExistingWifiManagerTest {
         `when`(connectivity.getLinkProperties(replacement)).thenReturn(otherLink)
         manager().use {
             start(it)
+            it.onCarPlayConfirmed()
             `when`(connectivity.allNetworks).thenReturn(arrayOf(replacement))
             callback.onLost(network)
             awaitChanges(1)
@@ -306,6 +308,100 @@ class ExistingWifiManagerTest {
         callback.onLost(network)
         assertEquals(1, changes)
         assertTrue(diagnostics.any { it.contains("address changed") })
+    }
+
+    @Test fun transientLossWithSameLinkReturningKeepsSession() {
+        val replacement = mock(Network::class.java)
+        doReturn(capabilities(NetworkCapabilities.TRANSPORT_WIFI)).`when`(connectivity)
+            .getNetworkCapabilities(replacement)
+        `when`(connectivity.getLinkProperties(replacement)).thenAnswer { properties }
+        manager().use {
+            start(it)
+            it.onCarPlayConfirmed()
+            `when`(connectivity.allNetworks).thenReturn(arrayOf(replacement))
+            callback.onLost(network)
+            awaitRecovery()
+            assertEquals(0, changes)
+            assertTrue(diagnostics.any { line -> line.contains("transient loss recovered") })
+            `when`(connectivity.allNetworks).thenReturn(emptyArray())
+            callback.onLost(replacement)
+            awaitChanges(1)
+        }
+    }
+
+    @Test fun lossWithDifferentLinkReturningRestartsSession() {
+        val replacement = mock(Network::class.java)
+        doReturn(capabilities(NetworkCapabilities.TRANSPORT_WIFI)).`when`(connectivity)
+            .getNetworkCapabilities(replacement)
+        val otherLink = link("192.0.2.99/24")
+        `when`(connectivity.getLinkProperties(replacement)).thenReturn(otherLink)
+        manager().use {
+            start(it)
+            it.onCarPlayConfirmed()
+            `when`(connectivity.allNetworks).thenReturn(arrayOf(replacement))
+            callback.onLost(network)
+            awaitChanges(1)
+        }
+    }
+
+    @Test fun lossWithoutReplacementRestartsAfterTheGrace() {
+        manager().use {
+            start(it)
+            it.onCarPlayConfirmed()
+            `when`(connectivity.allNetworks).thenReturn(emptyArray())
+            callback.onLost(network)
+            awaitChanges(1)
+            assertTrue(diagnostics.any { line -> line.contains("network lost") })
+        }
+    }
+
+    @Test fun aLossWhileConnectingRestartsAtOnce() {
+        val replacement = mock(Network::class.java)
+        doReturn(capabilities(NetworkCapabilities.TRANSPORT_WIFI)).`when`(connectivity)
+            .getNetworkCapabilities(replacement)
+        `when`(connectivity.getLinkProperties(replacement)).thenAnswer { properties }
+        manager().use {
+            start(it)
+            `when`(connectivity.allNetworks).thenReturn(arrayOf(replacement))
+            callback.onLost(network)
+            assertEquals(1, changes)
+        }
+    }
+
+    @Test fun theLostNetworkStillListedIsNoRecovery() {
+        manager().use {
+            start(it)
+            it.onCarPlayConfirmed()
+            callback.onLost(network)
+            awaitChanges(1)
+            assertTrue(diagnostics.none { line -> line.contains("transient loss recovered") })
+        }
+    }
+
+    @Test fun aReplacementLostBeforeItIsAdoptedRestartsSession() {
+        val replacement = mock(Network::class.java)
+        doReturn(capabilities(NetworkCapabilities.TRANSPORT_WIFI)).`when`(connectivity)
+            .getNetworkCapabilities(replacement)
+        `when`(connectivity.getLinkProperties(replacement)).thenReturn(properties).thenReturn(null)
+        manager().use {
+            start(it)
+            it.onCarPlayConfirmed()
+            `when`(connectivity.allNetworks).thenReturn(arrayOf(replacement))
+            callback.onLost(network)
+            awaitChanges(1)
+            assertTrue(diagnostics.none { line -> line.contains("transient loss recovered") })
+        }
+    }
+
+    @Test fun closingDuringTheWaitRestartsNothing() {
+        manager().use {
+            start(it)
+            it.onCarPlayConfirmed()
+            `when`(connectivity.allNetworks).thenReturn(emptyArray())
+            callback.onLost(network)
+        }
+        Thread.sleep(200)
+        assertEquals(0, changes)
     }
 
     @Test fun refusesAmbiguousWifiNetworksAndInvalidCredentials() {

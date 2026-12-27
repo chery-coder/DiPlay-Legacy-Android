@@ -52,6 +52,7 @@ class ExistingWifiManager(
     private val lock = Any()
     private val invalidated = AtomicBoolean()
     private val lossGracePending = AtomicBoolean()
+    @Volatile private var confirmed = false
     @Volatile private var attachedViaUsbNetwork = false
     @Volatile private var closed = false
     @Volatile private var selected: Network? = null
@@ -67,7 +68,8 @@ class ExistingWifiManager(
     @androidx.annotation.RequiresApi(21)
     private fun modernCallback() = object : ConnectivityManager.NetworkCallback() {
         override fun onLost(network: Network) {
-            if (network == selected) onSelectedNetworkLost()
+            if (network != selected) return
+            if (confirmed) onSelectedNetworkLost(network) else invalidate("network lost")
         }
 
         override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) {
@@ -269,61 +271,65 @@ class ExistingWifiManager(
      * grace at most.
      */
     @androidx.annotation.RequiresApi(21)
-    private fun onSelectedNetworkLost() {
+    private fun onSelectedNetworkLost(lost: Network) {
         if (closed || invalidated.get() || !lossGracePending.compareAndSet(false, true)) return
         Thread({
-            var recovered = false
-            try {
-                val deadlineNs = System.nanoTime() + lostGraceMillis * 1_000_000L
-                while (!closed && !invalidated.get() && !recovered) {
-                    val replacement = findEquivalentLink()
-                    if (replacement != null) {
-                        synchronized(lock) {
-                            if (!closed && !invalidated.get()) {
-                                selected = replacement.network
-                                host = replacement.link.address
-                                hosts = replacement.link.addresses
-                                interfaceIndex = replacement.link.iface.index
-                                interfaceName = replacement.link.name
-                                recovered = true
-                            }
-                        }
-                        if (recovered) {
-                            onDiagnostic("Existing Wi-Fi transient loss recovered iface=${replacement.link.name}; same link returned, session kept")
-                        }
-                    } else if (System.nanoTime() >= deadlineNs) {
-                        break
-                    } else {
-                        Thread.sleep(lostPollMillis)
-                    }
-                }
+            val replacement = try {
+                awaitEquivalentLink(lost)
             } catch (_: InterruptedException) {
-                // Fall through: an interrupted wait restarts like a sustained loss.
+                null
             } finally {
+                // Cleared before the replacement is adopted, so its own loss starts a new wait.
                 lossGracePending.set(false)
             }
-            if (!recovered) invalidate("network lost")
+            if (replacement == null) {
+                invalidate("network lost")
+                return@Thread
+            }
+            var adopted = false
+            synchronized(lock) {
+                if (!closed && !invalidated.get()) {
+                    selected = replacement.network
+                    host = replacement.link.address
+                    hosts = replacement.link.addresses
+                    interfaceIndex = replacement.link.iface.index
+                    interfaceName = replacement.link.name
+                    adopted = true
+                }
+            }
+            if (!adopted) return@Thread
+            // Lost again before it was adopted, so onLost did not know it yet.
+            if (!isEquivalentLink(replacement.network)) {
+                onSelectedNetworkLost(replacement.network)
+                return@Thread
+            }
+            onDiagnostic("Existing Wi-Fi transient loss recovered iface=${replacement.link.name}; same link returned, session kept")
         }, "diplay-existing-wifi-loss-grace").apply { isDaemon = true; start() }
+    }
+
+    /**
+     * The network that replaces [lost] on the same link, or null after the grace.
+     * [lost] itself never counts: Android can still list it right after onLost, and no second loss would follow.
+     */
+    @androidx.annotation.RequiresApi(21)
+    private fun awaitEquivalentLink(lost: Network): SelectedLink? {
+        val deadlineNs = System.nanoTime() + lostGraceMillis * 1_000_000L
+        while (!closed && !invalidated.get()) {
+            findEquivalentLink(excluding = lost)?.let { return it }
+            if (System.nanoTime() >= deadlineNs) return null
+            Thread.sleep(lostPollMillis)
+        }
+        return null
     }
 
     /** A live network on the same transport whose link matches the attached one, if any. */
     @androidx.annotation.RequiresApi(21)
-    private fun findEquivalentLink(): SelectedLink? {
+    private fun findEquivalentLink(excluding: Network? = null): SelectedLink? {
         val viaUsbNetwork = attachedViaUsbNetwork
         return try {
             for (network in connectivity.allNetworks) {
-                val capabilities = connectivity.getNetworkCapabilities(network) ?: continue
-                val transportMatches = if (viaUsbNetwork) {
-                    capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) &&
-                        !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
-                        !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-                } else {
-                    capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
-                        !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-                }
-                if (!transportMatches) continue
-                val properties = connectivity.getLinkProperties(network) ?: continue
-                if (!sameLink(properties)) continue
+                if (network == excluding) continue
+                if (!isEquivalentLink(network, viaUsbNetwork)) continue
                 val details = linkDetails(network) ?: continue
                 return SelectedLink(network, details, viaUsbNetwork)
             }
@@ -333,11 +339,31 @@ class ExistingWifiManager(
         }
     }
 
+    @androidx.annotation.RequiresApi(21)
+    private fun isEquivalentLink(network: Network, viaUsbNetwork: Boolean = attachedViaUsbNetwork): Boolean = try {
+        val capabilities = connectivity.getNetworkCapabilities(network) ?: return false
+        val transportMatches = if (viaUsbNetwork) {
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) &&
+                !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+                !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+        } else {
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+                !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+        }
+        transportMatches && connectivity.getLinkProperties(network)?.let(::sameLink) == true
+    } catch (_: Exception) {
+        false
+    }
+
     private fun invalidate(reason: String) {
         if (!closed && invalidated.compareAndSet(false, true)) {
             onDiagnostic("Existing Wi-Fi $reason; restarting wireless session")
             onNetworkChanged()
         }
+    }
+
+    override fun onCarPlayConfirmed() {
+        confirmed = true
     }
 
     override fun connectionDiagnosticSnapshot(): String =

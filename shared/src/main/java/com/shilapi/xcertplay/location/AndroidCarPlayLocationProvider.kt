@@ -8,6 +8,7 @@ import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Looper
+import android.os.SystemClock
 import com.shilapi.xcertplay.compat.realSdkInt
 import android.util.Log
 import com.shilapi.xcertplay.transport.CarPlayLocationFix
@@ -34,21 +35,19 @@ class AndroidCarPlayLocationProvider(
         }
         add(LocationManager.NETWORK_PROVIDER)
     }.filter { it in locationManager.allProviders }
-    private data class RecordedFix(
-        val location: Location,
-        val receivedAtNanos: Long,
-        val liveUpdate: Boolean,
-    )
-
-    private val latestFixes = ConcurrentHashMap<String, RecordedFix>()
+    private val latestFixes = ConcurrentHashMap<String, RecordedLocationFix>()
     private val listener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
             val provider = location.provider ?: return
             if (provider in preferredProviders) {
-                com.shilapi.xcertplay.airplay.TrustedWallClock.recordExternalEpochMillis(location.time, "gps")
-                latestFixes[provider] = RecordedFix(
+                val nowNanos = SystemClock.elapsedRealtimeNanos()
+                val arrivalNanos = liveFixArrival(latestFixes[provider], location, nowNanos)
+                if (arrivalNanos == nowNanos) {
+                    com.shilapi.xcertplay.airplay.TrustedWallClock.recordExternalEpochMillis(location.time, "gps")
+                }
+                latestFixes[provider] = RecordedLocationFix(
                     location = location,
-                    receivedAtNanos = System.nanoTime(),
+                    receivedAtNanos = arrivalNanos,
                     liveUpdate = true,
                 )
             }
@@ -99,9 +98,9 @@ class AndroidCarPlayLocationProvider(
                 Log.w(TAG, "Could not read last known location from $provider", error)
                 null
             } ?: continue
-            latestFixes[provider] = RecordedFix(
+            latestFixes[provider] = RecordedLocationFix(
                 location = location,
-                receivedAtNanos = System.nanoTime(),
+                receivedAtNanos = SystemClock.elapsedRealtimeNanos(),
                 liveUpdate = false,
             )
             Log.i(
@@ -145,21 +144,12 @@ class AndroidCarPlayLocationProvider(
         }
     }
 
-    private fun latestFix(): Location? {
-        val nowMillis = System.currentTimeMillis()
-        val nowNanos = System.nanoTime()
-        return preferredProviders.asSequence()
-            .mapNotNull(latestFixes::get)
-            .filter { fix ->
-                if (fix.liveUpdate) {
-                    (nowNanos - fix.receivedAtNanos).coerceAtLeast(0L) / 1_000_000L <= preferredLocationAgeMillis
-                } else {
-                    nowMillis - fix.location.time <= preferredLocationAgeMillis
-                }
-            }
-            .maxByOrNull { it.receivedAtNanos }
-            ?.location
-    }
+    private fun latestFix(): Location? = freshestLocationFix(
+        preferredProviders.mapNotNull(latestFixes::get),
+        nowNanos = SystemClock.elapsedRealtimeNanos(),
+        nowMillis = System.currentTimeMillis(),
+        maxAgeMillis = preferredLocationAgeMillis,
+    )
 
     companion object {
         private const val TAG = "CarPlayLocation"
@@ -168,3 +158,55 @@ class AndroidCarPlayLocationProvider(
         private const val DEFAULT_PREFERRED_LOCATION_AGE_MILLIS = 30_000L
     }
 }
+
+/** [receivedAtNanos] is on the elapsedRealtime clock (counts deep sleep on API 17+). */
+internal data class RecordedLocationFix(
+    val location: Location,
+    val receivedAtNanos: Long,
+    val liveUpdate: Boolean,
+)
+
+/**
+ * A live fix is as old as the time since it arrived on [SystemClock.elapsedRealtimeNanos]
+ * (which advances across deep sleep, unlike [System.nanoTime]): a head unit RTC that resets
+ * and later jumps must not hide fresh fixes or keep stale ones alive. Seeded fixes have no
+ * arrival time to use, so they keep the provider timestamp comparison against the wall clock.
+ */
+internal fun isLocationFixFresh(
+    liveUpdate: Boolean,
+    receivedAtNanos: Long,
+    locationTimeMillis: Long,
+    nowNanos: Long,
+    nowMillis: Long,
+    maxAgeMillis: Long,
+): Boolean = if (liveUpdate) {
+    (nowNanos - receivedAtNanos).coerceAtLeast(0L) / 1_000_000L <= maxAgeMillis
+} else {
+    nowMillis - locationTimeMillis <= maxAgeMillis
+}
+
+/**
+ * The newest usable fix. A live one comes before a seeded one. Seeded fixes all arrive at
+ * the start, so among them the provider's own time decides, not the order they were read in.
+ */
+internal fun freshestLocationFix(
+    fixes: List<RecordedLocationFix>,
+    nowNanos: Long,
+    nowMillis: Long,
+    maxAgeMillis: Long,
+): Location? = fixes
+    .filter { isLocationFixFresh(it.liveUpdate, it.receivedAtNanos, it.location.time, nowNanos, nowMillis, maxAgeMillis) }
+    .maxWithOrNull(compareBy<RecordedLocationFix>({ it.liveUpdate }, { if (it.liveUpdate) it.receivedAtNanos else it.location.time }))
+    ?.location
+
+/**
+ * When a live fix arrived. A GPS driver that repeats its last fix delivers it anew each second;
+ * one with the same elapsed time and place as the [previous] fix of its provider keeps that one's
+ * arrival so it grows old. The two times are only compared for equality, never with our clock:
+ * a GPS clock that stops in deep sleep lags behind it for good.
+ */
+internal fun liveFixArrival(previous: RecordedLocationFix?, location: Location, nowNanos: Long): Long =
+    previous?.takeIf {
+        location.elapsedRealtimeNanos > 0 && it.location.elapsedRealtimeNanos == location.elapsedRealtimeNanos &&
+            it.location.latitude == location.latitude && it.location.longitude == location.longitude
+    }?.receivedAtNanos ?: nowNanos
