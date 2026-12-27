@@ -498,6 +498,7 @@ class CarPlayHostActivity : ComponentActivity() {
     internal var manualHotspotBand = ManualHotspotBand.AUTO
     internal var manualHotspotChannel = 0
     internal var manualHotspotSecurity = ManualHotspotSecurity.OPEN
+    internal var manualHotspotInterface = ""
     internal var hostapdSsid = "DiPlay"
     internal var hostapdPassphrase = ""
     internal var hostapdChannel = 1
@@ -802,6 +803,7 @@ class CarPlayHostActivity : ComponentActivity() {
         manualHotspotBand = AirPlayPersistence.loadManualHotspotBand(this)
         manualHotspotChannel = AirPlayPersistence.loadManualHotspotChannel(this)
         manualHotspotSecurity = AirPlayPersistence.loadManualHotspotSecurity(this)
+        manualHotspotInterface = AirPlayPersistence.loadManualHotspotInterface(this)
         hostapdSsid = AirPlayPersistence.loadHostapdSsid(this)
         hostapdPassphrase = AirPlayPersistence.loadHostapdPassphrase(this)
         hostapdChannel = AirPlayPersistence.loadHostapdChannel(this)

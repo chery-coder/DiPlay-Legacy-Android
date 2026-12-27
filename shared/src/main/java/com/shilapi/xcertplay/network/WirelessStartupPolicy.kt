@@ -27,4 +27,14 @@ object WirelessStartupPolicy {
 
 enum class WirelessStartupFailure { HOTSPOT_NOT_READY, FIRST_TCP_TIMEOUT, HOTSPOT_CONFIGURATION }
 
-class WirelessStartupException(val reason: WirelessStartupFailure, message: String) : IOException(message)
+/** Specific car-hotspot failure causes surfaced for localized screen guidance (DiPlay #1400). */
+enum class HotspotFailureCause {
+    HOTSPOT_INTERFACE_NOT_FOUND,
+    HOTSPOT_INTERFACE_REQUIRED,
+}
+
+class WirelessStartupException(
+    val reason: WirelessStartupFailure,
+    message: String,
+    val knownCause: HotspotFailureCause? = null,
+) : IOException(message)

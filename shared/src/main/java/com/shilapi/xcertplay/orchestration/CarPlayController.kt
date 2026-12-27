@@ -77,8 +77,12 @@ sealed class CarPlayStatus {
     data object AttachingNetwork : CarPlayStatus()
     data object RunningControl : CarPlayStatus()
     data object ControlEnded : CarPlayStatus()
-    data class Failed(val message: String, val wifiResetRequired: Boolean = false,
-        val startupFailure: WirelessStartupFailure? = null) : CarPlayStatus()
+    data class Failed(
+        val message: String,
+        val wifiResetRequired: Boolean = false,
+        val startupFailure: WirelessStartupFailure? = null,
+        val hotspotFailureCause: com.shilapi.xcertplay.network.HotspotFailureCause? = null,
+    ) : CarPlayStatus()
 }
 
 internal fun isWirelessHandoffInProgress(
@@ -917,9 +921,11 @@ class CarPlayController(
             val causes = generateSequence(error) { it.cause }
                 .takeWhile { seenCauses.add(it) }
                 .toList()
+            val startupError = causes.filterIsInstance<WirelessStartupException>().firstOrNull()
             onStatus(CarPlayStatus.Failed(error.message ?: error.javaClass.simpleName,
                 causes.any { it is com.shilapi.xcertplay.network.P2pResetRequiredException },
-                causes.filterIsInstance<WirelessStartupException>().firstOrNull()?.reason),
+                startupError?.reason,
+                startupError?.knownCause),
                 currentGeneration)
         }
     }

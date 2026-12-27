@@ -1022,4 +1022,10 @@
     <string name="settings_samsung_carlink_desc">适配国行三星 One UI 车联与 CarLife+ 三星组件，支持同局域网无线投屏、独立音频通道及浏览器反控。</string>
     <string name="settings_browser_cast_open">浏览器投屏模式（Android &amp; iOS）</string>
     <string name="settings_browser_cast_desc">开启局域网 HTTP + WebSocket 投屏服务，车机浏览器打开内网地址即可显示 CarPlay/安卓车联界面并支持触屏反控。</string>
+    <string name="settings_hotspot_interface">热点网络接口（可选）</string>
+    <string name="settings_hotspot_interface_description">仅用于把热点放在 Android 不认为是 Wi-Fi 热点的网络接口上的车机，例如部分吉利、领克及其它高通车机上的 eth0.3。留空则自动查找。</string>
+    <string name="hotspot_interface_not_found">DiPlay 中保存的热点网络接口在此车机上不存在</string>
+    <string name="connection_help_hotspot_interface_not_found">请在“连接设置”中点击“编辑已保存的热点”，清空“热点网络接口（可选）”，然后重试。</string>
+    <string name="settings_hotspot_interface_needed">此车机的 Android 没有 Wi-Fi 服务，DiPlay 未找到热点网络接口</string>
+    <string name="settings_hotspot_interface_needed_help">请在“连接设置”中点击“编辑已保存的热点”，在“热点网络接口（可选）”中填写车机热点的网络接口，然后重试。</string>
 </resources>

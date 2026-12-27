@@ -392,7 +392,7 @@ internal fun DiPlayActivity.wirelessLinkControlsInternal(parent: LinearLayout) {
                 pendingCarHotspotSetup = true
                 render()
             } else if (candidate == WirelessHotspotMode.EXISTING_WIFI) {
-                askHotspotCredentials(existingWifi = true) { ssid, password ->
+                askHotspotCredentials(existingWifi = true) { ssid, password, _ ->
                     AirPlayPersistence.saveExistingWifiCredentials(this, ssid, password)
                     pendingCarHotspotSetup = false
                     applyWirelessLink(candidate)
@@ -416,8 +416,8 @@ internal fun DiPlayActivity.wirelessLinkControlsInternal(parent: LinearLayout) {
         parent.addView(label(getString(R.string.s_1_open_car_hotspot_settings_turn_the_hotspot_on_and_sele), 16, MUTED).apply { setPadding(0, dp(8), 0, dp(12)) })
         parent.addView(button(getString(R.string.open_car_hotspot_settings), false) { openCarWifiSettings() }, matchButton(0, 60))
         parent.addView(button(if (pendingCarHotspotSetup) getString(R.string.save_hotspot_details_and_use_this_mode) else "${getString(R.string.edit_saved_hotspot_prefix)}${storedSsid()}", false) {
-            askHotspotCredentials { ssid, password ->
-                saveHotspotCredentials(ssid, password)
+            askHotspotCredentials { ssid, password, interfaceName ->
+                saveHotspotCredentials(ssid, password, interfaceName)
                 pendingCarHotspotSetup = false
                 applyWirelessLink(WirelessHotspotMode.MANUAL)
             }
@@ -432,7 +432,7 @@ internal fun DiPlayActivity.wirelessLinkControlsInternal(parent: LinearLayout) {
         parent.addView(label(getString(R.string.existing_wifi_instructions), 16, MUTED))
         parent.addView(button(getString(R.string.open_car_wi_fi_settings), false) { openCarClientWifiSettings() }, matchButton(12, 60))
         parent.addView(button(getString(R.string.existing_wifi_details), false) {
-            askHotspotCredentials(existingWifi = true) { ssid, password ->
+            askHotspotCredentials(existingWifi = true) { ssid, password, _ ->
                 AirPlayPersistence.saveExistingWifiCredentials(this, ssid, password)
                 toast(getString(R.string.saved_for_your_next_connection))
             }
@@ -573,17 +573,23 @@ internal fun DiPlayActivity.askHostapdCredentials(done: () -> Unit) {
 }
 
 internal fun DiPlayActivity.storedSsid() = AirPlayPersistence.loadManualHotspotSsid(this)
+internal fun DiPlayActivity.storedInterface() = AirPlayPersistence.loadManualHotspotInterface(this)
 internal fun DiPlayActivity.storedPassword() = AirPlayPersistence.loadManualHotspotPassphrase(this)
 internal fun DiPlayActivity.hotspotError(ssid: String, password: String) =
     com.shilapi.xcertplay.orchestration.ManualHotspotValidation.error(ssid, password)?.let { getString(it.messageResource()) }
 
-internal fun DiPlayActivity.saveHotspotCredentials(ssid: String, password: String) {
+internal fun DiPlayActivity.saveHotspotCredentials(
+    ssid: String,
+    password: String,
+    interfaceName: String = storedInterface(),
+) {
     AirPlayPersistence.saveManualHotspotSsid(this, ssid)
     AirPlayPersistence.saveManualHotspotPassphrase(this, password)
     AirPlayPersistence.saveManualHotspotSecurity(this,
         com.shilapi.xcertplay.orchestration.ManualHotspotValidation.securityFor(password))
     AirPlayPersistence.saveManualHotspotBand(this, com.shilapi.xcertplay.orchestration.ManualHotspotBand.AUTO)
     AirPlayPersistence.saveManualHotspotChannel(this, 0)
+    AirPlayPersistence.saveManualHotspotInterface(this, interfaceName)
 }
 
 /**
@@ -612,7 +618,7 @@ private fun DiPlayActivity.addCredentialFieldsRow(
     }
 }
 
-internal fun DiPlayActivity.askHotspotCredentials(existingWifi: Boolean = false, done: (String, String) -> Unit) {
+internal fun DiPlayActivity.askHotspotCredentials(existingWifi: Boolean = false, done: (String, String, String) -> Unit) {
     val fields = column().apply { setPadding(dp(20), dp(8), dp(20), dp(8)) }
     fields.addView(label(getString(if (existingWifi) R.string.existing_wifi_instructions else R.string.copy_these_from_the_car_s_hotspot_settings_use_5_ghz_if_av), 14, MUTED).apply {
         setPadding(0, 0, 0, dp(8))
@@ -628,21 +634,44 @@ internal fun DiPlayActivity.askHotspotCredentials(existingWifi: Boolean = false,
         setSingleLine()
         inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
     }
+    // Optional hotspot interface override for VM / VLAN head units (DiPlay #573 / #1400).
+    val hotspotInterface = if (existingWifi) null else dialogEditText {
+        hint = getString(R.string.settings_hotspot_interface)
+        setText(storedInterface())
+        setSingleLine()
+        inputType = android.text.InputType.TYPE_CLASS_TEXT
+        imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE or android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
+    }
     ssid.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_NEXT or android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
-    password.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE or android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
+    password.imeOptions = (if (hotspotInterface != null) android.view.inputmethod.EditorInfo.IME_ACTION_NEXT else android.view.inputmethod.EditorInfo.IME_ACTION_DONE) or android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
     fun hideKeyboard() {
-        val token = password.windowToken ?: ssid.windowToken
+        val token = hotspotInterface?.windowToken ?: password.windowToken ?: ssid.windowToken
         (this.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
             .hideSoftInputFromWindow(token, 0)
-        ssid.clearFocus(); password.clearFocus()
+        ssid.clearFocus(); password.clearFocus(); hotspotInterface?.clearFocus()
     }
     ssid.setOnEditorActionListener { _, action, _ ->
         if (action == android.view.inputmethod.EditorInfo.IME_ACTION_NEXT) { password.requestFocus(); true } else false
     }
     password.setOnEditorActionListener { _, action, _ ->
+        if (hotspotInterface != null && action == android.view.inputmethod.EditorInfo.IME_ACTION_NEXT) {
+            hotspotInterface.requestFocus(); true
+        } else if (action == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
+            hideKeyboard(); true
+        } else false
+    }
+    hotspotInterface?.setOnEditorActionListener { _, action, _ ->
         if (action == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) { hideKeyboard(); true } else false
     }
     addCredentialFieldsRow(fields, ssid, password)
+    if (hotspotInterface != null) {
+        fields.addView(hotspotInterface, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(8)
+        })
+        fields.addView(label(getString(R.string.settings_hotspot_interface_description), 13, MUTED).apply {
+            setPadding(0, dp(4), 0, 0)
+        })
+    }
     fields.addView(dialogCheckBox(getString(R.string.show_password)) { checked ->
         password.transformationMethod = if (checked) null else android.text.method.PasswordTransformationMethod.getInstance()
         password.setSelection(password.text.length)
@@ -671,7 +700,10 @@ internal fun DiPlayActivity.askHotspotCredentials(existingWifi: Boolean = false,
             val secret = password.text.toString()
             val problem = hotspotError(name, secret)
             if (problem != null) error.text = problem
-            else { hideKeyboard(); dialog.dismiss(); done(name, secret) }
+            else {
+                val interfaceName = hotspotInterface?.text?.toString()?.trim().orEmpty()
+                hideKeyboard(); dialog.dismiss(); done(name, secret, interfaceName)
+            }
         }
     }
     dialog.show()

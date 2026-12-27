@@ -48,8 +48,8 @@ class HotspotCredentialsDialogTest {
         AirPlayPersistence.saveAppThemeMode(activity, AppThemeMode.LIGHT)
         activity.render()
 
-        var saved: Pair<String, String>? = null
-        activity.askHotspotCredentials { name, secret -> saved = name to secret }
+        var saved: Triple<String, String, String>? = null
+        activity.askHotspotCredentials { name, secret, iface -> saved = Triple(name, secret, iface) }
         shadowOf(Looper.getMainLooper()).idle()
 
         val dialog = ShadowAlertDialog.getLatestAlertDialog()
@@ -58,7 +58,7 @@ class HotspotCredentialsDialogTest {
         val edits = descendants(root).filterIsInstance<EditText>().toList()
         val checks = descendants(root).filterIsInstance<CheckBox>().toList()
 
-        assertEquals(2, edits.size)
+        assertEquals(3, edits.size)
         assertEquals(1, checks.size)
         val scroll = generateSequence(edits[0].parent) { it.parent }.filterIsInstance<ScrollView>().firstOrNull()
         assertNotNull(scroll)
@@ -78,10 +78,11 @@ class HotspotCredentialsDialogTest {
 
         edits[0].setText("CarHotspot5G")
         edits[1].setText("12345678")
+        edits[2].setText("eth0.3")
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         shadowOf(Looper.getMainLooper()).idle()
 
-        assertEquals("CarHotspot5G" to "12345678", saved)
+        assertEquals(Triple("CarHotspot5G", "12345678", "eth0.3"), saved)
         assertFalse(dialog.isShowing)
     }
 
@@ -89,7 +90,7 @@ class HotspotCredentialsDialogTest {
         AirPlayPersistence.saveAppThemeMode(activity, AppThemeMode.DARK)
         activity.render()
 
-        activity.askHotspotCredentials { _, _ -> }
+        activity.askHotspotCredentials { _, _, _ -> }
         shadowOf(Looper.getMainLooper()).idle()
 
         val dialog = ShadowAlertDialog.getLatestAlertDialog()
@@ -98,7 +99,7 @@ class HotspotCredentialsDialogTest {
         val edits = descendants(root).filterIsInstance<EditText>().toList()
         val checks = descendants(root).filterIsInstance<CheckBox>().toList()
 
-        assertEquals(2, edits.size)
+        assertEquals(3, edits.size)
         for (edit in edits) {
             assertEquals(SettingsTheme.CARD.textPrimary, edit.currentTextColor)
             assertEquals(SettingsTheme.CARD.textSecondary, edit.currentHintTextColor)
@@ -112,13 +113,13 @@ class HotspotCredentialsDialogTest {
         AirPlayPersistence.saveAppThemeMode(activity, AppThemeMode.LIGHT)
         activity.render()
 
-        activity.askHotspotCredentials { _, _ -> }
+        activity.askHotspotCredentials { _, _, _ -> }
         shadowOf(Looper.getMainLooper()).idle()
 
         val dialog = ShadowAlertDialog.getLatestAlertDialog()
         val root = dialog.window?.decorView ?: error("dialog decor missing")
         val edits = descendants(root).filterIsInstance<EditText>().toList()
-        assertEquals(2, edits.size)
+        assertEquals(3, edits.size)
         val parentCol = edits[0].parent as LinearLayout
         assertEquals(parentCol, edits[1].parent)
         assertEquals(LinearLayout.VERTICAL, parentCol.orientation)

@@ -1022,4 +1022,10 @@
     <string name="settings_samsung_carlink_desc">Adapta Samsung Galaxy One UI CarLink con detección inalámbrica LAN, audio independiente y control web.</string>
     <string name="settings_browser_cast_open">Modo Proyección Web (Android e iOS)</string>
     <string name="settings_browser_cast_desc">Inicia un servidor HTTP + WebSocket en red local para ver CarPlay o enlaces Android en el navegador del coche y controlarlos por toque.</string>
+    <string name="settings_hotspot_interface">Interfaz del punto de acceso (opcional)</string>
+    <string name="settings_hotspot_interface_description">Solo para unidades que ejecutan su punto de acceso en una interfaz de red que Android no informa como punto de acceso Wi-Fi, por ejemplo eth0.3 en algunas unidades Geely, Lynk &amp; Co y otros Qualcomm. Déjalo vacío para encontrarla automáticamente.</string>
+    <string name="hotspot_interface_not_found">La interfaz del punto de acceso guardada en DiPlay no existe en este coche</string>
+    <string name="connection_help_hotspot_interface_not_found">En «Configuración de conexión», toca «Editar punto de acceso guardado», borra «Interfaz del punto de acceso (opcional)» y reintenta.</string>
+    <string name="settings_hotspot_interface_needed">El Android de este coche no tiene servicio Wi-Fi y DiPlay no encontró ninguna interfaz del punto de acceso</string>
+    <string name="settings_hotspot_interface_needed_help">En «Configuración de conexión», toca «Editar punto de acceso guardado», escribe la interfaz de red del punto de acceso del coche en «Interfaz del punto de acceso (opcional)» y reintenta.</string>
 </resources>

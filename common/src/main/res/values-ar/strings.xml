@@ -1022,4 +1022,10 @@
     <string name="settings_samsung_carlink_desc">دعم Samsung Galaxy One UI CarLink مع اكتشاف الشبكة المحلية والصوت المستقل والتحكم عبر المتصفح.</string>
     <string name="settings_browser_cast_open">وضع البث عبر المتصفح (Android و iOS)</string>
     <string name="settings_browser_cast_desc">تشغيل خادم HTTP و WebSocket محلي لعرض CarPlay أو روابط Android في متصفح السيارة مع تحكم باللمس.</string>
+    <string name="settings_hotspot_interface">واجهة نقطة الاتصال (اختياري)</string>
+    <string name="settings_hotspot_interface_description">لوحدات الرأس التي تشغّل نقطة الاتصال على واجهة شبكة لا يبلّغ عنها أندرويد كنقطة اتصال Wi-Fi، مثل eth0.3 في بعض وحدات Geely وLynk &amp; Co وغيرها من وحدات Qualcomm. اتركه فارغاً للعثور عليها تلقائياً.</string>
+    <string name="hotspot_interface_not_found">واجهة نقطة الاتصال المحفوظة في DiPlay غير موجودة في هذه السيارة</string>
+    <string name="connection_help_hotspot_interface_not_found">في «إعداد الاتصال»، اضغط «تعديل نقطة الاتصال المحفوظة» وامسح «واجهة نقطة الاتصال (اختياري)»، ثم أعد المحاولة.</string>
+    <string name="settings_hotspot_interface_needed">نظام Android في هذه السيارة لا يحتوي على خدمة Wi-Fi، ولم يعثر DiPlay على واجهة نقطة الاتصال</string>
+    <string name="settings_hotspot_interface_needed_help">في «إعداد الاتصال»، اضغط «تعديل نقطة الاتصال المحفوظة» وأدخل واجهة الشبكة الخاصة بنقطة اتصال السيارة في «واجهة نقطة الاتصال (اختياري)»، ثم أعد المحاولة.</string>
 </resources>

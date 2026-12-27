@@ -1185,6 +1185,7 @@ internal class WirelessCarPlayConnection(
                 security = config.manualHotspotSecurity,
                 onDiagnostic = { runtime.debugLog("generation=$generation $it") },
                 isCancelled = { isStaleWirelessRun(generation) },
+                preferredInterface = config.manualHotspotInterface,
             )
             WirelessHotspotMode.HOSTAPD -> HostapdHotspotManager(
                 context = appContext,

@@ -96,6 +96,7 @@ object AirPlayPersistence {
     private const val KEY_MANUAL_HOTSPOT_BAND = "manual_hotspot_band"
     private const val KEY_MANUAL_HOTSPOT_CHANNEL = "manual_hotspot_channel"
     private const val KEY_MANUAL_HOTSPOT_SECURITY = "manual_hotspot_security"
+    private const val KEY_MANUAL_HOTSPOT_INTERFACE = "manual_hotspot_interface"
     private const val KEY_ROOT_HOTSPOT_ENABLED = "root_hotspot_enabled"
     private const val KEY_HOSTAPD_SSID = "hostapd_ssid"
     private const val KEY_HOSTAPD_PASSPHRASE = "hostapd_passphrase"
@@ -669,6 +670,18 @@ object AirPlayPersistence {
     fun saveManualHotspotSecurity(context: Context, security: ManualHotspotSecurity) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_MANUAL_HOTSPOT_SECURITY, security.name)
+            .apply()
+    }
+
+    /** Optional interface carrying the car hotspot when Android does not report it as a Wi-Fi AP (#573/#1400). */
+    fun loadManualHotspotInterface(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_MANUAL_HOTSPOT_INTERFACE, null)
+            .orEmpty()
+
+    fun saveManualHotspotInterface(context: Context, interfaceName: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_MANUAL_HOTSPOT_INTERFACE, interfaceName.trim())
             .apply()
     }
 

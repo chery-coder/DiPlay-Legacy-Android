@@ -284,10 +284,16 @@ internal class CarPlayHostConnectionPanel(
             if (wirelessEnabled) context.getString(R.string.starting_airplay_service) else context.getString(R.string.status_attaching_ncm)
         CarPlayStatus.RunningControl -> context.getString(R.string.carplay_control_running)
         CarPlayStatus.ControlEnded -> context.getString(R.string.carplay_control_window_ended)
-        is CarPlayStatus.Failed -> when (startupFailure) {
-            WirelessStartupFailure.HOTSPOT_NOT_READY -> context.getString(R.string.hotspot_network_not_ready)
-            WirelessStartupFailure.FIRST_TCP_TIMEOUT -> context.getString(R.string.first_tcp_timeout)
-            else -> context.getString(R.string.status_failed, message)
+        is CarPlayStatus.Failed -> when (hotspotFailureCause) {
+            com.shilapi.xcertplay.network.HotspotFailureCause.HOTSPOT_INTERFACE_REQUIRED ->
+                "${context.getString(R.string.settings_hotspot_interface_needed)}\n${context.getString(R.string.settings_hotspot_interface_needed_help)}"
+            com.shilapi.xcertplay.network.HotspotFailureCause.HOTSPOT_INTERFACE_NOT_FOUND ->
+                "${context.getString(R.string.hotspot_interface_not_found)}\n${context.getString(R.string.connection_help_hotspot_interface_not_found)}"
+            null -> when (startupFailure) {
+                WirelessStartupFailure.HOTSPOT_NOT_READY -> context.getString(R.string.hotspot_network_not_ready)
+                WirelessStartupFailure.FIRST_TCP_TIMEOUT -> context.getString(R.string.first_tcp_timeout)
+                else -> context.getString(R.string.status_failed, message)
+            }
         }
     }
 }

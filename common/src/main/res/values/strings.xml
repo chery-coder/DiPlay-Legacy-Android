@@ -1061,4 +1061,10 @@
     <string name="settings_samsung_carlink_desc">Adapts Samsung Galaxy One UI CarLink / CarLife+ with wireless LAN discovery, independent audio, and Browser Cast control.</string>
     <string name="settings_browser_cast_open">Browser Cast Mode (Android &amp; iOS)</string>
     <string name="settings_browser_cast_desc">Starts a LAN HTTP + WebSocket server so any head-unit browser can mirror CarPlay or Android links with touch reverse control.</string>
+    <string name="settings_hotspot_interface">Hotspot interface (optional)</string>
+    <string name="settings_hotspot_interface_description">Only for head units that run their hotspot on a network interface Android does not report as a Wi-Fi hotspot, for example eth0.3 on some Geely, Lynk &amp; Co and other Qualcomm units. Leave empty to find it automatically.</string>
+    <string name="hotspot_interface_not_found">The hotspot interface saved in DiPlay does not exist on this car</string>
+    <string name="connection_help_hotspot_interface_not_found">In Connection setup, tap Edit saved hotspot, clear Hotspot interface (optional), then retry.</string>
+    <string name="settings_hotspot_interface_needed">Android on this car has no Wi-Fi service, and DiPlay found no hotspot interface</string>
+    <string name="settings_hotspot_interface_needed_help">In Connection setup, tap Edit saved hotspot, enter the network interface of the car hotspot in Hotspot interface (optional), then retry.</string>
 </resources>

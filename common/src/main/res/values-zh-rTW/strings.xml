@@ -1021,4 +1021,10 @@
     <string name="settings_samsung_carlink_desc">適配三星 One UI 車聯與 CarLife+ 三星元件，支援同區域網路無線投屏、獨立音訊通道與瀏覽器反控。</string>
     <string name="settings_browser_cast_open">瀏覽器投屏模式（Android &amp; iOS）</string>
     <string name="settings_browser_cast_desc">開啟區域網路 HTTP + WebSocket 投屏服務，車機瀏覽器開啟內網位址即可顯示 CarPlay/Android 車聯介面並觸控反控。</string>
+    <string name="settings_hotspot_interface">熱點網路介面（選填）</string>
+    <string name="settings_hotspot_interface_description">僅用於把熱點放在 Android 不認為是 Wi-Fi 熱點的網路介面上的車機，例如部分吉利、領克及其它高通車機上的 eth0.3。留空則自動尋找。</string>
+    <string name="hotspot_interface_not_found">DiPlay 儲存的熱點網路介面在此車機上不存在</string>
+    <string name="connection_help_hotspot_interface_not_found">請在「連線設定」點一下「編輯已儲存的熱點」，清除「熱點網路介面（選填）」，再重試。</string>
+    <string name="settings_hotspot_interface_needed">此車機的 Android 沒有 Wi-Fi 服務，DiPlay 找不到熱點網路介面</string>
+    <string name="settings_hotspot_interface_needed_help">請在「連線設定」點一下「編輯已儲存的熱點」，在「熱點網路介面（選填）」填入車機熱點的網路介面，再重試。</string>
 </resources>

@@ -36,9 +36,14 @@ internal fun selectHotspotInterface(snapshot: HotspotNetworkSnapshot, log: (Stri
     return snapshot.interfaces.mapNotNull { iface ->
         val owned = snapshot.apInterfaces?.contains(iface.name) == true
         val upstream = snapshot.wifiUpstreams?.contains(iface.name) == true
-        val address = wirelessHostAddress(iface.addresses.filter {
-            it is Inet6Address && it.isLinkLocalAddress || it is Inet4Address && it.isSiteLocalAddress
+        val hotspotAddress = wirelessHostAddress(iface.addresses.filter {
+            it is Inet6Address && it.isLinkLocalAddress || publishesHotspotAddress(it)
         }, iface.index)
+        // A vendor AP interface may publish a non-private subnet (e.g. 198.18.34.x on a VLAN);
+        // the wider rule applies only to an interface already named as the hotspot.
+        val address = if (owned) hotspotAddress else hotspotAddress?.takeIf {
+            it !is Inet4Address || it.isSiteLocalAddress
+        }
         // On Android 4.2 the kernel index can be unreadable even on a working IPv4 AP.
         // IPv4 needs no scope, but give up that identity check only with independent evidence.
         val verifiedLegacyIpv4 = iface.index == 0 && owned && snapshot.apEnabled == true &&
@@ -80,17 +85,20 @@ internal class ManualHotspotReadiness(
     private val pause: (Long) -> Unit,
     private val nowMillis: () -> Long = { System.nanoTime() / 1_000_000 },
     private val log: (String) -> Unit = {},
+    private val configuredInterface: String? = null,
+    /** False when Android has no Wi-Fi service (DiPlay #1400), which changes only what a timeout says. */
+    private val wifiServicePresent: Boolean = true,
 ) {
     fun await(timeoutMillis: Long): HotspotSelection {
         val deadline = nowMillis() + timeoutMillis
         var previous: HotspotSelection? = null
         var stable = 0
+        var last: HotspotNetworkSnapshot? = null
         while (true) {
             if (cancelled()) throw InterruptedIOException("Hotspot readiness cancelled")
-            if (nowMillis() >= deadline) throw WirelessStartupException(
-                WirelessStartupFailure.HOTSPOT_NOT_READY, "Hotspot network is not ready",
-            )
-            val selected = selectHotspotInterface(sample(), log)
+            if (nowMillis() >= deadline) throw notReady(last)
+            last = sample()
+            val selected = selectHotspotInterface(last, log)
             if (cancelled()) throw InterruptedIOException("Hotspot readiness cancelled")
             stable = if (selected != null && previous?.sameAddress(selected) == true) stable + 1 else 1
             previous = selected
@@ -100,5 +108,23 @@ internal class ManualHotspotReadiness(
             }
             pause(minOf(WirelessStartupPolicy.INTERFACE_POLL_MILLIS, (deadline - nowMillis()).coerceAtLeast(1)))
         }
+    }
+
+    private fun notReady(last: HotspotNetworkSnapshot?): WirelessStartupException {
+        // Without a Wi-Fi service Android names no hotspot interface, and the search by interface kind found
+        // none either. Only the driver can name it, so the failure says where (DiPlay #1400).
+        if (!wifiServicePresent && configuredInterface.isNullOrBlank()) return WirelessStartupException(
+            WirelessStartupFailure.HOTSPOT_NOT_READY, ManualHotspotLines.interfaceRequired(),
+            HotspotFailureCause.HOTSPOT_INTERFACE_REQUIRED,
+        )
+        return WirelessStartupException(
+            WirelessStartupFailure.HOTSPOT_NOT_READY, "Hotspot network is not ready",
+            if (last != null && lacksConfiguredInterface(last)) HotspotFailureCause.HOTSPOT_INTERFACE_NOT_FOUND else null,
+        )
+    }
+
+    private fun lacksConfiguredInterface(snapshot: HotspotNetworkSnapshot): Boolean {
+        val name = configuredInterface?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        return snapshot.apEnabled == true && snapshot.interfaces.isNotEmpty() && snapshot.interfaces.none { it.name == name }
     }
 }

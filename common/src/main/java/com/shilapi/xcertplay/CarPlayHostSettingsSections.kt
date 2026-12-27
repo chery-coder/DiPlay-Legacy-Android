@@ -458,6 +458,7 @@ internal fun CarPlayHostActivity.persistMenuSettingsInternal() {
     AirPlayPersistence.saveManualHotspotBand(this, manualHotspotBand)
     AirPlayPersistence.saveManualHotspotChannel(this, manualHotspotChannel)
     AirPlayPersistence.saveManualHotspotSecurity(this, manualHotspotSecurity)
+    AirPlayPersistence.saveManualHotspotInterface(this, manualHotspotInterface)
     AirPlayPersistence.saveHostapdSsid(this, hostapdSsid)
     AirPlayPersistence.saveHostapdPassphrase(this, hostapdPassphrase)
     if (hostapdChannel in com.shilapi.xcertplay.network.HostapdConfig.MIN_CHANNEL..com.shilapi.xcertplay.network.HostapdConfig.MAX_CHANNEL) {

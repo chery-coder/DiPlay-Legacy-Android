@@ -26,6 +26,28 @@ class SettingsTranslationsTest {
         }
     }
 
+    // DiPlay #1400: every language's no-Wi-Fi-service guidance names the exact hotspot interface field label.
+    @Test fun theHotspotInterfaceHelpNamesTheFieldByItsLabel() {
+        val folders = res.listFiles { file -> file.name.matches(Regex("values(-[a-z]{2}(-r[A-Z]{2})?)?")) }!!
+        for (folder in folders) {
+            val text = strings(folder)
+            val fieldLabel = text.getValue("settings_hotspot_interface")
+            val neededHelp = text.getValue("settings_hotspot_interface_needed_help")
+            val notFoundHelp = text.getValue("connection_help_hotspot_interface_not_found")
+            assertTrue("${folder.name}: $neededHelp", fieldLabel in neededHelp)
+            assertTrue("${folder.name}: $notFoundHelp", fieldLabel in notFoundHelp)
+        }
+    }
+
+    @Test fun noWifiServiceDiagnosticLinesSurviveRedactorUnchanged() {
+        for (entered in listOf(true, false)) {
+            val line = "generation=2 ${com.shilapi.xcertplay.network.ManualHotspotLines.noWifiService(entered)}"
+            assertEquals(line, DiagnosticRedactor.redact(line))
+        }
+        val failureLine = "Could not establish MANUAL hotspot: ${com.shilapi.xcertplay.network.ManualHotspotLines.interfaceRequired()}"
+        assertEquals(failureLine, DiagnosticRedactor.redact(failureLine))
+    }
+
     private fun placeholders(text: String) = placeholder.findAll(text.replace("%%", "")).map { it.value }.sorted().toList()
 
     // A macOS copy can leave binary AppleDouble files beside the XML resources.

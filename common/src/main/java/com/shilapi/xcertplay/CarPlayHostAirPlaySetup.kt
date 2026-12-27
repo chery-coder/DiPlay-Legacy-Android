@@ -73,6 +73,7 @@ internal fun CarPlayHostActivity.createRuntimeConfigInternal(): CarPlayRuntimeCo
     manualHotspotBand = manualHotspotBand,
     manualHotspotChannel = manualHotspotChannel,
     manualHotspotSecurity = manualHotspotSecurity,
+    manualHotspotInterface = manualHotspotInterface,
     existingWifiSsid = existingWifiSsid,
     existingWifiPassphrase = existingWifiPassphrase,
     hostapdSsid = hostapdSsid,
