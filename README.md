@@ -37,10 +37,10 @@
 ---
 
 <!-- release-version-start -->
-## Current release — v0.4.24
+## Current release — v0.4.25
 
-- **Package**: `DiPlay-v0.4.24-legacy-release.apk` (universal 4-ABI signed APK + `.sha256` checksum)
-- **Downloads & Notes**: [GitHub Release v0.4.24](https://github.com/chery-coder/DiPlay-Legacy-Android/releases/tag/v0.4.24) · [Gitee Release v0.4.24](https://gitee.com/JingRuirui/DiPlay-Legacy-Android/releases/tag/v0.4.24) · [v0.4.24 Release Notes](docs/RELEASE-NOTES-0.4.24.md) · [Full Changelog](CHANGELOG.md)
+- **Package**: `DiPlay-v0.4.25-legacy-release.apk` (universal 4-ABI signed APK + `.sha256` checksum)
+- **Downloads & Notes**: [GitHub Release v0.4.25](https://github.com/chery-coder/DiPlay-Legacy-Android/releases/tag/v0.4.25) · [Gitee Release v0.4.25](https://gitee.com/JingRuirui/DiPlay-Legacy-Android/releases/tag/v0.4.25) · [v0.4.25 Release Notes](docs/RELEASE-NOTES-0.4.25.md) · [Full Changelog](CHANGELOG.md)
 <!-- release-version-end -->
 
 Install on the **car head unit**, not on the phone. No jailbreak, external CarPlay dongle, Mac, user account, or remote authentication server is required. Core CarPlay and Android projection work without ADB; optional BYD dashboard, battery, wheel-speed, and parked-video integrations use ADB where supported.

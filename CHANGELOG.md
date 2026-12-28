@@ -1,3 +1,11 @@
+# DiPlay 0.4.25 — 2026-12-28
+
+- Support saved car hotspots on virtual-machine head units whose Android guest has no `WIFI_SERVICE`, plus an optional **Hotspot interface (optional)** override in the Car Hotspot Details dialog and non-wireless VLAN carrier discovery (e.g. `eth0.3` / `eth0.11`, accepting non-private hotspot IPv4 subnets such as `198.18.34.x`) with localized failure guidance across all 7 languages (DiPlay #1400 / #573).
+- Harden Existing Wi-Fi / Same LAN 3-second transient network-loss grace (PR #1479 review fixes): gate the grace behind `onCarPlayConfirmed()`, exclude the just-lost `Network` handle during recovery probes, and reset grace state before adopting a verified equivalent link.
+- Harden CarPlay live GPS freshness against deep sleep and stuck GPS HAL repeats (PR #1480 review fixes): use `SystemClock.elapsedRealtimeNanos()`, avoid refreshing arrival timestamps on identical repeated fixes, and rank live fixes ahead of seeded `lastKnownLocation` fixes while preserving `TrustedWallClock` GPS calibration.
+- Harden merged Android Auto receiver (`:autoreceiver`): atomically claim `Connected -> StartingTransport` in `CommManager.startHandshake()` via `getAndUpdate`, and clear residual thread interrupt state in `AudioTrackWrapper.cleanup()` so spoken guidance tails drain cleanly.
+- Synchronize English and Simplified Chinese READMEs 1:1 with centered header badges (`release`, `downloads`, `license`) and enforce `README` current-release synchronization in `scripts/sync_release_docs.py` and `scripts/verify_release_apk.py`.
+
 # DiPlay 0.4.24 — 2026-12-24
 
 - Fix persistent black screen after returning from the reverse camera on legacy (Android 4.4 and old-chip) units. The legacy cold-start path hides the SurfaceView and suspends the main decoder on reverse entry, but the post-exit focus retry gave up after 2.5 s + 4×800 ms without resuming the decoder or restoring the SurfaceView; the pixel-restore on a later focus gain only requested a keyframe on the still-suspended decoder. Keep the exit restore pending when focus returns late, complete it from `onWindowFocusGained()`, restore after a focus-return grace when the reverse-exit broadcast is missing, and always restore SurfaceView visibility when an exit arrives after the session ended.
