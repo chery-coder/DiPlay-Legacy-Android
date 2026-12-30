@@ -245,6 +245,66 @@ class CarHotspotTetheringTest {
         assertTrue(threeArg.called)
     }
 
+    @Test fun nougatWifiApFallbackWithoutIpv4RollsBackZombieApAndReportsUnsupported() {
+        var apOn = false
+        var rolledBack = false
+        val result = CarHotspotTethering.enable(
+            1_000,
+            isCancelled = { false },
+            canWrite = { true },
+            isEnabled = { apOn },
+            startFallback = { false },
+            start = { apOn = true; it.send(0, null) },
+            verifyIpv4OnNougatWifiAp = { true },
+            hasHotspotIpv4 = { false },
+            rollbackWifiAp = { rolledBack = true; apOn = false },
+            ipv4WaitMillis = 50L,
+        )
+        assertEquals(Result.UNSUPPORTED, result)
+        assertTrue(rolledBack)
+        assertFalse(apOn)
+    }
+
+    @Test fun nougatWifiApFallbackWithIpv4ReturnsReadyWithoutRollback() {
+        var apOn = false
+        var rolledBack = false
+        val checks = AtomicInteger(0)
+        val result = CarHotspotTethering.enable(
+            1_000,
+            isCancelled = { false },
+            canWrite = { true },
+            isEnabled = { apOn },
+            startFallback = { fail("ADB fallback must not run when IPv4 appears"); false },
+            start = { apOn = true; it.send(0, null) },
+            verifyIpv4OnNougatWifiAp = { true },
+            hasHotspotIpv4 = { checks.incrementAndGet() >= 2 },
+            rollbackWifiAp = { rolledBack = true },
+            ipv4WaitMillis = 500L,
+        )
+        assertEquals(Result.READY, result)
+        assertFalse(rolledBack)
+    }
+
+    @Test fun nougatWifiApFallbackRollsBackZombieApAndRecoversViaAdb() {
+        var apOn = false
+        var rolledBack = false
+        val result = CarHotspotTethering.enable(
+            1_000,
+            isCancelled = { false },
+            canWrite = { true },
+            isEnabled = { apOn },
+            startFallback = { assertTrue(rolledBack); apOn = true; true },
+            start = { apOn = true; it.send(0, null) },
+            verifyIpv4OnNougatWifiAp = { true },
+            hasHotspotIpv4 = { false },
+            rollbackWifiAp = { rolledBack = true; apOn = false },
+            ipv4WaitMillis = 50L,
+        )
+        assertEquals(Result.READY, result)
+        assertTrue(rolledBack)
+        assertTrue(apOn)
+    }
+
     private fun enable(
         canWrite: Boolean = true,
         state: () -> Boolean? = { false },

@@ -13,6 +13,10 @@ import android.provider.Settings
 import com.shilapi.xcertplay.adb.AdbKeys
 import com.shilapi.xcertplay.adb.LocalAdb
 import java.lang.reflect.InvocationTargetException
+import java.net.Inet4Address
+import java.net.NetworkInterface
+import java.util.Collections
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.TimeUnit
@@ -43,6 +47,7 @@ object CarHotspotTethering {
         disableWifiBeforeHotspot(context, log)
         val deadline = System.nanoTime() + timeoutMillis * 1_000_000L
         val observedAdbState = AtomicReference<Boolean?>()
+        val usedWifiApFallback = AtomicBoolean(false)
         val startReflection: (ResultReceiver) -> Unit = { receiver ->
             if (realSdkInt() >= 37) throw NoSuchMethodException("Hidden tethering service is unavailable on API 37+")
             val conn = if (isRealSdkAtLeast(Build.VERSION_CODES.M)) {
@@ -57,19 +62,20 @@ object CarHotspotTethering {
                     .get(conn)
                     ?: throw NoSuchMethodException("Connectivity service unavailable")
                 invokeTetheringService(service, receiver, context.packageName)
+                log("car hotspot: startTethering invoked on API ${realSdkInt()}")
             } catch (error: Exception) {
                 // ReflectiveOperationException is API 19 and cannot appear in a catch clause
                 // on Android 4.2 (VerifyError for this whole class), so classify by name.
-                val securityErrorOnLegacy = realSdkInt() <= 25 && (
-                    error is SecurityException ||
-                        (error is InvocationTargetException && error.targetException is SecurityException)
-                    )
+                val cause = if (error is InvocationTargetException) error.targetException ?: error else error
+                val securityErrorOnLegacy = realSdkInt() <= 25 && cause is SecurityException
                 if (!error.isReflectionFailure() && !securityErrorOnLegacy) throw error
+                log("car hotspot: startTethering failed (${cause.javaClass.simpleName}) on API ${realSdkInt()}; trying setWifiApEnabled fallback")
                 // T3-class and Android 7.0/7.1 ROMs may lack the tethering service or require
                 // TETHER_PRIVILEGED on startTethering while still allowing WifiManager.setWifiApEnabled
                 // with WRITE_SETTINGS (P0-3 / IL2357).
                 try {
                     startWifiApFallback(context, receiver)
+                    usedWifiApFallback.set(true)
                 } catch (fallbackError: Exception) {
                     if (securityErrorOnLegacy) throw error
                     throw fallbackError
@@ -98,6 +104,12 @@ object CarHotspotTethering {
             stateWithAdbObservation({ CarHotspotStatus.isEnabled(context) }, observedAdbState),
             startFallback = startAdb,
             start = startReflection,
+            verifyIpv4OnNougatWifiAp = { usedWifiApFallback.get() && realSdkInt() in 24..25 },
+            hasHotspotIpv4 = ::hasUsableHotspotIpv4,
+            rollbackWifiAp = {
+                log("car hotspot: setWifiApEnabled on API ${realSdkInt()} brought AP up without IPv4/DHCP; rolling back zombie AP")
+                disableWifiApFallback(context)
+            },
         ).also { log("car hotspot auto-enable: ${it.diagnostic}") }
     }
 
@@ -151,6 +163,37 @@ object CarHotspotTethering {
         // 0 = no error; the caller polls isEnabled() until the AP comes up.
         receiver.send(0, null)
     }
+
+    private fun disableWifiApFallback(context: Context) {
+        val wifi = if (isRealSdkAtLeast(Build.VERSION_CODES.M)) {
+            context.getSystemService(android.net.wifi.WifiManager::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            context.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+        } ?: return
+        runCatching {
+            android.net.wifi.WifiManager::class.java.getMethod(
+                "setWifiApEnabled",
+                android.net.wifi.WifiConfiguration::class.java,
+                Boolean::class.javaPrimitiveType,
+            ).invoke(wifi, null, false)
+        }
+    }
+
+    /**
+     * On AOSP Android 7.0/7.1 (API 24-25), raw `WifiManager.setWifiApEnabled` starts hostapd
+     * without `Tethering`/`dnsmasq`, leaving `wlan0` with only IPv6 link-local (`ipv4Usable=0`,
+     * Gitee #IL6VER). Checking for a usable site-local IPv4 distinguishes a real tethered AP
+     * from a zombie SoftAP that would stall CarPlay at step 11 (`FIRST_TCP_TIMEOUT`).
+     */
+    internal fun hasUsableHotspotIpv4(): Boolean = runCatching {
+        Collections.list(NetworkInterface.getNetworkInterfaces()).any { iface ->
+            runCatching {
+                !iface.isLoopback && iface.isUp && wirelessInterfaceName(iface.name) &&
+                    Collections.list(iface.inetAddresses).any { it is Inet4Address && it.isSiteLocalAddress }
+            }.getOrDefault(false)
+        }
+    }.getOrDefault(false)
 
     /**
      * Issue #172: on some head units the Wi-Fi station and the hotspot AP conflict,
@@ -215,8 +258,17 @@ object CarHotspotTethering {
         isEnabled: () -> Boolean?,
         startFallback: (() -> Boolean)?,
         start: (ResultReceiver) -> Unit,
-    ): Result = enableUntil(System.nanoTime() + timeoutMillis * 1_000_000L,
-        isCancelled, canWrite, isEnabled, startFallback, start)
+        verifyIpv4OnNougatWifiAp: () -> Boolean = { false },
+        hasHotspotIpv4: () -> Boolean = { true },
+        rollbackWifiAp: () -> Unit = {},
+        ipv4WaitMillis: Long = NOUGAT_WIFI_AP_IPV4_WAIT_MILLIS,
+    ): Result = enableUntil(
+        System.nanoTime() + timeoutMillis * 1_000_000L,
+        isCancelled, canWrite, isEnabled, startFallback, start,
+        verifyIpv4OnNougatWifiAp, hasHotspotIpv4, rollbackWifiAp, ipv4WaitMillis,
+    )
+
+    private const val NOUGAT_WIFI_AP_IPV4_WAIT_MILLIS = 3_500L
 
     private fun enableUntil(
         deadline: Long,
@@ -225,6 +277,10 @@ object CarHotspotTethering {
         isEnabled: () -> Boolean?,
         startFallback: (() -> Boolean)?,
         start: (ResultReceiver) -> Unit,
+        verifyIpv4OnNougatWifiAp: () -> Boolean = { false },
+        hasHotspotIpv4: () -> Boolean = { true },
+        rollbackWifiAp: () -> Unit = {},
+        ipv4WaitMillis: Long = NOUGAT_WIFI_AP_IPV4_WAIT_MILLIS,
     ): Result {
         fun stopped(): Result? = when {
             isCancelled() || Thread.currentThread().isInterrupted -> Result.CANCELLED
@@ -290,7 +346,41 @@ object CarHotspotTethering {
                 stopped()?.let { return it }
                 val enabled = isEnabled()
                 stopped()?.let { return it }
-                if (enabled == true) return Result.READY
+                if (enabled == true) {
+                    if (!verifyIpv4OnNougatWifiAp()) return Result.READY
+                    val ipv4Deadline = minOf(deadline, System.nanoTime() + ipv4WaitMillis * 1_000_000L)
+                    while (true) {
+                        stopped()?.let { return it }
+                        if (hasHotspotIpv4()) return Result.READY
+                        val ipv4Remaining = (ipv4Deadline - System.nanoTime()) / 1_000_000L
+                        if (ipv4Remaining <= 0) break
+                        try {
+                            Thread.sleep(minOf(250L, ipv4Remaining))
+                        } catch (_: InterruptedException) {
+                            Thread.currentThread().interrupt()
+                            return Result.CANCELLED
+                        }
+                    }
+                    // #IL6VER: setWifiApEnabled on API 24-25 brought up hostapd without IPv4/DHCP.
+                    // Roll back the zombie AP instead of stalling CarPlay at step 11.
+                    rollbackWifiAp()
+                    if (fallback()) {
+                        // ADB fallback started real tethering; wait for AP enabled state.
+                        while (true) {
+                            stopped()?.let { return it }
+                            if (isEnabled() == true) return Result.READY
+                            val rem = (deadline - System.nanoTime()) / 1_000_000L
+                            if (rem <= 0) return Result.TIMED_OUT
+                            try {
+                                Thread.sleep(minOf(250L, rem))
+                            } catch (_: InterruptedException) {
+                                Thread.currentThread().interrupt()
+                                return Result.CANCELLED
+                            }
+                        }
+                    }
+                    return stopped() ?: Result.UNSUPPORTED
+                }
                 if (response.get() > 0) return Result.FAILED
                 val remainingMillis = (deadline - System.nanoTime()) / 1_000_000L
                 if (remainingMillis <= 0) return Result.TIMED_OUT
