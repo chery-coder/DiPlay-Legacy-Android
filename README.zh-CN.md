@@ -37,10 +37,10 @@
 ---
 
 <!-- release-version-start -->
-## 当前版本 — v0.4.25
+## 当前版本 — v0.4.26
 
-- **安装包**：`DiPlay-v0.4.25-legacy-release.apk`（四架构通用正式签名包 + `.sha256` 校验文件）
-- **下载与说明**：[GitHub Release v0.4.25](https://github.com/chery-coder/DiPlay-Legacy-Android/releases/tag/v0.4.25) · [Gitee Release v0.4.25](https://gitee.com/JingRuirui/DiPlay-Legacy-Android/releases/tag/v0.4.25) · [v0.4.25 发布说明](docs/RELEASE-NOTES-0.4.25.md) · [完整更新日志](CHANGELOG.md)
+- **安装包**：`DiPlay-v0.4.26-legacy-release.apk`（四架构通用正式签名包 + `.sha256` 校验文件）
+- **下载与说明**：[GitHub Release v0.4.26](https://github.com/chery-coder/DiPlay-Legacy-Android/releases/tag/v0.4.26) · [Gitee Release v0.4.26](https://gitee.com/JingRuirui/DiPlay-Legacy-Android/releases/tag/v0.4.26) · [v0.4.26 发布说明](docs/RELEASE-NOTES-0.4.26.md) · [完整更新日志](CHANGELOG.md)
 <!-- release-version-end -->
 
 请将应用安装在**车机端**，而非手机端。日常使用无需越狱、无需购买外置 CarPlay 盒子、无需 Mac、无需注册账号或配置远程认证服务器。核心 CarPlay 与安卓互联无需开启 ADB；可选的比亚迪仪表盘地图、电量、轮速及驻车视频联动功能在支持的固件上需要 ADB 授权。

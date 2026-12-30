@@ -1,3 +1,7 @@
+# DiPlay 0.4.26 — 2026-12-30
+
+- Fix Android 7.0/7.1 (API 24–25) auto-enabled car hotspots stalling at step 11 (`FIRST_TCP_TIMEOUT`) on AOSP-based head units (e.g. Allwinner T3 7.1.1, Gitee #IL6VER): when `IConnectivityManager.startTethering` is rejected with `SecurityException` and the `WifiManager.setWifiApEnabled` fallback brings up `hostapd` without `Tethering`/`dnsmasq` (`ipv4Usable=0`), verify within 3.5 s whether a usable site-local IPv4 appears on the wireless AP interface, roll back the zombie AP via `setWifiApEnabled(null, false)` if absent, try local ADB fallback, or report `UNSUPPORTED` immediately instead of hanging for 2 minutes.
+
 # DiPlay 0.4.25 — 2026-12-28
 
 - Support saved car hotspots on virtual-machine head units whose Android guest has no `WIFI_SERVICE`, plus an optional **Hotspot interface (optional)** override in the Car Hotspot Details dialog and non-wireless VLAN carrier discovery (e.g. `eth0.3` / `eth0.11`, accepting non-private hotspot IPv4 subnets such as `198.18.34.x`) with localized failure guidance across all 7 languages (DiPlay #1400 / #573).
